@@ -181,8 +181,7 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
     public void DrawAimCircleIndicator(Vector3 worldPoint, float radius)
     {
         if (_sectorIndicator == null) return;
-        _sectorIndicator.transform.position = worldPoint + Vector3.up * 0.1f;
-        _sectorIndicator.DrawCircle(radius);
+        _sectorIndicator.DrawCircle(radius, worldPoint);
     }
 
     private void CollectControlOverrides(List<ICharacterControlOverride> results)
@@ -475,7 +474,7 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
             // 내 캐릭터일 때만 인디케이터 생성
             GameObject indicatorObj = new GameObject("SectorIndicator");
             indicatorObj.transform.SetParent(transform);
-            indicatorObj.transform.localPosition = new Vector3(0f, 0.1f, 0f);
+            indicatorObj.transform.localPosition = Vector3.zero;
             _sectorIndicator = indicatorObj.AddComponent<SectorIndicator>();
 
             // UI 및 카메라 연동은 맵/씬이 로드될 때까지 대기한 후 진행합니다.
@@ -554,6 +553,7 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
                 if (parentTransform == null) parentTransform = transform;
 
                 _characterModels[i] = Instantiate(prefab, parentTransform);
+                GroundIndicatorMaskFeature.MarkExcludedHierarchy(_characterModels[i]);
                 _characterModels[i].SetActive(false); // 일단 모두 끄기
             }
             else
@@ -934,7 +934,7 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
                         Vector3 rayDir = (targetPos - rayOrigin).normalized;
                         float rayDist = Vector3.Distance(rayOrigin, targetPos);
 
-                        if (Physics.Raycast(rayOrigin, rayDir, out RaycastHit hit, rayDist))
+                        if (Physics.Raycast(rayOrigin, rayDir, out RaycastHit hit, rayDist, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                         {
                             // 맞은 대상이 타겟 본인이나 플레이어 자신이 아닐 경우
                             if (hit.collider != col && hit.collider.transform.root != this.transform.root)
@@ -1069,15 +1069,13 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
             if (shotType == 1 || shotType == 0) // 직사형 (기본값)
             {
                 float scaledSearchRadius = searchRadius * inputMag;
+                Transform targetEnemy = FindClosestEnemyInSector(inputDir, scaledSearchRadius, searchAngle);
 
                 // 인디케이터 그리기
                 if (_sectorIndicator != null)
                 {
-                    _sectorIndicator.transform.localPosition = new Vector3(0f, 0.1f, 0f);
-                    _sectorIndicator.DrawSector(scaledSearchRadius, searchAngle, inputDir);
+                    _sectorIndicator.DrawSector(scaledSearchRadius, searchAngle, inputDir, targetEnemy);
                 }
-
-                Transform targetEnemy = FindClosestEnemyInSector(inputDir, scaledSearchRadius, searchAngle);
 
                 if (targetEnemy != null)
                 {
@@ -1126,7 +1124,7 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
                 Vector3 rayOrigin = targetPosition;
                 rayOrigin.y += 10f; // 플레이어 위치보다 충분히 높은 곳에서 아래로 탐색
                 
-                if (Physics.Raycast(rayOrigin, Vector3.down, out RaycastHit hit, 20f))
+                if (Physics.Raycast(rayOrigin, Vector3.down, out RaycastHit hit, 20f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                 {
                     targetPosition.y = hit.point.y;
                 }
@@ -1138,10 +1136,7 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
 
                 if (_sectorIndicator != null)
                 {
-                    Vector3 localPos = transform.InverseTransformPoint(targetPosition);
-                    localPos.y += 0.1f; // 바닥 높이보다 살짝 띄워서 인디케이터 표시
-                    _sectorIndicator.transform.localPosition = localPos;
-                    _sectorIndicator.DrawCircle(explosionRadius);
+                    _sectorIndicator.DrawCircle(explosionRadius, targetPosition);
                 }
 
                 lookDir = inputDir; // 캐릭터는 입력 방향을 바라봄

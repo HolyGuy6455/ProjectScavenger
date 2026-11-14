@@ -1,100 +1,366 @@
 using UnityEngine;
+using UnityEngine.Rendering;
 
+/// <summary>
+/// Terrain-conforming procedural ground indicator (Sector & Circle) rendered via depth projection
+/// and protected by GroundIndicatorMaskFeature stencil masking.
+/// </summary>
 [RequireComponent(typeof(MeshFilter), typeof(MeshRenderer))]
 public class SectorIndicator : MonoBehaviour
 {
-    [SerializeField] private int segments = 30; // 부채꼴을 그릴 때 사용할 폴리곤 갯수 (클수록 부드러움)
-    private Mesh _mesh;
+    [Header("Projection Volume")]
+    [SerializeField] private float projectionHeight = 4.0f;
+    [SerializeField] private float innerRadius = 0.48f;
+    [SerializeField] private float borderWidth = 0.028f;
+    [SerializeField] private float rangeStep = 2.0f;
+    [SerializeField] private float dashPeriod = 0.28f;
+
+    [Header("Colors")]
+    [SerializeField] private Color idleBorderColor = new Color(0.80f, 0.95f, 1.0f, 0.80f);
+    [SerializeField] private Color idleFillColor = new Color(0.65f, 0.90f, 1.0f, 0.055f);
+    [ColorUsage(true, true)]
+    [SerializeField] private Color lockedBorderColor = new Color(1.55f, 0.62f, 0.14f, 0.92f);
+    [ColorUsage(true, true)]
+    [SerializeField] private Color lockedGlowColor = new Color(1.25f, 0.45f, 0.08f, 0.34f);
+    [SerializeField] private Color lockedFillColor = new Color(1.0f, 0.62f, 0.25f, 0.065f);
+    [SerializeField] private Color shadowBackingColor = new Color(0.03f, 0.07f, 0.11f, 0.28f);
+    [ColorUsage(true, true)]
+    [SerializeField] private Color targetLineColor = new Color(1.45f, 0.10f, 0.12f, 0.95f);
+
+    [Header("Animation")]
+    [SerializeField] private float lockTransitionSpeed = 12f;
+    [SerializeField] private float targetAngleSmoothing = 22f;
+
+    private const string ShaderResourcePath = "Shaders/SectorIndicatorProjected";
+    private const string ShaderName = "Custom/SectorIndicatorProjected";
+    private const float MinVisibleRadius = 0.05f;
+    private const float MinVisibleAngle = 0.1f;
+
+    private static readonly int RadiusId = Shader.PropertyToID("_Radius");
+    private static readonly int SectorAngleId = Shader.PropertyToID("_SectorAngle");
+    private static readonly int InnerRadiusId = Shader.PropertyToID("_InnerRadius");
+    private static readonly int LockBlendId = Shader.PropertyToID("_LockBlend");
+    private static readonly int IdleBorderColorId = Shader.PropertyToID("_IdleBorderColor");
+    private static readonly int IdleFillColorId = Shader.PropertyToID("_IdleFillColor");
+    private static readonly int LockedBorderColorId = Shader.PropertyToID("_LockedBorderColor");
+    private static readonly int LockedGlowColorId = Shader.PropertyToID("_LockedGlowColor");
+    private static readonly int LockedFillColorId = Shader.PropertyToID("_LockedFillColor");
+    private static readonly int ShadowBackingColorId = Shader.PropertyToID("_ShadowBackingColor");
+    private static readonly int TargetLineColorId = Shader.PropertyToID("_TargetLineColor");
+    private static readonly int TargetAngleRadId = Shader.PropertyToID("_TargetAngleRad");
+    private static readonly int TargetDistanceId = Shader.PropertyToID("_TargetDistance");
+    private static readonly int TargetLineAlphaId = Shader.PropertyToID("_TargetLineAlpha");
+    private static readonly int BorderWidthId = Shader.PropertyToID("_BorderWidth");
+    private static readonly int RangeStepId = Shader.PropertyToID("_RangeStep");
+    private static readonly int DashPeriodId = Shader.PropertyToID("_DashPeriod");
+
+    private Mesh _cubeMesh;
+    private Material _material;
     private MeshRenderer _meshRenderer;
-    private float _lastAngle = -1f;
+    private MaterialPropertyBlock _mpb;
+
+    private bool _visible;
+    private bool _isCircle;
+    private float _radius;
+    private float _angle;
+    private Vector3 _direction = Vector3.forward;
+    private Vector3 _circleWorldCenter;
+    private Transform _lockedTarget;
+
+    private float _lockBlend;
+    private float _targetLineAlpha;
+    private float _smoothedTargetAngleDeg;
+    private float _targetDistance;
+
+    private bool _initialized;
 
     private void Awake()
     {
-        _mesh = new Mesh();
-        GetComponent<MeshFilter>().mesh = _mesh;
-        _meshRenderer = GetComponent<MeshRenderer>();
-        
-        // 머티리얼이 없다면 임시로 반투명한 빨간색 머티리얼을 생성합니다.
-        if (_meshRenderer.sharedMaterial == null || _meshRenderer.sharedMaterial.name == "Default-Material")
+        EnsureInitialized();
+        if (_meshRenderer != null)
         {
-            Material mat = new Material(Shader.Find("Sprites/Default"));
-            mat.color = new Color(1f, 0f, 0f, 0.2f); // 반투명 빨간색
-            _meshRenderer.material = mat;
+            _meshRenderer.enabled = false;
         }
     }
 
-    /// <summary>
-    /// 부채꼴 메쉬를 생성하여 그립니다.
-    /// </summary>
-    public void DrawSector(float radius, float angle, Vector3 direction)
+    private void EnsureInitialized()
     {
-        _meshRenderer.enabled = true;
-        
-        // 바라보는 방향으로 오브젝트 회전
-        if (direction != Vector3.zero)
-        {
-            transform.rotation = Quaternion.LookRotation(direction, Vector3.up);
-        }
-
-        // 스케일로 반지름 조절 (매 프레임 메쉬 재생성 방지)
-        transform.localScale = new Vector3(radius, 1f, radius);
-
-        // 각도가 이전과 동일하다면 메쉬 재생성 생략
-        if (Mathf.Approximately(_lastAngle, angle))
+        if (_initialized)
         {
             return;
         }
 
-        _lastAngle = angle;
+        _initialized = true;
+        _meshRenderer = GetComponent<MeshRenderer>();
+        _mpb = new MaterialPropertyBlock();
 
-        int verticesCount = segments + 2;
-        Vector3[] vertices = new Vector3[verticesCount];
-        int[] triangles = new int[segments * 3];
+        _cubeMesh = BuildUnitCubeMesh();
+        GetComponent<MeshFilter>().sharedMesh = _cubeMesh;
 
-        // 중심점 (플레이어 발 밑)
-        vertices[0] = Vector3.zero;
+        ConfigureRenderer();
+    }
 
-        float halfAngle = angle * 0.5f;
-        float angleStep = angle / segments;
-
-        // 원호 부분 정점 계산 (반지름 1 기준)
-        for (int i = 0; i <= segments; i++)
+    private void OnDestroy()
+    {
+        if (_cubeMesh != null)
         {
-            float currentAngle = -halfAngle + (angleStep * i);
-            float rad = currentAngle * Mathf.Deg2Rad;
-
-            // X, Z 평면 상의 좌표 (Y는 0)
-            vertices[i + 1] = new Vector3(Mathf.Sin(rad), 0, Mathf.Cos(rad));
+            if (Application.isPlaying) Destroy(_cubeMesh);
+            else DestroyImmediate(_cubeMesh);
+            _cubeMesh = null;
         }
 
-        // 삼각형 인덱스 구성
-        for (int i = 0; i < segments; i++)
+        if (_material != null)
         {
-            triangles[i * 3] = 0;
-            triangles[i * 3 + 1] = i + 1;
-            triangles[i * 3 + 2] = i + 2;
+            if (Application.isPlaying) Destroy(_material);
+            else DestroyImmediate(_material);
+            _material = null;
         }
+    }
 
-        _mesh.Clear();
-        _mesh.vertices = vertices;
-        _mesh.triangles = triangles;
-        _mesh.RecalculateNormals();
+    private void LateUpdate()
+    {
+        ApplyVisualState(Time.deltaTime);
     }
 
     /// <summary>
-    /// 원 형태의 범위를 그립니다.
+    /// Draws a terrain-projected sector indicator oriented along <paramref name="direction"/>.
+    /// </summary>
+    public void DrawSector(float radius, float angle, Vector3 direction, Transform lockedTarget = null)
+    {
+        Vector3 flatDir = new Vector3(direction.x, 0f, direction.z);
+        if (flatDir.sqrMagnitude > 1e-6f)
+        {
+            _direction = flatDir.normalized;
+        }
+
+        _isCircle = angle >= 359f;
+        _radius = radius;
+        _angle = Mathf.Clamp(angle, 0f, 360f);
+        _lockedTarget = _isCircle ? null : lockedTarget;
+        _visible = true;
+
+        ApplyVisualState(0f);
+    }
+
+    /// <summary>
+    /// Draws a terrain-projected circle indicator centered at the current transform position.
     /// </summary>
     public void DrawCircle(float radius)
     {
-        // 360도 부채꼴은 곧 원입니다.
-        DrawSector(radius, 360f, Vector3.forward);
+        DrawCircle(radius, transform.position);
     }
 
     /// <summary>
-    /// 인디케이터를 숨깁니다.
+    /// Draws a terrain-projected circle indicator centered at <paramref name="worldCenter"/>.
+    /// </summary>
+    public void DrawCircle(float radius, Vector3 worldCenter)
+    {
+        _isCircle = true;
+        _radius = radius;
+        _angle = 360f;
+        _direction = Vector3.forward;
+        _circleWorldCenter = worldCenter;
+        _lockedTarget = null;
+        _visible = true;
+
+        ApplyVisualState(0f);
+    }
+
+    /// <summary>
+    /// Hides the indicator and resets transient lock/target blends.
     /// </summary>
     public void Hide()
     {
-        _meshRenderer.enabled = false;
+        _visible = false;
+        _lockedTarget = null;
+        _lockBlend = 0f;
+        _targetLineAlpha = 0f;
+
+        if (_meshRenderer != null)
+        {
+            _meshRenderer.enabled = false;
+        }
+    }
+
+    private void ConfigureRenderer()
+    {
+        _meshRenderer.shadowCastingMode = ShadowCastingMode.Off;
+        _meshRenderer.receiveShadows = false;
+        _meshRenderer.lightProbeUsage = LightProbeUsage.Off;
+        _meshRenderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
+        _meshRenderer.motionVectorGenerationMode = MotionVectorGenerationMode.ForceNoMotion;
+
+        if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
+        {
+            return;
+        }
+
+        Shader shader = Resources.Load<Shader>(ShaderResourcePath);
+        if (shader == null)
+        {
+            shader = Shader.Find(ShaderName);
+        }
+
+        if (shader != null)
+        {
+            _material = new Material(shader)
+            {
+                name = "SectorIndicatorProjected_Instance"
+            };
+            _meshRenderer.sharedMaterial = _material;
+        }
+        else
+        {
+            Debug.LogWarning($"[SectorIndicator] Projected shader '{ShaderName}' not found.");
+        }
+    }
+
+    private void ApplyVisualState(float deltaTime)
+    {
+        EnsureInitialized();
+        if (_meshRenderer == null)
+        {
+            return;
+        }
+
+        if (!_visible || _radius < MinVisibleRadius || _angle <= MinVisibleAngle)
+        {
+            _meshRenderer.enabled = false;
+            return;
+        }
+
+        if (_material == null && SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null)
+        {
+            ConfigureRenderer();
+            if (_material == null)
+            {
+                _meshRenderer.enabled = false;
+                return;
+            }
+        }
+
+        UpdateProjectionTransform();
+        UpdateTargetTracking(deltaTime);
+        PushMaterialProperties();
+
+        _meshRenderer.enabled = true;
+    }
+
+    private void UpdateProjectionTransform()
+    {
+        if (_isCircle)
+        {
+            transform.position = _circleWorldCenter;
+            transform.rotation = Quaternion.identity;
+        }
+        else
+        {
+            transform.localPosition = Vector3.zero;
+            transform.rotation = Quaternion.LookRotation(_direction, Vector3.up);
+        }
+
+        float diameter = _radius * 2f;
+        transform.localScale = new Vector3(diameter, Mathf.Max(0.5f, projectionHeight), diameter);
+    }
+
+    private void UpdateTargetTracking(float deltaTime)
+    {
+        bool hasValidTarget = !_isCircle && _lockedTarget != null && _lockedTarget.gameObject.activeInHierarchy;
+        float targetBlendGoal = hasValidTarget ? 1f : 0f;
+
+        if (deltaTime > 0f)
+        {
+            float blendStep = deltaTime * lockTransitionSpeed;
+            _lockBlend = Mathf.MoveTowards(_lockBlend, targetBlendGoal, blendStep);
+            _targetLineAlpha = Mathf.MoveTowards(_targetLineAlpha, targetBlendGoal, blendStep * 1.25f);
+        }
+
+        if (!hasValidTarget)
+        {
+            return;
+        }
+
+        Vector3 toTarget = _lockedTarget.position - transform.position;
+        toTarget.y = 0f;
+        float dist = toTarget.magnitude;
+        if (dist <= 1e-4f)
+        {
+            return;
+        }
+
+        _targetDistance = dist;
+        Vector3 localDir = Quaternion.Inverse(Quaternion.LookRotation(_direction, Vector3.up)) * toTarget;
+        float desiredAngleDeg = Mathf.Atan2(localDir.x, localDir.z) * Mathf.Rad2Deg;
+
+        if (_targetLineAlpha <= 0.05f || deltaTime <= 0f)
+        {
+            _smoothedTargetAngleDeg = desiredAngleDeg;
+        }
+        else
+        {
+            float t = 1f - Mathf.Exp(-targetAngleSmoothing * deltaTime);
+            _smoothedTargetAngleDeg = Mathf.LerpAngle(_smoothedTargetAngleDeg, desiredAngleDeg, t);
+        }
+    }
+
+    private void PushMaterialProperties()
+    {
+        if (_mpb == null)
+        {
+            return;
+        }
+
+        _meshRenderer.GetPropertyBlock(_mpb);
+        _mpb.SetFloat(RadiusId, _radius);
+        _mpb.SetFloat(SectorAngleId, _isCircle ? 360f : _angle);
+        _mpb.SetFloat(InnerRadiusId, innerRadius);
+        _mpb.SetFloat(LockBlendId, _lockBlend);
+        _mpb.SetColor(IdleBorderColorId, idleBorderColor);
+        _mpb.SetColor(IdleFillColorId, idleFillColor);
+        _mpb.SetColor(LockedBorderColorId, lockedBorderColor);
+        _mpb.SetColor(LockedGlowColorId, lockedGlowColor);
+        _mpb.SetColor(LockedFillColorId, lockedFillColor);
+        _mpb.SetColor(ShadowBackingColorId, shadowBackingColor);
+        _mpb.SetColor(TargetLineColorId, targetLineColor);
+        _mpb.SetFloat(TargetAngleRadId, _smoothedTargetAngleDeg * Mathf.Deg2Rad);
+        _mpb.SetFloat(TargetDistanceId, _targetDistance);
+        _mpb.SetFloat(TargetLineAlphaId, _targetLineAlpha);
+        _mpb.SetFloat(BorderWidthId, borderWidth);
+        _mpb.SetFloat(RangeStepId, rangeStep);
+        _mpb.SetFloat(DashPeriodId, dashPeriod);
+        _meshRenderer.SetPropertyBlock(_mpb);
+    }
+
+    private static Mesh BuildUnitCubeMesh()
+    {
+        Mesh mesh = new Mesh
+        {
+            name = "SectorIndicatorUnitCube"
+        };
+
+        mesh.vertices = new[]
+        {
+            new Vector3(-0.5f, -0.5f, -0.5f),
+            new Vector3( 0.5f, -0.5f, -0.5f),
+            new Vector3( 0.5f,  0.5f, -0.5f),
+            new Vector3(-0.5f,  0.5f, -0.5f),
+            new Vector3(-0.5f, -0.5f,  0.5f),
+            new Vector3( 0.5f, -0.5f,  0.5f),
+            new Vector3( 0.5f,  0.5f,  0.5f),
+            new Vector3(-0.5f,  0.5f,  0.5f)
+        };
+
+        mesh.triangles = new[]
+        {
+            0, 3, 2, 0, 2, 1, // -Z
+            5, 6, 7, 5, 7, 4, // +Z
+            4, 7, 3, 4, 3, 0, // -X
+            1, 2, 6, 1, 6, 5, // +X
+            3, 7, 6, 3, 6, 2, // +Y
+            4, 0, 1, 4, 1, 5  // -Y
+        };
+
+        mesh.bounds = new Bounds(Vector3.zero, Vector3.one);
+        return mesh;
     }
 }
