@@ -119,6 +119,58 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
+--- !u!1 &5932482
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 5932483}
+  - component: {fileID: 5932484}
+  m_Layer: 0
+  m_Name: Zone_DeadEnd_EastRockfall
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &5932483
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5932482}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0.23162381, z: -0, w: 0.97280544}
+  m_LocalPosition: {x: 89.67293, y: -8.674483, z: 14.823754}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1749212315}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &5932484
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5932482}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d44913acff74c5f468e84849dfe9e8fa, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MapZoneVolume
+  zoneNameKey: ZONE_STAGE002_DEAD_END
+  fallbackDisplayName: "\uB9C9\uB2E4\uB978\uAE38"
+  priority: 18
+  center: {x: 0, y: 0, z: 0}
+  size: {x: 15, y: 8, z: 19.839998}
+  checkHeight: 0
+  gizmoColor: {r: 0.95, g: 0.32, b: 0.35, a: 0.22}
+  alwaysShowGizmo: 1
 --- !u!1 &8956400
 GameObject:
   m_ObjectHideFlags: 0
@@ -207,6 +259,58 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3e14dfdfaac630540a1d33783264b886, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Scavenger.Network.ItemSpawnPoint
+--- !u!1 &66910865
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 66910866}
+  - component: {fileID: 66910867}
+  m_Layer: 0
+  m_Name: Zone_Mart
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &66910866
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 66910865}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0.23162381, z: -0, w: 0.97280544}
+  m_LocalPosition: {x: 13.240856, y: -8.674483, z: -3.0815678}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1749212315}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &66910867
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 66910865}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d44913acff74c5f468e84849dfe9e8fa, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MapZoneVolume
+  zoneNameKey: ZONE_STAGE002_MART
+  fallbackDisplayName: "\uB9C8\uD2B8"
+  priority: 14
+  center: {x: 0, y: 0, z: 0}
+  size: {x: 24.300001, y: 8, z: 17.080002}
+  checkHeight: 0
+  gizmoColor: {r: 1, g: 0.78, b: 0.2, a: 0.2}
+  alwaysShowGizmo: 1
 --- !u!1001 &92755861
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -584,6 +688,58 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3e14dfdfaac630540a1d33783264b886, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Scavenger.Network.ItemSpawnPoint
+--- !u!1 &172166890
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 172166891}
+  - component: {fileID: 172166892}
+  m_Layer: 0
+  m_Name: Zone_CreekBridge
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &172166891
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 172166890}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0.23162381, z: -0, w: 0.97280544}
+  m_LocalPosition: {x: -12.180006, y: -8.674483, z: -85.37779}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1749212315}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &172166892
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 172166890}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d44913acff74c5f468e84849dfe9e8fa, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MapZoneVolume
+  zoneNameKey: ZONE_STAGE002_CREEK_BRIDGE
+  fallbackDisplayName: "\uD558\uCC9C \uB2E4\uB9AC"
+  priority: 18
+  center: {x: 0, y: 0, z: 0}
+  size: {x: 10.84, y: 8, z: 12.5}
+  checkHeight: 0
+  gizmoColor: {r: 0.3, g: 0.75, b: 0.95, a: 0.22}
+  alwaysShowGizmo: 1
 --- !u!1 &194186906
 GameObject:
   m_ObjectHideFlags: 0
@@ -628,6 +784,58 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3e14dfdfaac630540a1d33783264b886, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Scavenger.Network.ItemSpawnPoint
+--- !u!1 &214852474
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 214852475}
+  - component: {fileID: 214852476}
+  m_Layer: 0
+  m_Name: Zone_Alley_Central
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &214852475
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 214852474}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0.23162381, z: -0, w: 0.97280544}
+  m_LocalPosition: {x: -24.117666, y: -8.674483, z: -8.828858}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1749212315}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &214852476
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 214852474}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d44913acff74c5f468e84849dfe9e8fa, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MapZoneVolume
+  zoneNameKey: ZONE_STAGE002_ALLEY
+  fallbackDisplayName: "\uACE8\uBAA9\uAE38"
+  priority: 5
+  center: {x: 0, y: 0, z: 0}
+  size: {x: 108.520004, y: 8, z: 6.33}
+  checkHeight: 0
+  gizmoColor: {r: 0.95, g: 0.72, b: 0.25, a: 0.15}
+  alwaysShowGizmo: 1
 --- !u!1 &224437217
 GameObject:
   m_ObjectHideFlags: 0
@@ -762,6 +970,110 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3e14dfdfaac630540a1d33783264b886, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Scavenger.Network.ItemSpawnPoint
+--- !u!1 &306432091
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 306432092}
+  - component: {fileID: 306432093}
+  m_Layer: 0
+  m_Name: Zone_AcademyFront
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &306432092
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 306432091}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0.23162381, z: -0, w: 0.97280544}
+  m_LocalPosition: {x: -68.293686, y: -8.674483, z: -13.497742}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1749212315}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &306432093
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 306432091}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d44913acff74c5f468e84849dfe9e8fa, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MapZoneVolume
+  zoneNameKey: ZONE_STAGE002_ACADEMY_FRONT
+  fallbackDisplayName: "\uD559\uC6D0 \uC55E"
+  priority: 12
+  center: {x: 0, y: 0, z: 0}
+  size: {x: 26.900002, y: 8, z: 25.150002}
+  checkHeight: 0
+  gizmoColor: {r: 0.35, g: 0.78, b: 1, a: 0.2}
+  alwaysShowGizmo: 1
+--- !u!1 &343602827
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 343602828}
+  - component: {fileID: 343602829}
+  m_Layer: 0
+  m_Name: Zone_BikeRepair
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &343602828
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 343602827}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0.23162381, z: -0, w: 0.97280544}
+  m_LocalPosition: {x: -2.4595804, y: -8.674483, z: 20.408499}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1749212315}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &343602829
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 343602827}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d44913acff74c5f468e84849dfe9e8fa, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MapZoneVolume
+  zoneNameKey: ZONE_STAGE002_BIKE_REPAIR
+  fallbackDisplayName: "\uC790\uC804\uAC70 \uC218\uB9AC\uC810"
+  priority: 14
+  center: {x: 0, y: 0, z: 0}
+  size: {x: 25, y: 8, z: 26.349998}
+  checkHeight: 0
+  gizmoColor: {r: 0.25, g: 0.9, b: 0.72, a: 0.2}
+  alwaysShowGizmo: 1
 --- !u!1 &343758393
 GameObject:
   m_ObjectHideFlags: 0
@@ -915,6 +1227,58 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 07f7ac9823a9d3e4393419dddd4c56bd, type: 3}
+--- !u!1 &428774628
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 428774629}
+  - component: {fileID: 428774630}
+  m_Layer: 0
+  m_Name: Zone_Cafe
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &428774629
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 428774628}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0.23162381, z: -0, w: 0.97280544}
+  m_LocalPosition: {x: -21.275421, y: -8.674483, z: -20.505941}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1749212315}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &428774630
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 428774628}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d44913acff74c5f468e84849dfe9e8fa, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MapZoneVolume
+  zoneNameKey: ZONE_STAGE002_CAFE
+  fallbackDisplayName: "\uCE74\uD398"
+  priority: 14
+  center: {x: 0, y: 0, z: 0}
+  size: {x: 33.730003, y: 8, z: 17.080002}
+  checkHeight: 0
+  gizmoColor: {r: 0.95, g: 0.52, b: 0.58, a: 0.2}
+  alwaysShowGizmo: 1
 --- !u!1 &432697051
 GameObject:
   m_ObjectHideFlags: 0
@@ -1221,6 +1585,266 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: c736fa6ae0037d04bafe8020004e8a1e, type: 3}
+--- !u!1 &533854842
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 533854843}
+  - component: {fileID: 533854844}
+  m_Layer: 0
+  m_Name: Zone_Creekside_East
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &533854843
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 533854842}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0.23162381, z: -0, w: 0.97280544}
+  m_LocalPosition: {x: 21.467138, y: -8.674483, z: -62.903206}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1749212315}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &533854844
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 533854842}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d44913acff74c5f468e84849dfe9e8fa, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MapZoneVolume
+  zoneNameKey: ZONE_STAGE002_CREEKSIDE
+  fallbackDisplayName: "\uD558\uCC9C \uC0B0\uCC45\uB85C"
+  priority: 7
+  center: {x: 0, y: 0, z: 0}
+  size: {x: 71.83, y: 8, z: 3.300003}
+  checkHeight: 0
+  gizmoColor: {r: 0.2, g: 0.8, b: 0.78, a: 0.18}
+  alwaysShowGizmo: 1
+--- !u!1 &555812673
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 555812674}
+  - component: {fileID: 555812675}
+  m_Layer: 0
+  m_Name: Zone_DeadEnd_NorthTunnel
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &555812674
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 555812673}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0.23162381, z: -0, w: 0.97280544}
+  m_LocalPosition: {x: -63.44142, y: -8.674483, z: 16.166927}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1749212315}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &555812675
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 555812673}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d44913acff74c5f468e84849dfe9e8fa, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MapZoneVolume
+  zoneNameKey: ZONE_STAGE002_DEAD_END
+  fallbackDisplayName: "\uB9C9\uB2E4\uB978\uAE38"
+  priority: 18
+  center: {x: 0, y: 0, z: 0}
+  size: {x: 12.84, y: 8, z: 9}
+  checkHeight: 0
+  gizmoColor: {r: 0.95, g: 0.32, b: 0.35, a: 0.22}
+  alwaysShowGizmo: 1
+--- !u!1 &602999788
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 602999789}
+  - component: {fileID: 602999790}
+  m_Layer: 0
+  m_Name: Zone_Alley_WestSide
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &602999789
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 602999788}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0.23162381, z: -0, w: 0.97280544}
+  m_LocalPosition: {x: -66.406494, y: -8.674483, z: -46.62702}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1749212315}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &602999790
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 602999788}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d44913acff74c5f468e84849dfe9e8fa, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MapZoneVolume
+  zoneNameKey: ZONE_STAGE002_ALLEY
+  fallbackDisplayName: "\uACE8\uBAA9\uAE38"
+  priority: 5
+  center: {x: 0, y: 0, z: 0}
+  size: {x: 9.550003, y: 8, z: 86}
+  checkHeight: 0
+  gizmoColor: {r: 0.95, g: 0.72, b: 0.25, a: 0.15}
+  alwaysShowGizmo: 1
+--- !u!1 &608908017
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 608908018}
+  - component: {fileID: 608908019}
+  m_Layer: 0
+  m_Name: Zone_Pharmacy
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &608908018
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 608908017}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0.23162381, z: -0, w: 0.97280544}
+  m_LocalPosition: {x: -53.702778, y: -8.674483, z: -36.875797}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1749212315}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &608908019
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 608908017}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d44913acff74c5f468e84849dfe9e8fa, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MapZoneVolume
+  zoneNameKey: ZONE_STAGE002_PHARMACY
+  fallbackDisplayName: "\uC57D\uAD6D"
+  priority: 14
+  center: {x: 0, y: 0, z: 0}
+  size: {x: 21.919998, y: 8, z: 17.080002}
+  checkHeight: 0
+  gizmoColor: {r: 0.3, g: 0.92, b: 0.48, a: 0.2}
+  alwaysShowGizmo: 1
+--- !u!1 &616806519
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 616806520}
+  - component: {fileID: 616806521}
+  m_Layer: 0
+  m_Name: Zone_MartParking
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &616806520
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 616806519}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0.23162381, z: -0, w: 0.97280544}
+  m_LocalPosition: {x: -1.91274, y: -8.674483, z: -10.731348}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1749212315}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &616806521
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 616806519}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d44913acff74c5f468e84849dfe9e8fa, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MapZoneVolume
+  zoneNameKey: ZONE_STAGE002_MART_PARKING
+  fallbackDisplayName: "\uB9C8\uD2B8 \uC8FC\uCC28\uC7A5"
+  priority: 13
+  center: {x: 0, y: 0, z: 0}
+  size: {x: 9.650001, y: 8, z: 17.080002}
+  checkHeight: 0
+  gizmoColor: {r: 0.95, g: 0.85, b: 0.32, a: 0.18}
+  alwaysShowGizmo: 1
 --- !u!1 &629071378
 GameObject:
   m_ObjectHideFlags: 0
@@ -1265,6 +1889,58 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3e14dfdfaac630540a1d33783264b886, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Scavenger.Network.ItemSpawnPoint
+--- !u!1 &634586473
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 634586474}
+  - component: {fileID: 634586475}
+  m_Layer: 0
+  m_Name: Zone_Villa
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &634586474
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 634586473}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0.23162381, z: -0, w: 0.97280544}
+  m_LocalPosition: {x: -39.259716, y: -8.674483, z: -71.2336}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1749212315}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &634586475
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 634586473}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d44913acff74c5f468e84849dfe9e8fa, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MapZoneVolume
+  zoneNameKey: ZONE_STAGE002_VILLA
+  fallbackDisplayName: "\uBE4C\uB77C"
+  priority: 12
+  center: {x: 0, y: 0, z: 0}
+  size: {x: 27.099998, y: 8, z: 17.600002}
+  checkHeight: 0
+  gizmoColor: {r: 0.92, g: 0.45, b: 0.35, a: 0.2}
+  alwaysShowGizmo: 1
 --- !u!1 &667364051
 GameObject:
   m_ObjectHideFlags: 0
@@ -1309,6 +1985,58 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3e14dfdfaac630540a1d33783264b886, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Scavenger.Network.ItemSpawnPoint
+--- !u!1 &667660804
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 667660805}
+  - component: {fileID: 667660806}
+  m_Layer: 0
+  m_Name: Zone_Alley_NorthBack
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &667660805
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 667660804}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0.23162381, z: -0, w: 0.97280544}
+  m_LocalPosition: {x: -41.750374, y: -8.674483, z: 20.552567}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1749212315}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &667660806
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 667660804}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d44913acff74c5f468e84849dfe9e8fa, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MapZoneVolume
+  zoneNameKey: ZONE_STAGE002_ALLEY
+  fallbackDisplayName: "\uACE8\uBAA9\uAE38"
+  priority: 5
+  center: {x: 0, y: 0, z: 0}
+  size: {x: 113.520004, y: 8, z: 11.719999}
+  checkHeight: 0
+  gizmoColor: {r: 0.95, g: 0.72, b: 0.25, a: 0.15}
+  alwaysShowGizmo: 1
 --- !u!1 &685727797
 GameObject:
   m_ObjectHideFlags: 0
@@ -1533,6 +2261,110 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3e14dfdfaac630540a1d33783264b886, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Scavenger.Network.ItemSpawnPoint
+--- !u!1 &804409411
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 804409412}
+  - component: {fileID: 804409413}
+  m_Layer: 0
+  m_Name: Zone_Park
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &804409412
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 804409411}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0.23162381, z: -0, w: 0.97280544}
+  m_LocalPosition: {x: 14.621767, y: -8.674483, z: -49.34308}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1749212315}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &804409413
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 804409411}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d44913acff74c5f468e84849dfe9e8fa, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MapZoneVolume
+  zoneNameKey: ZONE_STAGE002_PARK
+  fallbackDisplayName: "\uACF5\uC6D0"
+  priority: 12
+  center: {x: 0, y: 0, z: 0}
+  size: {x: 71.83, y: 8, z: 27.079998}
+  checkHeight: 0
+  gizmoColor: {r: 0.42, g: 0.88, b: 0.35, a: 0.2}
+  alwaysShowGizmo: 1
+--- !u!1 &896392733
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 896392734}
+  - component: {fileID: 896392735}
+  m_Layer: 0
+  m_Name: Zone_Alley_ShopsBike
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &896392734
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 896392733}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0.23162381, z: -0, w: 0.97280544}
+  m_LocalPosition: {x: -18.617466, y: -8.674483, z: 12.251737}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1749212315}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &896392735
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 896392733}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d44913acff74c5f468e84849dfe9e8fa, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MapZoneVolume
+  zoneNameKey: ZONE_STAGE002_ALLEY
+  fallbackDisplayName: "\uACE8\uBAA9\uAE38"
+  priority: 5
+  center: {x: 0, y: 0, z: 0}
+  size: {x: 11.200001, y: 8, z: 26.349998}
+  checkHeight: 0
+  gizmoColor: {r: 0.95, g: 0.72, b: 0.25, a: 0.15}
+  alwaysShowGizmo: 1
 --- !u!1 &896435657
 GameObject:
   m_ObjectHideFlags: 0
@@ -1870,6 +2702,110 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3e14dfdfaac630540a1d33783264b886, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Scavenger.Network.ItemSpawnPoint
+--- !u!1 &1052152767
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1052152768}
+  - component: {fileID: 1052152769}
+  m_Layer: 0
+  m_Name: Zone_Road_Avenue
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1052152768
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1052152767}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0.23162381, z: -0, w: 0.97280544}
+  m_LocalPosition: {x: -38.09237, y: -8.674483, z: -34.047493}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1749212315}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1052152769
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1052152767}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d44913acff74c5f468e84849dfe9e8fa, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MapZoneVolume
+  zoneNameKey: ZONE_STAGE002_ROAD
+  fallbackDisplayName: "\uCC28\uB3C4"
+  priority: 6
+  center: {x: 0, y: 0, z: 0}
+  size: {x: 8.5, y: 8, z: 106.5}
+  checkHeight: 0
+  gizmoColor: {r: 0.35, g: 0.55, b: 0.95, a: 0.15}
+  alwaysShowGizmo: 1
+--- !u!1 &1074232475
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1074232476}
+  - component: {fileID: 1074232477}
+  m_Layer: 0
+  m_Name: Zone_CivicParking
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1074232476
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1074232475}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0.23162381, z: -0, w: 0.97280544}
+  m_LocalPosition: {x: 46.9626, y: -8.674483, z: 24.415548}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1749212315}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1074232477
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1074232475}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d44913acff74c5f468e84849dfe9e8fa, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MapZoneVolume
+  zoneNameKey: ZONE_STAGE002_CIVIC_PARKING
+  fallbackDisplayName: "\uC8FC\uBBFC\uC13C\uD130 \uC8FC\uCC28\uC7A5"
+  priority: 13
+  center: {x: 0, y: 0, z: 0}
+  size: {x: 48.350002, y: 8, z: 35.78}
+  checkHeight: 0
+  gizmoColor: {r: 0.48, g: 0.52, b: 0.9, a: 0.18}
+  alwaysShowGizmo: 1
 --- !u!1001 &1083527987
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -1935,6 +2871,58 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 07f7ac9823a9d3e4393419dddd4c56bd, type: 3}
+--- !u!1 &1092412064
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1092412065}
+  - component: {fileID: 1092412066}
+  m_Layer: 0
+  m_Name: Zone_Road_Main
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1092412065
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1092412064}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0.23162381, z: -0, w: 0.97280544}
+  m_LocalPosition: {x: 11.3384285, y: -8.674483, z: -24.720766}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1749212315}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1092412066
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1092412064}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d44913acff74c5f468e84849dfe9e8fa, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MapZoneVolume
+  zoneNameKey: ZONE_STAGE002_ROAD
+  fallbackDisplayName: "\uCC28\uB3C4"
+  priority: 6
+  center: {x: 0, y: 0, z: 0}
+  size: {x: 165.5, y: 8, z: 19.839998}
+  checkHeight: 0
+  gizmoColor: {r: 0.35, g: 0.55, b: 0.95, a: 0.15}
+  alwaysShowGizmo: 1
 --- !u!1001 &1094187812
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -2056,6 +3044,127 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 3130583623948309377, guid: 20a1d2b9c8aae7b4f99de6541929a6bd, type: 3}
   m_PrefabInstance: {fileID: 1094187812}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &1142379179
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1142379180}
+  - component: {fileID: 1142379181}
+  m_Layer: 0
+  m_Name: Zone_Creekside_West
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1142379180
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1142379179}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0.23162381, z: -0, w: 0.97280544}
+  m_LocalPosition: {x: -34.230988, y: -8.674483, z: -85.71079}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1749212315}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1142379181
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1142379179}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d44913acff74c5f468e84849dfe9e8fa, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MapZoneVolume
+  zoneNameKey: ZONE_STAGE002_CREEKSIDE
+  fallbackDisplayName: "\uD558\uCC9C \uC0B0\uCC45\uB85C"
+  priority: 7
+  center: {x: 0, y: 0, z: 0}
+  size: {x: 31.169998, y: 8, z: 12.779999}
+  checkHeight: 0
+  gizmoColor: {r: 0.2, g: 0.8, b: 0.78, a: 0.18}
+  alwaysShowGizmo: 1
+--- !u!1 &1180168357
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1180168360}
+  - component: {fileID: 1180168359}
+  - component: {fileID: 1180168358}
+  m_Layer: 0
+  m_Name: StageMinimap
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1180168358
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1180168357}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 27b41dba4ae25544ea04a2dbc5f2cf64, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MapZoneTracker
+  pollInterval: 0.1
+  useStageNameWhenOutsideZones: 1
+  targetOverride: {fileID: 0}
+--- !u!114 &1180168359
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1180168357}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5a4651d41410c0d47b04350e0dec80b6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::StageMinimapBounds
+  defaultStageId: 1
+  minimapResourceOverride: Minimap/stage002_minimap
+  defaultZoneNameKey: 
+  center: {x: 0, y: 0, z: 0}
+  size: {x: 279.74298, y: 38.949387, z: 265.59735}
+  flipU: 0
+  flipV: 0
+  boundsColor: {r: 1, g: 0.78, b: 0.15, a: 0.9}
+--- !u!4 &1180168360
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1180168357}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 4.730423, y: 11.174484, z: -2.1175385}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 1749212315}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1217182736
 GameObject:
   m_ObjectHideFlags: 0
@@ -2209,6 +3318,58 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 07f7ac9823a9d3e4393419dddd4c56bd, type: 3}
+--- !u!1 &1258522918
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1258522919}
+  - component: {fileID: 1258522920}
+  m_Layer: 0
+  m_Name: Zone_DeadEnd_WestRoad
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1258522919
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1258522918}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0.23162381, z: -0, w: 0.97280544}
+  m_LocalPosition: {x: -62.978916, y: -8.674483, z: -62.23736}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1749212315}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1258522920
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1258522918}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d44913acff74c5f468e84849dfe9e8fa, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MapZoneVolume
+  zoneNameKey: ZONE_STAGE002_DEAD_END
+  fallbackDisplayName: "\uB9C9\uB2E4\uB978\uAE38"
+  priority: 18
+  center: {x: 0, y: 0, z: 0}
+  size: {x: 9, y: 8, z: 19.839998}
+  checkHeight: 0
+  gizmoColor: {r: 0.95, g: 0.32, b: 0.35, a: 0.22}
+  alwaysShowGizmo: 1
 --- !u!1 &1272329884
 GameObject:
   m_ObjectHideFlags: 0
@@ -2297,6 +3458,58 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3e14dfdfaac630540a1d33783264b886, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Scavenger.Network.ItemSpawnPoint
+--- !u!1 &1368314579
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1368314580}
+  - component: {fileID: 1368314581}
+  m_Layer: 0
+  m_Name: Zone_Bookstore
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1368314580
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1368314579}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0.23162381, z: -0, w: 0.97280544}
+  m_LocalPosition: {x: 71.23884, y: -8.674483, z: -22.44216}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1749212315}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1368314581
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1368314579}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d44913acff74c5f468e84849dfe9e8fa, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MapZoneVolume
+  zoneNameKey: ZONE_STAGE002_BOOKSTORE
+  fallbackDisplayName: "\uC11C\uC810"
+  priority: 14
+  center: {x: 0, y: 0, z: 0}
+  size: {x: 53.5, y: 8, z: 30.079998}
+  checkHeight: 0
+  gizmoColor: {r: 0.55, g: 0.82, b: 0.62, a: 0.2}
+  alwaysShowGizmo: 1
 --- !u!1 &1383881142
 GameObject:
   m_ObjectHideFlags: 0
@@ -2716,6 +3929,58 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3e14dfdfaac630540a1d33783264b886, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Scavenger.Network.ItemSpawnPoint
+--- !u!1 &1591993441
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1591993442}
+  - component: {fileID: 1591993443}
+  m_Layer: 0
+  m_Name: Zone_DeadEnd_WestAlley
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1591993442
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1591993441}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0.23162381, z: -0, w: 0.97280544}
+  m_LocalPosition: {x: -75.22696, y: -8.674483, z: -34.646458}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1749212315}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1591993443
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1591993441}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d44913acff74c5f468e84849dfe9e8fa, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MapZoneVolume
+  zoneNameKey: ZONE_STAGE002_DEAD_END
+  fallbackDisplayName: "\uB9C9\uB2E4\uB978\uAE38"
+  priority: 18
+  center: {x: 0, y: 0, z: 0}
+  size: {x: 8, y: 8, z: 6.7}
+  checkHeight: 0
+  gizmoColor: {r: 0.95, g: 0.32, b: 0.35, a: 0.22}
+  alwaysShowGizmo: 1
 --- !u!1001 &1697335678
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -2825,6 +4090,63 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3e14dfdfaac630540a1d33783264b886, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Scavenger.Network.ItemSpawnPoint
+--- !u!1 &1749212314
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1749212315}
+  m_Layer: 0
+  m_Name: Zones
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1749212315
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1749212314}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: 0, y: -0.0000009536743, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 306432092}
+  - {fileID: 1767604816}
+  - {fileID: 343602828}
+  - {fileID: 2042520813}
+  - {fileID: 1074232476}
+  - {fileID: 608908018}
+  - {fileID: 428774629}
+  - {fileID: 616806520}
+  - {fileID: 66910866}
+  - {fileID: 634586474}
+  - {fileID: 804409412}
+  - {fileID: 1368314580}
+  - {fileID: 1092412065}
+  - {fileID: 1052152768}
+  - {fileID: 1142379180}
+  - {fileID: 533854843}
+  - {fileID: 214852475}
+  - {fileID: 667660805}
+  - {fileID: 896392734}
+  - {fileID: 1961688078}
+  - {fileID: 602999789}
+  - {fileID: 172166891}
+  - {fileID: 1591993442}
+  - {fileID: 1258522919}
+  - {fileID: 555812674}
+  - {fileID: 5932483}
+  m_Father: {fileID: 1180168360}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1755011586
 GameObject:
   m_ObjectHideFlags: 0
@@ -2936,6 +4258,58 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 07f7ac9823a9d3e4393419dddd4c56bd, type: 3}
+--- !u!1 &1767604815
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1767604816}
+  - component: {fileID: 1767604817}
+  m_Layer: 0
+  m_Name: Zone_RealEstateFront
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1767604816
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1767604815}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0.23162381, z: -0, w: 0.97280544}
+  m_LocalPosition: {x: -36.022552, y: -8.674483, z: 2.7932496}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1749212315}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1767604817
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1767604815}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d44913acff74c5f468e84849dfe9e8fa, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MapZoneVolume
+  zoneNameKey: ZONE_STAGE002_REAL_ESTATE_FRONT
+  fallbackDisplayName: "\uBD80\uB3D9\uC0B0 \uC55E"
+  priority: 12
+  center: {x: 0, y: 0, z: 0}
+  size: {x: 28.400002, y: 8, z: 25.150002}
+  checkHeight: 0
+  gizmoColor: {r: 1, g: 0.62, b: 0.42, a: 0.2}
+  alwaysShowGizmo: 1
 --- !u!1001 &1802717300
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -3512,6 +4886,58 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 50, y: 152.215, z: 0}
+--- !u!1 &1961688077
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1961688078}
+  - component: {fileID: 1961688079}
+  m_Layer: 0
+  m_Name: Zone_Alley_EastSide
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1961688078
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1961688077}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0.23162381, z: -0, w: 0.97280544}
+  m_LocalPosition: {x: 18.102777, y: -8.674483, z: 17.676811}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1749212315}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1961688079
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1961688077}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d44913acff74c5f468e84849dfe9e8fa, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MapZoneVolume
+  zoneNameKey: ZONE_STAGE002_ALLEY
+  fallbackDisplayName: "\uACE8\uBAA9\uAE38"
+  priority: 5
+  center: {x: 0, y: 0, z: 0}
+  size: {x: 9.25, y: 8, z: 49.760002}
+  checkHeight: 0
+  gizmoColor: {r: 0.95, g: 0.72, b: 0.25, a: 0.15}
+  alwaysShowGizmo: 1
 --- !u!1 &2025423212
 GameObject:
   m_ObjectHideFlags: 0
@@ -3556,6 +4982,58 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3e14dfdfaac630540a1d33783264b886, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Scavenger.Network.ItemSpawnPoint
+--- !u!1 &2042520812
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2042520813}
+  - component: {fileID: 2042520814}
+  m_Layer: 0
+  m_Name: Zone_CommunityCenter
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2042520813
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2042520812}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0.23162381, z: -0, w: 0.97280544}
+  m_LocalPosition: {x: 33.474655, y: -8.674483, z: 51.134083}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1749212315}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2042520814
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2042520812}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d44913acff74c5f468e84849dfe9e8fa, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MapZoneVolume
+  zoneNameKey: ZONE_STAGE002_COMMUNITY_CENTER
+  fallbackDisplayName: "\uC8FC\uBBFC\uC13C\uD130"
+  priority: 15
+  center: {x: 0, y: 0, z: 0}
+  size: {x: 48.350002, y: 8, z: 24.080002}
+  checkHeight: 0
+  gizmoColor: {r: 0.58, g: 0.62, b: 1, a: 0.22}
+  alwaysShowGizmo: 1
 --- !u!1 &2043947414
 GameObject:
   m_ObjectHideFlags: 0
@@ -3989,3 +5467,4 @@ SceneRoots:
   - {fileID: 92755861}
   - {fileID: 2790383516630005602}
   - {fileID: 436351148}
+  - {fileID: 1180168360}
