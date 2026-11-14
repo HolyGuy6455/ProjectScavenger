@@ -58,6 +58,7 @@ public class Shooter : NetworkBehaviour
     
     [SerializeField] private bool isReloading;
     public bool IsReloading => isReloading;
+    public bool IsTriggerPulled => isTriggerPulled;
 
     private float lastFireTime;
     private bool isTriggerPulled;
@@ -328,6 +329,29 @@ public class Shooter : NetworkBehaviour
     {
         currentAimDirection = direction;
         currentTargetPosition = targetPosition;
+    }
+
+    /// <summary>
+    /// 포물선(유탄) 무기의 발사 대기 진행도(0.0 ~ 1.0)를 반환합니다.
+    /// 조준 대기 중이 아니거나 잔탄 부족/장전/입력 잠금 상태이면 -1f를 반환합니다.
+    /// </summary>
+    public float GetParabolicFireProgress()
+    {
+        if (!IsSpawned || !IsOwner) return -1f;
+        if (!isTriggerPulled || currentShotType != 2 || currentAmmoData == null) return -1f;
+        if (isReloading || CurrentAmmo <= 0) return -1f;
+        if (playerController != null && playerController.IsInputLocked) return -1f;
+
+        float fireRate = currentAmmoData.fireRate;
+        if (fireRate <= 0.0001f) return 1f;
+
+        float lastFire = clientLastFireTime;
+        if (IsServer && serverLastFireTime > lastFire)
+        {
+            lastFire = serverLastFireTime;
+        }
+
+        return Mathf.Clamp01((Time.time - lastFire) / fireRate);
     }
 
     /// <summary>

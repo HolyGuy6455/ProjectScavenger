@@ -1134,16 +1134,13 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
                     targetPosition.y = _rb.position.y;
                 }
 
-                if (_sectorIndicator != null)
-                {
-                    _sectorIndicator.DrawCircle(explosionRadius, targetPosition);
-                }
-
                 lookDir = inputDir; // 캐릭터는 입력 방향을 바라봄
 
+                float fireProgress = -1f;
+                float fireDuration = 0f;
                 if (shooter != null)
                 {
-                    if (!_isShooting)
+                    if (!_isShooting || !shooter.IsTriggerPulled)
                     {
                         _isShooting = true;
                         shooter.SetTrigger(true, lookDir, targetPosition);
@@ -1152,6 +1149,17 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
                     {
                         shooter.UpdateAimDirection(lookDir, targetPosition);
                     }
+
+                    fireProgress = shooter.GetParabolicFireProgress();
+                    if (fireProgress >= 0f && shooter.CurrentAmmoData != null)
+                    {
+                        fireDuration = shooter.CurrentAmmoData.fireRate;
+                    }
+                }
+
+                if (_sectorIndicator != null)
+                {
+                    _sectorIndicator.DrawCircle(explosionRadius, targetPosition, fireProgress, fireDuration);
                 }
             }
         }

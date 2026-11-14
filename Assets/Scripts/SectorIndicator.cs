@@ -30,6 +30,7 @@ public class SectorIndicator : MonoBehaviour
     [Header("Animation")]
     [SerializeField] private float lockTransitionSpeed = 12f;
     [SerializeField] private float targetAngleSmoothing = 22f;
+    [SerializeField] private float launchFlashDecaySpeed = 5.5f;
 
     private const string ShaderResourcePath = "Shaders/SectorIndicatorProjected";
     private const string ShaderName = "Custom/SectorIndicatorProjected";
@@ -53,6 +54,8 @@ public class SectorIndicator : MonoBehaviour
     private static readonly int BorderWidthId = Shader.PropertyToID("_BorderWidth");
     private static readonly int RangeStepId = Shader.PropertyToID("_RangeStep");
     private static readonly int DashPeriodId = Shader.PropertyToID("_DashPeriod");
+    private static readonly int FireProgressId = Shader.PropertyToID("_FireProgress");
+    private static readonly int LaunchFlashId = Shader.PropertyToID("_LaunchFlash");
 
     private Mesh _cubeMesh;
     private Material _material;
@@ -71,6 +74,10 @@ public class SectorIndicator : MonoBehaviour
     private float _targetLineAlpha;
     private float _smoothedTargetAngleDeg;
     private float _targetDistance;
+    private float _fireProgress = -1f;
+    private float _fireDuration;
+    private float _prevFireProgress = -1f;
+    private float _launchFlash;
 
     private bool _initialized;
 
@@ -137,6 +144,10 @@ public class SectorIndicator : MonoBehaviour
         _radius = radius;
         _angle = Mathf.Clamp(angle, 0f, 360f);
         _lockedTarget = _isCircle ? null : lockedTarget;
+        _fireProgress = -1f;
+        _fireDuration = 0f;
+        _prevFireProgress = -1f;
+        _launchFlash = 0f;
         _visible = true;
 
         ApplyVisualState(0f);
@@ -155,12 +166,36 @@ public class SectorIndicator : MonoBehaviour
     /// </summary>
     public void DrawCircle(float radius, Vector3 worldCenter)
     {
+        DrawCircle(radius, worldCenter, -1f, 0f);
+    }
+
+    /// <summary>
+    /// Draws a terrain-projected circle indicator centered at <paramref name="worldCenter"/>,
+    /// optionally displaying a converging countdown ring when <paramref name="fireProgress"/> is in [0, 1].
+    /// </summary>
+    public void DrawCircle(float radius, Vector3 worldCenter, float fireProgress, float fireDuration = 0f)
+    {
+        float clampedProgress = fireProgress < 0f ? -1f : Mathf.Clamp01(fireProgress);
+
+        if (Application.isPlaying && _visible && _isCircle && _prevFireProgress >= 0.75f)
+        {
+            bool wrappedToNextShot = clampedProgress >= 0f && clampedProgress < _prevFireProgress - 0.4f;
+            bool finishedLastShot = clampedProgress < 0f;
+            if (wrappedToNextShot || finishedLastShot)
+            {
+                _launchFlash = 1f;
+            }
+        }
+
         _isCircle = true;
         _radius = radius;
         _angle = 360f;
         _direction = Vector3.forward;
         _circleWorldCenter = worldCenter;
         _lockedTarget = null;
+        _fireProgress = clampedProgress;
+        _fireDuration = Mathf.Max(0f, fireDuration);
+        _prevFireProgress = clampedProgress;
         _visible = true;
 
         ApplyVisualState(0f);
@@ -175,6 +210,10 @@ public class SectorIndicator : MonoBehaviour
         _lockedTarget = null;
         _lockBlend = 0f;
         _targetLineAlpha = 0f;
+        _fireProgress = -1f;
+        _fireDuration = 0f;
+        _prevFireProgress = -1f;
+        _launchFlash = 0f;
 
         if (_meshRenderer != null)
         {
@@ -273,6 +312,17 @@ public class SectorIndicator : MonoBehaviour
             float blendStep = deltaTime * lockTransitionSpeed;
             _lockBlend = Mathf.MoveTowards(_lockBlend, targetBlendGoal, blendStep);
             _targetLineAlpha = Mathf.MoveTowards(_targetLineAlpha, targetBlendGoal, blendStep * 1.25f);
+
+            if (_launchFlash > 0f)
+            {
+                _launchFlash = Mathf.MoveTowards(_launchFlash, 0f, deltaTime * launchFlashDecaySpeed);
+            }
+
+            if (_isCircle && _fireProgress >= 0f && _fireDuration > 0.0001f)
+            {
+                _fireProgress = Mathf.Clamp01(_fireProgress + deltaTime / _fireDuration);
+                _prevFireProgress = Mathf.Max(_prevFireProgress, _fireProgress);
+            }
         }
 
         if (!hasValidTarget)
@@ -328,6 +378,8 @@ public class SectorIndicator : MonoBehaviour
         _mpb.SetFloat(BorderWidthId, borderWidth);
         _mpb.SetFloat(RangeStepId, rangeStep);
         _mpb.SetFloat(DashPeriodId, dashPeriod);
+        _mpb.SetFloat(FireProgressId, _isCircle ? _fireProgress : -1f);
+        _mpb.SetFloat(LaunchFlashId, _isCircle ? _launchFlash : 0f);
         _meshRenderer.SetPropertyBlock(_mpb);
     }
 

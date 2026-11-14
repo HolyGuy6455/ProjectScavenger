@@ -24,6 +24,8 @@ Shader "Custom/SectorIndicatorProjected"
         _BorderWidth ("Border Width", Float) = 0.028
         _RangeStep ("Range Step", Float) = 2.0
         _DashPeriod ("Dash Period", Float) = 0.28
+        _FireProgress ("Fire Progress", Float) = -1.0
+        _LaunchFlash ("Launch Flash", Range(0, 1)) = 0.0
 
         _StencilRef ("Stencil Ref", Int) = 0
         _StencilReadMask ("Stencil Read Mask", Int) = 3
@@ -88,6 +90,8 @@ Shader "Custom/SectorIndicatorProjected"
                 float _BorderWidth;
                 float _RangeStep;
                 float _DashPeriod;
+                float _FireProgress;
+                float _LaunchFlash;
                 int _StencilRef;
                 int _StencilReadMask;
             CBUFFER_END
@@ -217,6 +221,12 @@ Shader "Custom/SectorIndicatorProjected"
                 float radialOuterMask = 1.0 - smoothstep(radius - aa, radius + aa, dist);
                 float insideSector = insideAngle * radialInnerMask * radialOuterMask;
 
+                bool hasFireTimer = isCircle && (_FireProgress >= 0.0);
+                float fireP = saturate(_FireProgress);
+                float imminent = hasFireTimer ? smoothstep(0.70, 0.96, fireP) : 0.0;
+                float flashBoost = isCircle ? saturate(_LaunchFlash) : 0.0;
+                float effectiveLock = saturate(max(_LockBlend, max(imminent, flashBoost * 0.85)));
+
                 float4 outColor = float4(0.0, 0.0, 0.0, 0.0);
 
                 // ------------------------------------------------------------------
@@ -224,11 +234,11 @@ Shader "Custom/SectorIndicatorProjected"
                 // ------------------------------------------------------------------
                 float u = saturate((dist - innerR) / max(radius - innerR, 0.05));
                 float fillGrad = lerp(0.14, 1.0, pow(u, 1.65)) + exp(-max(0.0, radius - dist) * 10.0) * 0.35;
-                float4 fillColor = lerp((float4)_IdleFillColor, (float4)_LockedFillColor, _LockBlend);
+                float4 fillColor = lerp((float4)_IdleFillColor, (float4)_LockedFillColor, effectiveLock);
                 BlendOver(outColor, fillColor.rgb, fillColor.a * fillGrad * insideSector);
 
                 // Shared border / tick colors
-                float4 borderColor = lerp((float4)_IdleBorderColor, (float4)_LockedBorderColor, _LockBlend);
+                float4 borderColor = lerp((float4)_IdleBorderColor, (float4)_LockedBorderColor, effectiveLock);
                 float4 shadowBacking = (float4)_ShadowBackingColor;
 
                 // ------------------------------------------------------------------
@@ -274,14 +284,63 @@ Shader "Custom/SectorIndicatorProjected"
 
                 // Circle mode center impact crosshair + delicate inner ring
                 float reticleAlpha = 0.0;
+                float reticleR = min(0.18, radius * 0.16);
                 if (isCircle)
                 {
-                    float reticleR = min(0.18, radius * 0.16);
                     float reticleRing = 1.0 - smoothstep(0.011 - aa, 0.011 + aa, abs(dist - reticleR));
                     float crossLineX = (1.0 - smoothstep(0.009 - aa, 0.009 + aa, abs(planar.x))) * (1.0 - smoothstep(reticleR * 1.45 - aa, reticleR * 1.45 + aa, abs(planar.y)));
                     float crossLineY = (1.0 - smoothstep(0.009 - aa, 0.009 + aa, abs(planar.y))) * (1.0 - smoothstep(reticleR * 1.45 - aa, reticleR * 1.45 + aa, abs(planar.x)));
                     float centerGap = smoothstep(reticleR * 0.35 - aa, reticleR * 0.35 + aa, dist);
-                    reticleAlpha = max(reticleRing * 0.65, max(crossLineX, crossLineY) * centerGap * 0.55);
+                    float reticleWeight = lerp(0.65, 0.80, hasFireTimer ? 1.0 : 0.0);
+                    reticleAlpha = max(reticleRing * reticleWeight, max(crossLineX, crossLineY) * centerGap * 0.55);
+                }
+
+                // Circle mode center-converging grenade countdown timing ring + imminent fire glow
+                float timingR = lerp(radius, reticleR, fireP);
+                float dTiming = abs(dist - timingR);
+                float timingHalfW = max(_BorderWidth * 0.46, 0.012);
+                float timingSpawn = smoothstep(0.0, 0.035, fireP);
+
+                float timingCore = 0.0;
+                float timingWake = 0.0;
+                float timingShadow = 0.0;
+                float timingRingGlow = 0.0;
+                float bullseyeGlow = 0.0;
+
+                if (hasFireTimer)
+                {
+                    float timingStroke = 1.0 - smoothstep(timingHalfW - aa, timingHalfW + aa, dTiming);
+
+                    // 4 cardinal compass pips aligned with center crosshair axes
+                    float axisDist = min(abs(planar.x), abs(planar.y));
+                    float pipAlong = 1.0 - smoothstep(0.038 - aa, 0.038 + aa, dTiming);
+                    float pipWidth = 1.0 - smoothstep(0.009 - aa, 0.009 + aa, axisDist);
+                    float pipMask = pipAlong * pipWidth * step(reticleR * 0.6, dist);
+
+                    timingCore = max(timingStroke, pipMask * 0.90) * insideSector * timingSpawn;
+
+                    // Subtle trailing feather on the outer side only (dist > timingR) to convey inward motion
+                    float outerDelta = dist - timingR;
+                    float wakeWidth = clamp((radius - reticleR) * 0.085, 0.06, 0.22);
+                    timingWake = step(0.0, outerDelta)
+                               * (1.0 - smoothstep(0.0, wakeWidth, outerDelta))
+                               * exp(-outerDelta * (16.0 / max(wakeWidth, 0.06)))
+                               * smoothstep(0.02, 0.12, fireP)
+                               * insideSector;
+
+                    timingShadow = (1.0 - smoothstep(timingHalfW + 0.003, timingHalfW + 0.030 + aa, dTiming))
+                                 * insideSector * timingSpawn * 0.85;
+
+                    // Imminent orange glow around shrinking ring
+                    float ringGlowStrength = lerp(0.10, 1.15, imminent) * timingSpawn;
+                    timingRingGlow = exp(-dTiming * 22.0) * (1.0 - smoothstep(0.04, 0.22, dTiming)) * insideSector * ringGlowStrength;
+                }
+
+                if (isCircle && (imminent > 0.001 || flashBoost > 0.001))
+                {
+                    float dReticle = abs(dist - reticleR);
+                    float centerGlowAmt = saturate(max(imminent * smoothstep(0.72, 1.0, fireP), flashBoost));
+                    bullseyeGlow = exp(-dReticle * 20.0) * (1.0 - smoothstep(0.05, 0.24, dReticle)) * insideSector * centerGlowAmt * 0.95;
                 }
 
                 float detailMask = saturate(max(tickAlpha, max(ringAlpha, reticleAlpha)));
@@ -319,23 +378,43 @@ Shader "Custom/SectorIndicatorProjected"
                 float outerShadow = (1.0 - smoothstep(halfBorder + 0.004, halfBorder + 0.034 + aa, outerArcDistClamped)) * outerDashMask;
                 float borderShadow = max(sideShadow, outerShadow);
                 float innerShadow = (!isCircle && innerR > 0.05) ? (1.0 - smoothstep(halfBorder * 0.72, halfBorder * 0.72 + 0.024 + aa, dInner)) * insideAngle * 0.65 : 0.0;
-                float totalShadow = saturate(max(max(borderShadow, innerShadow), detailMask * 0.75));
+                float totalShadow = saturate(max(max(max(borderShadow, innerShadow), detailMask * 0.75), timingShadow));
                 BlendOver(outColor, shadowBacking.rgb, shadowBacking.a * totalShadow);
 
                 // Protractor ticks, rings, and circle reticle
                 BlendOver(outColor, borderColor.rgb, borderColor.a * detailMask);
 
-                // Warm orange lock-on glow halo around outer rim & side borders (visible without Bloom)
-                if (_LockBlend > 0.001)
+                // Warm orange lock-on / imminent-fire glow halo around outer rim & side borders (visible without Bloom)
+                if (effectiveLock > 0.001)
                 {
                     float glowExtent = 1.0 - smoothstep(0.06, 0.26, minBorderDist);
-                    float glowEnvelope = exp(-minBorderDist * 18.0) * glowExtent * _LockBlend;
+                    float glowEnvelope = exp(-minBorderDist * 18.0) * glowExtent * effectiveLock * (1.0 + flashBoost * 0.30);
                     BlendOver(outColor, _LockedGlowColor.rgb, _LockedGlowColor.a * glowEnvelope);
+                }
+
+                float innerGlowEnvelope = max(timingRingGlow, bullseyeGlow);
+                if (innerGlowEnvelope > 0.001)
+                {
+                    BlendOver(outColor, _LockedGlowColor.rgb, saturate(_LockedGlowColor.a * innerGlowEnvelope));
                 }
 
                 // Crisp primary border strokes
                 float primaryStroke = saturate(max(max(outerArcMask, sideRayMask), innerArcMask));
                 BlendOver(outColor, borderColor.rgb, borderColor.a * primaryStroke);
+
+                // Converging grenade timing ring wake and crisp stroke
+                if (hasFireTimer)
+                {
+                    float3 calmRgb = lerp(_IdleBorderColor.rgb, float3(1.0, 0.96, 0.90), 0.25);
+                    float4 calmTimingColor = float4(calmRgb, max(_IdleBorderColor.a, 0.88));
+                    float imminentSurge = lerp(1.0, 1.22, smoothstep(0.82, 1.0, fireP));
+                    float4 hotTimingColor = float4(_LockedBorderColor.rgb * imminentSurge, max(_LockedBorderColor.a, 0.95));
+                    float4 timingColor = lerp(calmTimingColor, hotTimingColor, smoothstep(0.62, 0.92, fireP));
+
+                    float wakeAlpha = lerp(0.13, 0.22, imminent) * timingWake;
+                    BlendOver(outColor, timingColor.rgb, wakeAlpha);
+                    BlendOver(outColor, timingColor.rgb, timingColor.a * timingCore);
+                }
 
                 // ------------------------------------------------------------------
                 // Layer D: Fading Red Target Direction Pointer Ray
