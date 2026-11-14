@@ -15,6 +15,7 @@ public class FieldItem : NetworkBehaviour
     private bool _isDragging = false;
     private bool _pickupPending = false;
     private float _pickupPendingUntil = 0f;
+    public bool IsPickupPending => _pickupPending && Time.unscaledTime < _pickupPendingUntil;
     
     // 짧은 탭(클릭) 판정을 위한 변수
     private float _pressTime;
