@@ -86,6 +86,8 @@ public class Bullet : NetworkBehaviour
         targetPosition = targetPos;
         startPosition = transform.position;
         previousPos = startPosition;
+        Vector3 initialDir = targetPosition - startPosition;
+        moveDirection = initialDir.sqrMagnitude > 0.001f ? initialDir.normalized : transform.forward;
         attacker = shooter;
         targetType = target;
         explosionRadius = expRadius;
@@ -129,6 +131,7 @@ public class Bullet : NetworkBehaviour
             Vector3 moveDir = currentPos - previousPos;
             if (moveDir.sqrMagnitude > 0.001f)
             {
+                moveDirection = moveDir.normalized;
                 transform.rotation = Quaternion.LookRotation(moveDir);
             }
             previousPos = currentPos;
@@ -246,7 +249,8 @@ public class Bullet : NetworkBehaviour
         GameObject prefab = explosion ? explosionEffectPrefab : hitEffectPrefab;
         if (prefab != null)
         {
-            GameObject effect = Instantiate(prefab, position, Quaternion.LookRotation(normal));
+            Quaternion effectRot = normal.sqrMagnitude > 0.001f ? Quaternion.LookRotation(normal) : Quaternion.identity;
+            GameObject effect = Instantiate(prefab, position, effectRot);
             Destroy(effect, 2f);
         }
     }

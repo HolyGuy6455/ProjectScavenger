@@ -130,17 +130,18 @@ public class Shooter : NetworkBehaviour
         // 클라이언트에서 호출한 경우 서버에도 장착 사실을 알림
         if (!IsServer && IsOwner)
         {
-            CmdEquipGunServerRpc(newAmmoData.id, restoredAmmo);
+            CmdEquipGunServerRpc(newAmmoData.id, restoredAmmo, currentShotType);
         }
     }
 
     [ServerRpc]
-    private void CmdEquipGunServerRpc(int gunId, int restoredAmmo)
+    private void CmdEquipGunServerRpc(int gunId, int restoredAmmo, int shotType)
     {
         AmmoData serverAmmoData = DataManager.Instance.GetData<AmmoData>("Ammo", gunId);
         
         if (serverAmmoData != null)
         {
+            currentShotType = shotType;
             ApplyAmmoData(serverAmmoData, restoredAmmo);
         }
     }
@@ -182,7 +183,7 @@ public class Shooter : NetworkBehaviour
         
         if (!IsServer && IsOwner)
         {
-            CmdEquipGunWithChamberServerRpc(newAmmoData.id, savedChamber);
+            CmdEquipGunWithChamberServerRpc(newAmmoData.id, savedChamber, currentShotType);
         }
         else if (IsServer)
         {
@@ -202,12 +203,13 @@ public class Shooter : NetworkBehaviour
     }
 
     [ServerRpc]
-    private void CmdEquipGunWithChamberServerRpc(int gunId, AmmoGroup[] savedChamber)
+    private void CmdEquipGunWithChamberServerRpc(int gunId, AmmoGroup[] savedChamber, int shotType)
     {
         AmmoData serverAmmoData = DataManager.Instance.GetData<AmmoData>("Ammo", gunId);
         
         if (serverAmmoData != null)
         {
+            currentShotType = shotType;
             currentAmmoData = serverAmmoData;
             chamberAmmoQueue.Clear();
             if (savedChamber != null && savedChamber.Length > 0)
