@@ -989,7 +989,7 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         float minObstacleDistance = float.MaxValue;
 
         // 향후 최적화를 위해 Physics.OverlapSphereNonAlloc 또는 레이어 마스크를 사용할 수 있습니다.
-        Collider[] colliders = Physics.OverlapSphere(_rb.position, radius);
+        Collider[] colliders = Physics.OverlapSphere(_rb.position, radius, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
         
         // 레이캐스트 시작 위치 (바닥 충돌 방지 및 허리춤 높이)
         Vector3 rayOrigin = _rb.position + Vector3.up * 0.5f;
@@ -998,6 +998,12 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         {
             if (col.CompareTag("Enemy") || col.CompareTag("Obstacle"))
             {
+                var targetHealth = col.GetComponentInParent<Health>();
+                if (targetHealth != null && (targetHealth.IsDead || targetHealth.CurrentHealth <= 0f))
+                {
+                    continue;
+                }
+
                 Vector3 dirToTarget = col.transform.position - _rb.position;
                 dirToTarget.y = 0f;
                 float distance = dirToTarget.magnitude;
@@ -1014,25 +1020,24 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
                         
                         // 중심점을 향해 레이캐스트를 쏴서 시야(Line of Sight) 검사
                         Vector3 targetPos = col.bounds.center;
-                        Vector3 rayDir = (targetPos - rayOrigin).normalized;
-                        float rayDist = Vector3.Distance(rayOrigin, targetPos);
+                        Vector3 toTarget = targetPos - rayOrigin;
+                        float rayDist = toTarget.magnitude;
 
-                        if (Physics.Raycast(rayOrigin, rayDir, out RaycastHit hit, rayDist, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                        if (rayDist > 0.001f)
                         {
-                            // 맞은 대상이 타겟 본인이나 플레이어 자신이 아닐 경우
-                            if (hit.collider != col && hit.collider.transform.root != this.transform.root)
+                            Vector3 rayDir = toTarget / rayDist;
+                            RaycastHit[] losHits = Physics.RaycastAll(rayOrigin, rayDir, rayDist, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                            for (int i = 0; i < losHits.Length; i++)
                             {
-                                // GetComponentInParent를 사용하면 맞은 콜라이더의 부모를 거슬러 올라가며 컴포넌트를 찾습니다.
-                                // IDamageable(체력)이 있다면 적이거나 파괴 가능한 엄폐물이므로 타겟팅 허용!
-                                if (hit.collider.GetComponentInParent<IDamageable>() != null)
-                                {
-                                    isBlocked = false;
-                                }
-                                else
-                                {
-                                    // 데미지를 입지 않는 무적 벽이나 지형에 가려진 경우
-                                    isBlocked = true;
-                                }
+                                Collider hitCol = losHits[i].collider;
+                                if (hitCol == null || hitCol == col || hitCol.transform.root == this.transform.root) continue;
+
+                                // IDamageable(체력)이 있는 적/파괴 가능 엄폐물(사망 중인 개체 포함)은 시야를 가리지 않음
+                                if (hitCol.GetComponentInParent<IDamageable>() != null) continue;
+
+                                // 데미지를 입지 않는 무적 벽이나 지형에 가려진 경우
+                                isBlocked = true;
+                                break;
                             }
                         }
 

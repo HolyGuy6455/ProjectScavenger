@@ -136,8 +136,11 @@ public sealed class Char004Throwable : NetworkBehaviour
 
     private bool ShouldIgnore(Collider other)
     {
-        return other == null || other.isTrigger || other.transform.IsChildOf(transform)
-            || (owner != null && other.transform.IsChildOf(owner.transform));
+        if (other == null || other.isTrigger || other.transform.IsChildOf(transform)) return true;
+        if (owner != null && other.transform.IsChildOf(owner.transform)) return true;
+
+        var health = other.GetComponentInParent<Health>();
+        return health != null && (health.IsDead || health.CurrentHealth <= 0f);
     }
 
     private void Land(Vector3 position, Vector3 surfaceNormal)

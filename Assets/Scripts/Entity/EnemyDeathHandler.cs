@@ -17,6 +17,27 @@ public class EnemyDeathHandler : MonoBehaviour
         _enemyAnimator = GetComponent<EnemyAnimator>();
     }
 
+    private void OnEnable()
+    {
+        if (_health != null)
+        {
+            _health.OnDeath += HandleHealthDeath;
+        }
+    }
+
+    private void OnDisable()
+    {
+        if (_health != null)
+        {
+            _health.OnDeath -= HandleHealthDeath;
+        }
+    }
+
+    private void HandleHealthDeath(DamageInfo _)
+    {
+        BeginDeath();
+    }
+
     /// <summary>Health의 On Death 이벤트에 연결합니다. 서버와 클라이언트에서 각각 호출됩니다.</summary>
     public void BeginDeath()
     {
@@ -62,6 +83,12 @@ public class EnemyDeathHandler : MonoBehaviour
             body.linearVelocity = Vector3.zero;
             body.angularVelocity = Vector3.zero;
             body.isKinematic = true;
+        }
+
+        // 사망 애니메이션 재생 중 총알·조준·이동 충돌 판정이 남지 않도록 콜라이더를 즉시 비활성화합니다.
+        foreach (var col in GetComponentsInChildren<Collider>(true))
+        {
+            col.enabled = false;
         }
 
         if (!_enemyAnimator.PlayDeathAnimation(deathStateName))

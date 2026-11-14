@@ -168,6 +168,9 @@ public class Bullet : NetworkBehaviour
         if (other == null || other.isTrigger || other.transform.IsChildOf(transform)) return true;
         if (attacker != null && other.transform.IsChildOf(attacker.transform)) return true;
 
+        var health = other.GetComponentInParent<Health>();
+        if (health != null && (health.IsDead || health.CurrentHealth <= 0f)) return true;
+
         return TryGetTarget(other.transform, out var actor) && actor != targetType;
     }
 

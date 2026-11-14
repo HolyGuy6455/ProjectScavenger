@@ -35,6 +35,7 @@ public class HealthBarSpawner : MonoBehaviour
     [SerializeField] private bool onlyShowForRemotePlayer = false;
 
     private GameObject spawnedUI;
+    private bool _isSubscribed = false;
 
     private void Start()
     {
@@ -158,10 +159,40 @@ public class HealthBarSpawner : MonoBehaviour
         {
             Debug.LogWarning("[HealthBarSpawner] 생성된 프리팹에서 HealthBarUI 컴포넌트를 찾을 수 없습니다.");
         }
+
+        if (!_isSubscribed)
+        {
+            targetHealth.OnHealthChanged += HandleTargetHealthChanged;
+            targetHealth.OnDeath += HandleTargetDeath;
+            _isSubscribed = true;
+        }
+        RefreshVisibility();
+    }
+
+    private void HandleTargetHealthChanged(float currentHealth, float maxHealth) => RefreshVisibility();
+
+    private void HandleTargetDeath(DamageInfo _) => RefreshVisibility();
+
+    private void RefreshVisibility()
+    {
+        if (spawnedUI == null || targetHealth == null) return;
+
+        bool shouldShow = !targetHealth.IsDead && targetHealth.CurrentHealth > 0f;
+        if (spawnedUI.activeSelf != shouldShow)
+        {
+            spawnedUI.SetActive(shouldShow);
+        }
     }
 
     private void OnDestroy()
     {
+        if (_isSubscribed && targetHealth != null)
+        {
+            targetHealth.OnHealthChanged -= HandleTargetHealthChanged;
+            targetHealth.OnDeath -= HandleTargetDeath;
+            _isSubscribed = false;
+        }
+
         if (spawnedUI != null)
         {
             Destroy(spawnedUI);
