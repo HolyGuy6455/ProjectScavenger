@@ -283,6 +283,8 @@ public class PlayerSkillController : NetworkBehaviour
             Debug.LogError($"[PlayerSkillController] 활성 캐릭터의 궁극기 또는 SkillData {skillId} 설정이 올바르지 않습니다.", this);
             return;
         }
+        if (cachedHealth == null) cachedHealth = GetComponent<Health>();
+        cachedHealth?.GrantServerInvincibilityWindow(8f);
         ultimate.OnServerBegin(data);
         RpcPlayUltimateClientRpc(skillId);
     }
@@ -290,22 +292,39 @@ public class PlayerSkillController : NetworkBehaviour
     [ClientRpc]
     private void RpcPlayUltimateClientRpc(int skillId)
     {
-        if (HasGameEnded || HasDied || IsInputLocked) return;
+        if (HasGameEnded || HasDied || IsInputLocked)
+        {
+            SyncOwnerInvincibilityFallback();
+            return;
+        }
         var playerController = GetComponent<PlayerController>();
         BaseUltimateSkill activeUlt = playerController != null
             ? playerController.GetActiveUltimateSkill() : null;
         if (activeUlt == null)
         {
             Debug.LogError($"[PlayerSkillController] {name}: 궁극기 연출을 시작할 수 없습니다. PlayerController와 활성 캐릭터의 BaseUltimateSkill 설정을 확인하세요.", this);
+            SyncOwnerInvincibilityFallback();
             return;
         }
         var data = DataManager.Instance != null ? DataManager.Instance.GetData<SkillData>("Skill", skillId) : null;
         if (data == null)
         {
             Debug.LogError($"[PlayerSkillController] {name}: 궁극기 실행 시 캐릭터/스킬 데이터가 준비되지 않았습니다.", this);
+            SyncOwnerInvincibilityFallback();
             return;
         }
         activeUlt.OnClientExecute(data, IsOwner);
+        if (!activeUlt.IsPresentationPlaying)
+        {
+            SyncOwnerInvincibilityFallback();
+        }
+    }
+
+    private void SyncOwnerInvincibilityFallback()
+    {
+        if (!IsOwner || IsServer) return;
+        if (cachedHealth == null) cachedHealth = GetComponent<Health>();
+        cachedHealth?.SyncOwnerInvincibilityToServer();
     }
 
     /// <summary>

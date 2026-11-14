@@ -21,6 +21,7 @@ public abstract class BaseUltimateSkill : MonoBehaviour
     private bool presentationIsOwner;
     private CharacterAnimationPresenter animationPresenter;
     private CharacterCinematicController cinematicController;
+    private Health cachedOwnerHealth;
     private int animationToken;
     private int cinematicToken;
 
@@ -28,6 +29,9 @@ public abstract class BaseUltimateSkill : MonoBehaviour
     public SkillData CurrentData => currentData;
     public bool LastPresentationCompleted { get; private set; }
     public int PresentationVersion { get; private set; }
+
+    protected Health ResolveOwnerHealth()
+        => cachedOwnerHealth != null ? cachedOwnerHealth : (cachedOwnerHealth = GetComponentInParent<Health>());
 
     protected virtual void Awake()
     {
@@ -81,6 +85,11 @@ public abstract class BaseUltimateSkill : MonoBehaviour
         currentData = data;
         presentationPlaying = true;
         presentationIsOwner = isOwner;
+        if (isOwner)
+        {
+            float initialInvincibleSeconds = cinematicDuration > 0f ? cinematicDuration + 1.5f : 8f;
+            ResolveOwnerHealth()?.SetInvincible(this, true, initialInvincibleSeconds);
+        }
         animationPresenter.PresentationDisabled += OnPresenterDisabled;
         animationToken = animationPresenter.PlayFullBody(ultimateAnimStateName);
         if (animationToken == 0)
@@ -146,6 +155,11 @@ public abstract class BaseUltimateSkill : MonoBehaviour
             yield return null;
         }
 
+        if (isOwner)
+        {
+            ResolveOwnerHealth()?.SetInvincible(this, true, waitTime + 1.5f);
+        }
+
         float elapsed = 0f;
         while (elapsed < waitTime)
         {
@@ -207,6 +221,7 @@ public abstract class BaseUltimateSkill : MonoBehaviour
 
     private void ClearPresentationState()
     {
+        ResolveOwnerHealth()?.SetInvincible(this, false);
         if (animationPresenter != null) animationPresenter.PresentationDisabled -= OnPresenterDisabled;
         presentationPlaying = false;
         presentationRoutine = null;
@@ -220,6 +235,7 @@ public abstract class BaseUltimateSkill : MonoBehaviour
     /// <summary>Ends presentation and effects without replacing a death or hit pose.</summary>
     public virtual void CancelPresentation()
     {
+        ResolveOwnerHealth()?.SetInvincible(this, false);
         unchecked { PresentationVersion++; }
         LastPresentationCompleted = false;
         if (!presentationPlaying) return;

@@ -18,11 +18,22 @@ public class Health : NetworkBehaviour, IDamageable
 
     private NetworkVariable<bool> clearProtected = new NetworkVariable<bool>(false);
 
+    private const float DefaultOwnerInvincibleTimeout = 8f;
+    private const float MaxOwnerInvincibleTimeout = 15f;
+
     // 공격 주체(sourceKey)별 다단히트 쿨타임 관리 (서버 데미지 판정용 / 로컬 물리 충돌 판정용 분리로 Host 모드 충돌 방지)
     private readonly System.Collections.Generic.Dictionary<long, float> _serverHitCooldownUntil =
         new System.Collections.Generic.Dictionary<long, float>();
     private readonly System.Collections.Generic.Dictionary<long, float> _localHitCooldownUntil =
         new System.Collections.Generic.Dictionary<long, float>();
+
+    // 다중 시스템(구르기/궁극기 등) 무적 상태 독립 관리 및 데디 서버 안전 만료 관리
+    private readonly System.Collections.Generic.Dictionary<UnityEngine.Object, float> _invincibilitySources =
+        new System.Collections.Generic.Dictionary<UnityEngine.Object, float>();
+    private readonly System.Collections.Generic.List<UnityEngine.Object> _staleInvincibilitySources =
+        new System.Collections.Generic.List<UnityEngine.Object>();
+    private bool _manualInvincible;
+    private float _serverOwnerInvincibleUntil;
 
     // 기존 코드 호환을 위한 프로퍼티
     public float CurrentHealth
@@ -35,7 +46,13 @@ public class Health : NetworkBehaviour, IDamageable
     }
     public float MaxHealth => maxHealth;
     public bool IsDead { get; private set; }
-    public bool IsInvincible { get; set; }
+    public bool IsInvincible
+    {
+        get => _manualInvincible
+            || HasActiveInvincibilitySource()
+            || (IsServer && Time.unscaledTime < _serverOwnerInvincibleUntil);
+        set => _manualInvincible = value;
+    }
     public bool IsClearProtected => clearProtected.Value;
 
     #region C# Actions (스크립트용 이벤트)
@@ -58,8 +75,15 @@ public class Health : NetworkBehaviour, IDamageable
     [SerializeField] private DeathEvent onDeathUnityEvent;
     #endregion
 
+    private void OnEnable()
+    {
+        GroundIndicatorMaskFeature.MarkExcludedHierarchy(gameObject);
+    }
+
     public override void OnNetworkSpawn()
     {
+        ClearInvincibilityState();
+
         if (IsServer)
         {
             clearProtected.Value = false;
@@ -77,6 +101,12 @@ public class Health : NetworkBehaviour, IDamageable
         // 스폰 시점에 현재 체력 UI 동기화
         OnHealthChanged?.Invoke(CurrentHealth, maxHealth);
         onHealthChangedUnityEvent?.Invoke(CurrentHealth, maxHealth);
+    }
+
+    public override void OnNetworkDespawn()
+    {
+        ClearInvincibilityState();
+        base.OnNetworkDespawn();
     }
 
     /// <summary>
@@ -141,6 +171,130 @@ public class Health : NetworkBehaviour, IDamageable
             return;
         }
         clearProtected.Value = true;
+    }
+
+    /// <summary>
+    /// 소스별로 무적 상태를 독립 등록·해제합니다. 오너 클라이언트가 원격 접속 중이면 서버에도 동기화합니다.
+    /// </summary>
+    public void SetInvincible(UnityEngine.Object source, bool active, float maxServerDuration = DefaultOwnerInvincibleTimeout)
+    {
+        if (ReferenceEquals(source, null)) return;
+        PruneInvalidInvincibilitySources();
+
+        if (active)
+        {
+            if (source == null) return;
+            if (IsSpawned && !IsOwner) return;
+
+            float clamped = Mathf.Clamp(
+                maxServerDuration > 0f ? maxServerDuration : DefaultOwnerInvincibleTimeout,
+                0.1f,
+                MaxOwnerInvincibleTimeout);
+            _invincibilitySources[source] = Time.unscaledTime + clamped;
+
+            if (IsServer && IsOwner)
+            {
+                _serverOwnerInvincibleUntil = 0f;
+            }
+            else if (IsSpawned && IsOwner && !IsServer && NetworkManager != null && NetworkManager.IsListening)
+            {
+                SyncOwnerInvincibleServerRpc(true, GetRemainingServerInvincibleDuration());
+            }
+        }
+        else
+        {
+            bool removed = _invincibilitySources.Remove(source);
+            if (!removed) return;
+
+            if (IsSpawned && IsOwner && !IsServer && NetworkManager != null && NetworkManager.IsListening)
+            {
+                float remaining = GetRemainingServerInvincibleDuration();
+                SyncOwnerInvincibleServerRpc(remaining > 0f, remaining);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 서버가 원격 클라이언트의 궁극기 발동을 수락한 직후 왕복 지연 동안의 피격 공백을 방지하기 위한 유예 무적을 부여합니다.
+    /// </summary>
+    public void GrantServerInvincibilityWindow(float duration)
+    {
+        if (!IsServer || IsOwner || IsDead) return;
+        float clamped = Mathf.Clamp(duration, 0f, MaxOwnerInvincibleTimeout);
+        if (clamped <= 0f) return;
+        _serverOwnerInvincibleUntil = Mathf.Max(_serverOwnerInvincibleUntil, Time.unscaledTime + clamped);
+    }
+
+    /// <summary>캐릭터 슬롯 교체 등 서버 주도 중단 시 오너 동기화 유예 무적을 즉시 해제합니다.</summary>
+    public void ClearServerInvincibilityWindow()
+    {
+        if (!IsServer) return;
+        _serverOwnerInvincibleUntil = 0f;
+    }
+
+    /// <summary>오너 클라이언트가 보유 중인 현재 무적 소스 상태를 서버에 즉시 재동기화합니다.</summary>
+    public void SyncOwnerInvincibilityToServer()
+    {
+        if (!IsSpawned || !IsOwner || IsServer || NetworkManager == null || !NetworkManager.IsListening) return;
+        PruneInvalidInvincibilitySources();
+        float remaining = GetRemainingServerInvincibleDuration();
+        SyncOwnerInvincibleServerRpc(remaining > 0f, remaining);
+    }
+
+    [ServerRpc]
+    private void SyncOwnerInvincibleServerRpc(bool active, float maxDuration)
+    {
+        if (!active || IsDead || maxDuration <= 0f)
+        {
+            _serverOwnerInvincibleUntil = 0f;
+            return;
+        }
+        _serverOwnerInvincibleUntil = Time.unscaledTime + Mathf.Clamp(maxDuration, 0.1f, MaxOwnerInvincibleTimeout);
+    }
+
+    private bool HasActiveInvincibilitySource()
+    {
+        foreach (var pair in _invincibilitySources)
+        {
+            if (pair.Key != null) return true;
+        }
+        return false;
+    }
+
+    private void PruneInvalidInvincibilitySources()
+    {
+        if (_invincibilitySources.Count == 0) return;
+        _staleInvincibilitySources.Clear();
+        foreach (var pair in _invincibilitySources)
+        {
+            if (pair.Key == null) _staleInvincibilitySources.Add(pair.Key);
+        }
+        for (int i = 0; i < _staleInvincibilitySources.Count; i++)
+        {
+            _invincibilitySources.Remove(_staleInvincibilitySources[i]);
+        }
+        _staleInvincibilitySources.Clear();
+    }
+
+    private float GetRemainingServerInvincibleDuration()
+    {
+        float maxRemaining = 0f;
+        float now = Time.unscaledTime;
+        foreach (var pair in _invincibilitySources)
+        {
+            if (pair.Key == null) continue;
+            float remaining = Mathf.Max(0.25f, pair.Value - now);
+            if (remaining > maxRemaining) maxRemaining = remaining;
+        }
+        return Mathf.Clamp(maxRemaining, 0f, MaxOwnerInvincibleTimeout);
+    }
+
+    private void ClearInvincibilityState()
+    {
+        _manualInvincible = false;
+        _invincibilitySources.Clear();
+        _staleInvincibilitySources.Clear();
+        _serverOwnerInvincibleUntil = 0f;
     }
 
     [ClientRpc]
@@ -220,6 +374,7 @@ public class Health : NetworkBehaviour, IDamageable
     {
         _serverHitCooldownUntil.Clear();
         _localHitCooldownUntil.Clear();
+        ClearInvincibilityState();
         if (!IsServer) return;
         IsDead = false;
         CurrentHealth = maxHealth;
@@ -246,6 +401,7 @@ public class Health : NetworkBehaviour, IDamageable
     private void Die(DamageInfo damageInfo)
     {
         IsDead = true;
+        ClearInvincibilityState();
 
         OnDeath?.Invoke(damageInfo);
         onDeathUnityEvent?.Invoke(damageInfo);
@@ -265,6 +421,7 @@ public class Health : NetworkBehaviour, IDamageable
     {
         if (IsServer) return;
         IsDead = true;
+        ClearInvincibilityState();
         DamageInfo clientInfo = new DamageInfo(0, null, transform.position, Vector3.up);
         OnDeath?.Invoke(clientInfo);
         onDeathUnityEvent?.Invoke(clientInfo);

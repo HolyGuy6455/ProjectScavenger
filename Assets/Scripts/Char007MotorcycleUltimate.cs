@@ -149,7 +149,7 @@ public sealed class Char007MotorcycleUltimate : BaseUltimateSkill, ICharacterCon
 
         _ownerPlayer.SetCinematicInputLocked(this, true);
         _ownerPlayer.StopWeaponForSkillAim();
-        if (_ownerHealth != null) _ownerHealth.IsInvincible = true;
+        if (_ownerHealth != null) _ownerHealth.SetInvincible(this, true, 8f);
         if (MenuToggleController.Instance != null) MenuToggleController.Instance.SetUIVisibility(false);
 
         yield return null;
@@ -173,6 +173,7 @@ public sealed class Char007MotorcycleUltimate : BaseUltimateSkill, ICharacterCon
 
         float introDuration = 2.533f;
         yield return _presenter.WaitForDuration(_playbackToken, resolved => introDuration = resolved);
+        if (_ownerHealth != null) _ownerHealth.SetInvincible(this, true, introDuration + 1.5f);
         float returnLead = _cinematicController != null
             ? Mathf.Clamp(_cinematicController.CameraReturnLeadSeconds, 0f, introDuration)
             : 0f;
@@ -188,7 +189,7 @@ public sealed class Char007MotorcycleUltimate : BaseUltimateSkill, ICharacterCon
         if (MenuToggleController.Instance != null) MenuToggleController.Instance.SetUIVisibility(true);
         _ownerPlayer.SetCinematicInputLocked(this, false);
         // 주행 중에는 무적이 아님 (피격 데미지는 정상 적용, 피격 모션만 억제)
-        if (_ownerHealth != null) _ownerHealth.IsInvincible = false;
+        if (_ownerHealth != null) _ownerHealth.SetInvincible(this, false);
 
         // 2. Riding 진입
         EnterRidingPhase();
@@ -284,7 +285,7 @@ public sealed class Char007MotorcycleUltimate : BaseUltimateSkill, ICharacterCon
         _currentPhaseDuration = GetClipDurationOrDefault("ultimate_end", endFallbackDuration);
         if (_ownerHealth != null && !forDeath)
         {
-            _ownerHealth.IsInvincible = true;
+            _ownerHealth.SetInvincible(this, true, _currentPhaseDuration + 1.5f);
         }
         if (_presenter != null)
         {
@@ -296,7 +297,7 @@ public sealed class Char007MotorcycleUltimate : BaseUltimateSkill, ICharacterCon
     private void CompleteSequence()
     {
         RestoreAllIgnoredCollisions();
-        if (_ownerHealth != null) _ownerHealth.IsInvincible = false;
+        if (_ownerHealth != null) _ownerHealth.SetInvincible(this, false);
 
         Action deathCallback = _pendingDeathCallback;
         _pendingDeathCallback = null;
@@ -347,7 +348,7 @@ public sealed class Char007MotorcycleUltimate : BaseUltimateSkill, ICharacterCon
         }
         if (_ownerHealth != null)
         {
-            _ownerHealth.IsInvincible = false;
+            _ownerHealth.SetInvincible(this, false);
         }
         if (_presenter != null && _playbackToken != 0)
         {

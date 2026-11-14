@@ -296,7 +296,13 @@ public class CharacterStateManager : MonoBehaviour
                 if (playerHealth != null && playerHealth.IsClearProtected) continue;
                 
                 // 생존 스탯(배고픔, 체력) 업데이트
+                bool protectActiveHealth = state.charId == currentCharId && playerHealth != null && playerHealth.IsInvincible;
+                float minActiveHp = protectActiveHealth ? state.currentHealth : 0f;
                 bool statsChanged = state.UpdateSurvivalStats(dt);
+                if (protectActiveHealth && state.currentHealth < minActiveHp)
+                {
+                    state.currentHealth = minActiveHp;
+                }
                 if (statsChanged)
                 {
                     // 해당 캐릭터가 현재 조종 중인 캐릭터라면 UI 및 플레이어 컴포넌트 동기화

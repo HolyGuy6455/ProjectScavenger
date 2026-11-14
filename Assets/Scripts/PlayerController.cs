@@ -362,7 +362,7 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         bool wasOwnerRolling = _isRolling;
         if (_rollRoutine != null) StopCoroutine(_rollRoutine);
         _rollRoutine = null;
-        if (_isRolling && _health != null) _health.IsInvincible = false;
+        if (_health != null) _health.SetInvincible(this, false);
         SetRolling(false);
         StopRemoteRoll();
         if (wasOwnerRolling && IsOwner && IsSpawned) BroadcastRollCancelServerRpc();
@@ -670,6 +670,7 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         HandleCharacterHealthChanged(_health.CurrentHealth, _health.MaxHealth);
         CancelGameplayActions();
         InterruptPresentation();
+        _health?.ClearServerInvincibilityWindow();
         _activeSlotIndex.Value = slot;
         var state = _characterStates[slot];
         _health.SetHealth(state.currentHealth, state.maxHealth);
@@ -688,9 +689,18 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
     {
         if (!IsServer || _health == null || _health.IsDead || HasCleared) return;
         // Resolve all reserves before selecting a replacement for a starving character.
+        int activeSlot = ActiveSlotIndex;
+        CharacterState activeBefore = (activeSlot >= 0 && activeSlot < _characterStates.Length)
+            ? _characterStates[activeSlot]
+            : null;
+        float minActiveHp = activeBefore != null ? activeBefore.currentHealth : 0f;
         foreach (var state in _characterStates) state?.UpdateSurvivalStats(deltaTime);
         var active = _characterStates[ActiveSlotIndex];
         if (active == null) return;
+        if (_health.IsInvincible && active.currentHealth < minActiveHp)
+        {
+            active.currentHealth = minActiveHp;
+        }
         _health.SetHealth(active.currentHealth, active.maxHealth);
         RefreshLocalParty();
         if (Time.unscaledTime >= _nextStateSync)
@@ -1324,7 +1334,7 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         int rollPlayback = rollPresenter != null ? rollPresenter.PlayRoll(duration) : 0;
         SetRolling(true);
         if (IsSpawned) BroadcastRollStartServerRpc(duration);
-        if (_health != null) _health.IsInvincible = true;
+        if (_health != null && invincibleTime > 0f) _health.SetInvincible(this, true, invincibleTime + 0.5f);
 
         Vector2 combinedInput = _keyboardInput + _joystickInput;
         Vector3 rollDir = transform.forward;
@@ -1355,7 +1365,7 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
             if (!invincibilityEnded && elapsedTime >= invincibleTime)
             {
                 invincibilityEnded = true;
-                if (_health != null) _health.IsInvincible = false;
+                if (_health != null) _health.SetInvincible(this, false);
             }
 
             _rb.MovePosition(_rb.position + rollDir * (speed * Time.fixedDeltaTime));
@@ -1372,7 +1382,7 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         if (rollPresenter != null && interruptionVersion == _presentationInterruptionVersion)
             rollPresenter.FinishFullBody(rollPlayback, true);
 
-        if (_health != null) _health.IsInvincible = false;
+        if (_health != null) _health.SetInvincible(this, false);
         SetRolling(false);
         _rollRoutine = null;
     }
