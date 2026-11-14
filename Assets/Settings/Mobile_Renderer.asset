@@ -69,7 +69,8 @@ MonoBehaviour:
   m_RendererFeatures:
   - {fileID: -124585983379263486}
   - {fileID: 5629965242388538825}
-  m_RendererFeatureMap: 
+  - {fileID: 7071621256233452646}
+  m_RendererFeatureMap: 02b0af4cb56145fec9655d228fa7214e6684e5c310722362
   m_UseNativeRenderPass: 1
   xrSystemData: {fileID: 0}
   postProcessData: {fileID: 11400000, guid: 41439944d30ece34e96484bdb6645b55, type: 2}
@@ -140,3 +141,24 @@ MonoBehaviour:
       restoreCamera: 1
       offset: {x: 0, y: 0, z: 0, w: 0}
       cameraFieldOfView: 60
+--- !u!114 &7071621256233452646
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5305285a6feba7d4bbbd4cb74b895278, type: 3}
+  m_Name: GroundIndicatorMaskFeature
+  m_EditorClassIdentifier: Assembly-CSharp::GroundIndicatorMaskFeature
+  m_Active: 1
+  excludedLayers:
+    serializedVersion: 2
+    m_Bits: 3008
+  onlyRenderOnGroundLayer: 0
+  groundLayerMask:
+    serializedVersion: 2
+    m_Bits: 1024
+  stencilShader: {fileID: 4800000, guid: 46138e9139de3ad4c951f8c60757de94, type: 3}
