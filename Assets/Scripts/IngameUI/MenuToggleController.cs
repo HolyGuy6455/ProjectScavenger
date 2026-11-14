@@ -76,6 +76,9 @@ public class MenuToggleController : MonoBehaviour
         // 만약 모바일 환경이라 키보드가 없다면 Keyboard.current는 null이 됩니다.
         if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
         {
+            if (Scavenger.UI.UI_SystemActions.TryCancelQuitPopup())
+                return;
+
             ToggleMenu();
         }
     }

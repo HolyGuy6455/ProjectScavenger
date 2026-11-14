@@ -43,10 +43,65 @@ namespace Scavenger.UI
             }
         }
 
+        private const string QuitConfirmKey = "UI_COMMON_QUIT_CONFIRM";
+        private const string DefaultQuitConfirmMessage = "정말 종료하시겠어요?";
+        private const string ConfirmPopupResourcePath = "UIPrefabs/Popups/DefaultConfirmPopup";
+
+        private static DefaultConfirmPopup _ingameQuitPopup;
+
+        public static bool TryCancelQuitPopup()
+        {
+            if (_ingameQuitPopup == null || !_ingameQuitPopup.isActiveAndEnabled)
+                return false;
+
+            _ingameQuitPopup.Cancel();
+            return true;
+        }
+
         /// <summary>
         /// 게임 종료 버튼 클릭 시 호출
         /// </summary>
         public void QuitGame()
+        {
+            string message = LocalizationManager.HasKey(QuitConfirmKey)
+                ? LocalizationManager.Get(QuitConfirmKey)
+                : DefaultQuitConfirmMessage;
+
+            if (OutGameUIManager.Instance != null)
+            {
+                OutGameUIManager.Instance.ShowDefaultConfirmPopup(message, DoQuitGame);
+                return;
+            }
+
+            if (_ingameQuitPopup == null)
+            {
+                Canvas canvas = GetComponentInParent<Canvas>();
+                if (canvas == null) canvas = FindFirstObjectByType<Canvas>();
+
+                GameObject prefab = Resources.Load<GameObject>(ConfirmPopupResourcePath);
+                if (canvas != null && prefab != null)
+                {
+                    GameObject popupObj = Instantiate(prefab, canvas.rootCanvas.transform, false);
+                    if (popupObj.transform is RectTransform rect)
+                    {
+                        rect.anchoredPosition = Vector2.zero;
+                        rect.localScale = Vector3.one;
+                    }
+                    _ingameQuitPopup = popupObj.GetComponent<DefaultConfirmPopup>();
+                }
+            }
+
+            if (_ingameQuitPopup != null)
+            {
+                _ingameQuitPopup.Open(message, DoQuitGame);
+                _ingameQuitPopup.transform.SetAsLastSibling();
+                return;
+            }
+
+            DoQuitGame();
+        }
+
+        private void DoQuitGame()
         {
             Debug.Log("[System] 게임을 종료합니다.");
             Application.Quit();
