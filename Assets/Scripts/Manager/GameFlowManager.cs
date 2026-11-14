@@ -103,12 +103,12 @@ namespace Scavenger.Manager
         public int GetAlivePlayersCount()
         {
             bool isOffline = NetworkManager.Singleton == null || !NetworkManager.Singleton.IsListening;
-            if (isOffline)
+            if (isOffline || !NetworkManager.Singleton.IsServer)
             {
                 if (PlayerController.LocalInstance != null)
                 {
-                    var health = PlayerController.LocalInstance.GetComponent<Health>();
-                    return (health != null && (!health.IsDead
+                    var localHealth = PlayerController.LocalInstance.GetComponent<Health>();
+                    return (localHealth != null && (!localHealth.IsDead
                         || PlayerController.LocalInstance.IsWaitingForDeathAnimation)) ? 1 : 0;
                 }
                 return 1;

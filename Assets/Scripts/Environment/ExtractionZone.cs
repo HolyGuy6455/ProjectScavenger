@@ -15,109 +15,159 @@ namespace Scavenger.Environment
         // 모든 클라이언트가 공유하는 탈출 타이머 및 진행 상태
         public NetworkVariable<float> currentExtractionTimer = new NetworkVariable<float>(0f);
         public NetworkVariable<bool> isExtracting = new NetworkVariable<bool>(false);
+        private NetworkVariable<float> syncedExtractionTime = new NetworkVariable<float>(5f);
+
+        private bool _hasExtracted = false;
+        private readonly List<ulong> _pruneBuffer = new List<ulong>();
+
+        private static bool IsOfflineMode => NetworkManager.Singleton == null || !NetworkManager.Singleton.IsListening;
+        private bool CanProcessServerOrOfflineLogic => IsOfflineMode || (IsServer && IsSpawned);
+
+        private void Start()
+        {
+            // Addressables 스테이지 씬에 직접 배치된 미스폰 복사본은 클라이언트에서 제거하여
+            // 서버가 동적 스폰한 ExtractionZone만 남깁니다. (Awake 시점에는 동적 스폰도 !IsSpawned이므로 Start 사용)
+            if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening
+                && !NetworkManager.Singleton.IsServer && !IsSpawned)
+            {
+                gameObject.SetActive(false);
+                Destroy(gameObject);
+            }
+        }
 
         private void OnTriggerEnter(Collider other)
         {
-            if (IsOnlineAndNotServer()) return;
+            if (!CanProcessServerOrOfflineLogic || _hasExtracted) return;
 
             var networkObject = other.GetComponentInParent<NetworkObject>();
-            
-            // 오프라인이거나, 온라인일 경우 PlayerObject인지 확인
-            bool isPlayer = networkObject != null ? networkObject.IsPlayerObject : other.CompareTag("Player");
+            if (networkObject != null && other.gameObject != networkObject.gameObject) return;
 
-            if (isPlayer)
-            {
-                ulong clientId = networkObject != null ? networkObject.OwnerClientId : 0;
-                playersInZone.Add(clientId);
-                CheckExtractionState();
-            }
+            bool isOffline = IsOfflineMode;
+            bool isPlayer = isOffline
+                ? other.CompareTag("Player")
+                : (networkObject != null && networkObject.IsPlayerObject);
+
+            if (!isPlayer) return;
+
+            var health = other.GetComponentInParent<Health>();
+            if (health != null && health.IsDead) return;
+
+            ulong clientId = (!isOffline && networkObject != null) ? networkObject.OwnerClientId : 0;
+            playersInZone.Add(clientId);
+            CheckExtractionState();
         }
 
         private void OnTriggerExit(Collider other)
         {
-            if (IsOnlineAndNotServer()) return;
+            if (!CanProcessServerOrOfflineLogic || _hasExtracted) return;
 
             var networkObject = other.GetComponentInParent<NetworkObject>();
-            bool isPlayer = networkObject != null ? networkObject.IsPlayerObject : other.CompareTag("Player");
+            if (networkObject != null && other.gameObject != networkObject.gameObject) return;
 
-            if (isPlayer)
-            {
-                ulong clientId = networkObject != null ? networkObject.OwnerClientId : 0;
-                playersInZone.Remove(clientId);
-                CheckExtractionState();
-            }
+            bool isOffline = IsOfflineMode;
+            bool isPlayer = isOffline
+                ? other.CompareTag("Player")
+                : (networkObject != null && networkObject.IsPlayerObject);
+
+            if (!isPlayer) return;
+
+            ulong clientId = (!isOffline && networkObject != null) ? networkObject.OwnerClientId : 0;
+            playersInZone.Remove(clientId);
+            CheckExtractionState();
         }
 
-        private bool IsOnlineAndNotServer()
+        private void PruneInvalidPlayersInZone(bool isOffline)
         {
-            // 네트워크 매니저가 없거나 실행 중이 아니면 오프라인
-            if (NetworkManager.Singleton == null || !NetworkManager.Singleton.IsListening) return false;
-            
-            // 네트워크는 실행 중이지만 이 오브젝트가 스폰되지 않았다면 오프라인(로컬)처럼 동작 허용
-            if (!IsSpawned) return false;
+            if (playersInZone.Count == 0) return;
 
-            // 스폰된 온라인 오브젝트라면 서버(호스트)가 아닐 때 차단
-            return !IsServer;
+            if (isOffline)
+            {
+                if (PlayerController.LocalInstance != null
+                    && PlayerController.LocalInstance.TryGetComponent<Health>(out var localHealth)
+                    && localHealth.IsDead)
+                {
+                    playersInZone.Clear();
+                }
+                return;
+            }
+
+            if (NetworkManager.Singleton == null || !NetworkManager.Singleton.IsServer) return;
+
+            _pruneBuffer.Clear();
+            foreach (ulong id in playersInZone)
+            {
+                if (!NetworkManager.Singleton.ConnectedClients.TryGetValue(id, out var client)
+                    || client.PlayerObject == null
+                    || !client.PlayerObject.TryGetComponent<Health>(out var h)
+                    || h.IsDead)
+                {
+                    _pruneBuffer.Add(id);
+                }
+            }
+
+            for (int i = 0; i < _pruneBuffer.Count; i++)
+            {
+                playersInZone.Remove(_pruneBuffer[i]);
+            }
+            _pruneBuffer.Clear();
         }
 
         private void CheckExtractionState()
         {
-            bool isOffline = NetworkManager.Singleton == null || !NetworkManager.Singleton.IsListening || !IsSpawned;
-            
+            if (!CanProcessServerOrOfflineLogic || _hasExtracted) return;
+
+            bool isOffline = IsOfflineMode;
+            PruneInvalidPlayersInZone(isOffline);
+
             // 요구 플레이어 수를 생존자 기준으로 가져옵니다. 0명 이하일 경우 1로 고정하여 예외 처리
             int requiredPlayers = 1;
             if (Scavenger.Manager.GameFlowManager.Instance != null)
             {
                 requiredPlayers = Mathf.Max(1, Scavenger.Manager.GameFlowManager.Instance.GetAlivePlayersCount());
             }
-            
+
             if (playersInZone.Count > 0 && playersInZone.Count >= requiredPlayers)
             {
-                if (!isExtracting.Value && isOffline) 
-                {
-                    Debug.Log("[ExtractionZone] 플레이어 진입. 탈출 카운트다운을 시작합니다. (오프라인 모드)");
-                }
-                else if (!isExtracting.Value)
-                {
-                    Debug.Log("[ExtractionZone] 모든 플레이어가 모였습니다. 탈출 카운트다운을 시작합니다.");
-                }
-                
-                // 오프라인일 때는 NetworkVariable 갱신 에러 방지를 위해 변수 직접 변경(에러 무시되거나 예외발생하므로 안전처리)
-                if (IsSpawned || !isOffline)
-                {
-                    isExtracting.Value = true;
-                }
-                else
+                if (isOffline)
                 {
                     if (!isExtractingLocal)
                     {
+                        Debug.Log("[ExtractionZone] 플레이어 진입. 탈출 카운트다운을 시작합니다. (오프라인 모드)");
                         isExtractingLocal = true;
                         if (Scavenger.Manager.GameFlowManager.Instance != null)
                             Scavenger.Manager.GameFlowManager.Instance.NotifyExtractionState(this, true);
                     }
                 }
+                else
+                {
+                    if (!isExtracting.Value)
+                    {
+                        Debug.Log("[ExtractionZone] 모든 플레이어가 모였습니다. 탈출 카운트다운을 시작합니다.");
+                        isExtracting.Value = true;
+                    }
+                }
             }
             else
             {
-                if (isExtracting.Value || isExtractingLocal)
-                {
-                    Debug.Log("[ExtractionZone] 플레이어가 구역을 이탈하여 탈출이 취소되었습니다.");
-                }
-                
-                if (IsSpawned || !isOffline)
-                {
-                    isExtracting.Value = false;
-                    currentExtractionTimer.Value = 0f;
-                }
-                else
+                if (isOffline)
                 {
                     if (isExtractingLocal)
                     {
+                        Debug.Log("[ExtractionZone] 플레이어가 구역을 이탈하여 탈출이 취소되었습니다.");
                         isExtractingLocal = false;
                         if (Scavenger.Manager.GameFlowManager.Instance != null)
                             Scavenger.Manager.GameFlowManager.Instance.NotifyExtractionState(this, false);
                     }
                     localExtractionTimer = 0f;
+                }
+                else
+                {
+                    if (isExtracting.Value)
+                    {
+                        Debug.Log("[ExtractionZone] 플레이어가 구역을 이탈하여 탈출이 취소되었습니다.");
+                    }
+                    isExtracting.Value = false;
+                    currentExtractionTimer.Value = 0f;
                 }
             }
         }
@@ -125,12 +175,25 @@ namespace Scavenger.Environment
         public override void OnNetworkSpawn()
         {
             base.OnNetworkSpawn();
+            _hasExtracted = false;
+            playersInZone.Clear();
+
+            if (IsServer)
+            {
+                syncedExtractionTime.Value = extractionTime;
+            }
+            else
+            {
+                extractionTime = syncedExtractionTime.Value;
+            }
+
+            syncedExtractionTime.OnValueChanged += HandleExtractionTimeChanged;
             isExtracting.OnValueChanged += HandleExtractionStateChanged;
             if (isExtracting.Value && Scavenger.Manager.GameFlowManager.Instance != null)
             {
                 Scavenger.Manager.GameFlowManager.Instance.NotifyExtractionState(this, true);
             }
-            
+
             if (Scavenger.Manager.GameFlowManager.Instance != null)
             {
                 Scavenger.Manager.GameFlowManager.Instance.OnAlivePlayersChanged += HandleAlivePlayersChanged;
@@ -140,6 +203,7 @@ namespace Scavenger.Environment
         public override void OnNetworkDespawn()
         {
             base.OnNetworkDespawn();
+            syncedExtractionTime.OnValueChanged -= HandleExtractionTimeChanged;
             isExtracting.OnValueChanged -= HandleExtractionStateChanged;
             if (Scavenger.Manager.GameFlowManager.Instance != null)
             {
@@ -148,10 +212,15 @@ namespace Scavenger.Environment
             }
         }
 
+        private void HandleExtractionTimeChanged(float previousValue, float newValue)
+        {
+            extractionTime = newValue;
+        }
+
         private void HandleAlivePlayersChanged(int aliveCount)
         {
             // 누군가 죽거나 나가서 생존자 수가 변하면 탈출 조건을 다시 평가합니다.
-            if (IsServer || (!IsSpawned && (NetworkManager.Singleton == null || !NetworkManager.Singleton.IsListening)))
+            if (CanProcessServerOrOfflineLogic && !_hasExtracted)
             {
                 CheckExtractionState();
             }
@@ -173,17 +242,22 @@ namespace Scavenger.Environment
 
         private void Update()
         {
-            bool isOffline = NetworkManager.Singleton == null || !NetworkManager.Singleton.IsListening || !IsSpawned;
-            if (!isOffline && !IsServer) return;
+            if (!CanProcessServerOrOfflineLogic || _hasExtracted) return;
+            if (Scavenger.Network.MatchStartCoordinator.IsWaitingForMatchStart) return;
 
-            if (isOffline)
+            if (IsOfflineMode)
             {
                 if (isExtractingLocal)
                 {
                     localExtractionTimer += Time.deltaTime;
                     if (localExtractionTimer >= extractionTime)
                     {
+                        _hasExtracted = true;
                         isExtractingLocal = false;
+                        if (Scavenger.Manager.GameFlowManager.Instance != null)
+                        {
+                            Scavenger.Manager.GameFlowManager.Instance.NotifyExtractionState(this, false);
+                        }
                         DoExtract();
                     }
                 }
@@ -195,18 +269,19 @@ namespace Scavenger.Environment
                     currentExtractionTimer.Value += Time.deltaTime;
                     if (currentExtractionTimer.Value >= extractionTime)
                     {
+                        _hasExtracted = true;
                         isExtracting.Value = false;
                         // 클라이언트 연출 통지보다 먼저 서버의 피해 판정을 차단합니다.
                         foreach (var client in NetworkManager.ConnectedClientsList)
                         {
-                            var health = client.PlayerObject != null
-                                ? client.PlayerObject.GetComponent<Health>() : null;
-                            if (health == null)
+                            if (client.PlayerObject != null && client.PlayerObject.TryGetComponent<Health>(out var health))
                             {
-                                Debug.LogError($"[ExtractionZone] 클리어 보호에 필요한 Player/Health가 없습니다. ClientId={client.ClientId}", this);
-                                return;
+                                health.GrantClearProtection();
                             }
-                            health.GrantClearProtection();
+                            else
+                            {
+                                Debug.LogWarning($"[ExtractionZone] 클리어 보호 대상 Player/Health를 찾을 수 없습니다. ClientId={client.ClientId}", this);
+                            }
                         }
                         ExtractAllPlayersClientRpc();
                     }
