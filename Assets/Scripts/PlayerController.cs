@@ -626,7 +626,7 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
                 if (parentTransform == null) parentTransform = transform;
 
                 _characterModels[i] = Instantiate(prefab, parentTransform);
-                GroundIndicatorMaskFeature.MarkExcludedHierarchy(_characterModels[i]);
+                ApplyPlayerVisualHierarchy(_characterModels[i]);
                 _characterModels[i].SetActive(false); // 일단 모두 끄기
             }
             else
@@ -637,6 +637,35 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
 
         // 새 모델이 생성되었으므로 현재 활성 슬롯에 맞게 다시 활성화
         OnActiveSlotChanged(-1, ActiveSlotIndex);
+    }
+
+    private static readonly List<Transform> s_VisualHierarchyTransforms = new List<Transform>(64);
+
+    /// <summary>
+    /// 캐릭터 외형 계층 전체에 Player 레이어(투시 실루엣)와 바닥 인디케이터 제외 마스크를 적용합니다.
+    /// </summary>
+    public static void ApplyPlayerVisualHierarchy(GameObject root)
+    {
+        if (root == null) return;
+
+        int playerLayer = LayerMask.NameToLayer("Player");
+        if (playerLayer >= 0)
+        {
+            s_VisualHierarchyTransforms.Clear();
+            root.GetComponentsInChildren(true, s_VisualHierarchyTransforms);
+            for (int i = 0; i < s_VisualHierarchyTransforms.Count; i++)
+            {
+                Transform t = s_VisualHierarchyTransforms[i];
+                if (t == null || t.GetComponent<SectorIndicator>() != null)
+                {
+                    continue;
+                }
+                t.gameObject.layer = playerLayer;
+            }
+            s_VisualHierarchyTransforms.Clear();
+        }
+
+        GroundIndicatorMaskFeature.MarkExcludedHierarchy(root);
     }
 
     private void OnActiveSlotChanged(int previousValue, int newValue)

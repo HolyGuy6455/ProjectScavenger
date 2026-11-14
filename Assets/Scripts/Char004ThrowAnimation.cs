@@ -27,6 +27,7 @@ public sealed class Char004ThrowAnimation : MonoBehaviour
         carriedVisual = Instantiate(visual.gameObject, releasePoint, false);
         carriedVisual.name = "HeldThrowable";
         carriedVisual.SetActive(true);
+        PlayerController.ApplyPlayerVisualHierarchy(carriedVisual);
         // The model's scale applies once through the hand hierarchy; prefab Visual uses native units.
         carriedVisual.transform.localPosition = visual.localPosition;
         carriedVisual.transform.localRotation = visual.localRotation;
