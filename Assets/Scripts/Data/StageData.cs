@@ -21,6 +21,7 @@ public class StageData : IData
     public int[] mainRewards;
     public int[] mainEnemies;
     public string sceneName;
+    public string minimapImage;
 
     public int GetId()
     {

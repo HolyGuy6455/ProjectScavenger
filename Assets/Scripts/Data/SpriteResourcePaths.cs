@@ -34,6 +34,7 @@ public static class SpriteResourcePaths
             case StageData stage:
                 stage.previewImage = NormalizePath(stage.previewImage, "Illustration");
                 stage.bgIllustration = NormalizePath(stage.bgIllustration, "Illustration");
+                stage.minimapImage = NormalizePath(stage.minimapImage, "Minimap");
                 break;
         }
     }
