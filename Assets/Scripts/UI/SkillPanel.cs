@@ -1,61 +1,125 @@
 using UnityEngine;
+using System.Collections;
 using System.Collections.Generic;
 
 public class SkillPanel : MonoBehaviour
 {
     [SerializeField] private List<SkillSlot> slots = new List<SkillSlot>();
 
+    private CharacterStateManager _subscribedStateManager;
+    private Coroutine _waitAndRefreshRoutine;
+
     private void OnEnable()
     {
-        CharacterStateManager.Instance.OnCharacterChanged += HandleCharacterChanged;
+        _subscribedStateManager = CharacterStateManager.Instance;
+        if (_subscribedStateManager != null)
+        {
+            _subscribedStateManager.OnCharacterChanged -= HandleCharacterChanged;
+            _subscribedStateManager.OnCharacterChanged += HandleCharacterChanged;
+        }
+
+        if (_waitAndRefreshRoutine != null)
+        {
+            StopCoroutine(_waitAndRefreshRoutine);
+            _waitAndRefreshRoutine = null;
+        }
+
+        if (!TryRefreshCurrentCharacter())
+        {
+            _waitAndRefreshRoutine = StartCoroutine(WaitAndRefreshRoutine());
+        }
     }
 
     private void OnDisable()
     {
-        CharacterStateManager.Instance.OnCharacterChanged -= HandleCharacterChanged;
+        if (_waitAndRefreshRoutine != null)
+        {
+            StopCoroutine(_waitAndRefreshRoutine);
+            _waitAndRefreshRoutine = null;
+        }
+
+        if (_subscribedStateManager != null)
+        {
+            _subscribedStateManager.OnCharacterChanged -= HandleCharacterChanged;
+            _subscribedStateManager = null;
+        }
     }
 
-    private System.Collections.IEnumerator Start()
+    private IEnumerator WaitAndRefreshRoutine()
     {
-        // 씬 로딩 직후(첫 스폰 시) PlayerSkillController가 뜰 때까지 대기
-        while (PlayerSkillController.Instance == null)
+        while (!TryRefreshCurrentCharacter())
         {
             yield return null;
         }
 
-        // 대기가 끝나고 뷰가 열렸을 때, 이미 선택된 캐릭터가 있다면 강제로 한 번 갱신해줌 (초기화 버그 픽스)
-        if (CharacterStateManager.Instance.CurrentCharData != null)
+        _waitAndRefreshRoutine = null;
+    }
+
+    public bool TryRefreshCurrentCharacter()
+    {
+        if (_subscribedStateManager == null)
         {
-            HandleCharacterChanged(CharacterStateManager.Instance.CurrentCharData);
+            _subscribedStateManager = CharacterStateManager.Instance;
         }
+
+        if (PlayerSkillController.Instance == null
+            || _subscribedStateManager == null
+            || _subscribedStateManager.CurrentCharData == null)
+        {
+            return false;
+        }
+
+        CharacterState state = PlayerSkillController.Instance.GetSkillState(_subscribedStateManager.CurrentCharData.id);
+        if (state == null)
+        {
+            return false;
+        }
+
+        ApplyCharacterSkills(state);
+        return true;
     }
 
     private void HandleCharacterChanged(CharData charData)
     {
+        if (charData == null)
+        {
+            ClearSlots();
+            return;
+        }
+
         if (PlayerSkillController.Instance == null)
         {
-            Debug.LogWarning("[SkillPanel] PlayerSkillController.Instance가 없습니다.");
+            if (isActiveAndEnabled && _waitAndRefreshRoutine == null)
+            {
+                _waitAndRefreshRoutine = StartCoroutine(WaitAndRefreshRoutine());
+            }
             return;
         }
 
         CharacterState state = PlayerSkillController.Instance.GetSkillState(charData.id);
-        
+        ApplyCharacterSkills(state);
+    }
+
+    private void ApplyCharacterSkills(CharacterState state)
+    {
         if (state == null || state.normalSkills == null)
         {
-            for (int i = 0; i < slots.Count; i++) slots[i].Setup(null, i);
+            ClearSlots();
             return;
         }
 
         for (int i = 0; i < slots.Count; i++)
         {
-            if (i < state.normalSkills.Length)
-            {
-                slots[i].Setup(state.normalSkills[i], i);
-            }
-            else
-            {
-                slots[i].Setup(null, i);
-            }
+            SkillInstance skill = i < state.normalSkills.Length ? state.normalSkills[i] : null;
+            slots[i]?.Setup(skill, i);
+        }
+    }
+
+    private void ClearSlots()
+    {
+        for (int i = 0; i < slots.Count; i++)
+        {
+            slots[i]?.Setup(null, i);
         }
     }
 }

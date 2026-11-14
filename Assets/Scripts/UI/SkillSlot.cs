@@ -56,18 +56,25 @@ public class SkillSlot : MonoBehaviour
         slotIndex = index;
         if (skill == null || skill.skillId == 0)
         {
-            icon.enabled = false;
+            normalSprite = null;
+            toggledSprite = null;
+            if (icon != null)
+            {
+                icon.enabled = false;
+                icon.color = Color.white;
+            }
             if (cooltimeCounter != null) cooltimeCounter.gameObject.SetActive(false);
+            if (guageBar != null) guageBar.UpdateGuage(0f, 1f);
             return;
         }
 
-        icon.enabled = true;
-        
+        if (icon != null) icon.enabled = true;
+
         SkillData data = skill.Data;
         normalSprite = null;
         toggledSprite = null;
 
-        if (data != null)
+        if (data != null && SpriteManager.Instance != null)
         {
             if (!string.IsNullOrEmpty(data.resourceIcon))
             {
@@ -79,33 +86,35 @@ public class SkillSlot : MonoBehaviour
             }
         }
 
-        if (normalSprite != null)
-        {
-            icon.sprite = normalSprite;
-        }
-        else
-        {
-            icon.sprite = SpriteManager.Instance.LoadSprite("skill_reload_nothing");
-        }
+        RefreshVisualState();
     }
 
     private void Update()
+    {
+        RefreshVisualState();
+    }
+
+    private void RefreshVisualState()
     {
         if (currentSkill == null || currentSkill.skillId == 0) return;
 
         bool isAiming = PlayerController.LocalInstance != null
             && PlayerController.LocalInstance.GetComponent<SkillAimController>()?.IsPreparedSkill(currentSkill) == true;
-        if ((currentSkill.isToggledOn || isAiming) && toggledSprite != null)
+
+        if (icon != null)
         {
-            icon.sprite = toggledSprite;
-        }
-        else if (normalSprite != null)
-        {
-            icon.sprite = normalSprite;
-        }
-        else
-        {
-            icon.sprite = SpriteManager.Instance.LoadSprite("skill_reload_nothing");
+            if ((currentSkill.isToggledOn || isAiming) && toggledSprite != null)
+            {
+                icon.sprite = toggledSprite;
+            }
+            else if (normalSprite != null)
+            {
+                icon.sprite = normalSprite;
+            }
+            else if (SpriteManager.Instance != null)
+            {
+                icon.sprite = SpriteManager.Instance.LoadSprite("skill_reload_nothing");
+            }
         }
 
         float cd = currentSkill.currentCooldown;
@@ -113,7 +122,7 @@ public class SkillSlot : MonoBehaviour
         {
             float currentRemain = currentSkill.remainAmount;
             float maxRemain = currentSkill.Data != null ? currentSkill.Data.remain : 1f;
-            
+
             if (maxRemain > 0f)
             {
                 guageBar.UpdateGuage(currentRemain, maxRemain);
@@ -127,7 +136,7 @@ public class SkillSlot : MonoBehaviour
         if (cd > 0f)
         {
             if (cooltimeCounter != null) cooltimeCounter.gameObject.SetActive(true);
-            icon.color = Color.gray;
+            if (icon != null) icon.color = Color.gray;
 
             if (cooltimeCounter != null)
             {
@@ -144,7 +153,7 @@ public class SkillSlot : MonoBehaviour
         else
         {
             if (cooltimeCounter != null) cooltimeCounter.gameObject.SetActive(false);
-            icon.color = isAiming ? new Color(1f, .8f, .3f) : Color.white;
+            if (icon != null) icon.color = isAiming ? new Color(1f, .8f, .3f) : Color.white;
         }
     }
 }
