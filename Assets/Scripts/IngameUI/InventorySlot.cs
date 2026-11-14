@@ -253,13 +253,8 @@ public class InventorySlot : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
                 if (Camera.main != null && PlayerInventory.Instance != null)
                 {
                     Ray ray = Camera.main.ScreenPointToRay(eventData.position);
-                    // 플레이어의 Y 높이를 기준으로 바닥 평면 생성
-                    float spawnY = PlayerInventory.Instance.transform.position.y;
-                    Plane groundPlane = new Plane(Vector3.up, new Vector3(0, spawnY, 0));
-                    
-                    if (groundPlane.Raycast(ray, out float distance))
+                    if (ItemInstanceManager.TryResolveWorldDropPoint(ray, PlayerInventory.Instance.transform.position, out Vector3 dropPoint))
                     {
-                        Vector3 dropPoint = ray.GetPoint(distance);
                         PlayerInventory.Instance.DropItem(SlotIndex, dropPoint);
                     }
                 }

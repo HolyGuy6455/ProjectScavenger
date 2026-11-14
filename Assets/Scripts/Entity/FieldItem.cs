@@ -7,9 +7,40 @@ using Unity.Netcode;
 
 public class FieldItem : NetworkBehaviour
 {
+    public struct SpawnArcState : INetworkSerializable, System.IEquatable<SpawnArcState>
+    {
+        public bool HasArc;
+        public Vector3 StartPosition;
+        public Vector3 TargetPosition;
+        public double LaunchServerTime;
+        public float Duration;
+        public float PeakHeight;
+
+        public void NetworkSerialize<T>(BufferSerializer<T> serializer) where T : IReaderWriter
+        {
+            serializer.SerializeValue(ref HasArc);
+            serializer.SerializeValue(ref StartPosition);
+            serializer.SerializeValue(ref TargetPosition);
+            serializer.SerializeValue(ref LaunchServerTime);
+            serializer.SerializeValue(ref Duration);
+            serializer.SerializeValue(ref PeakHeight);
+        }
+
+        public bool Equals(SpawnArcState other)
+        {
+            return HasArc == other.HasArc
+                && StartPosition.Equals(other.StartPosition)
+                && TargetPosition.Equals(other.TargetPosition)
+                && LaunchServerTime.Equals(other.LaunchServerTime)
+                && Duration.Equals(other.Duration)
+                && PeakHeight.Equals(other.PeakHeight);
+        }
+    }
+
     [Header("Item Info")]
     public NetworkVariable<int> itemId = new NetworkVariable<int>(0);
     public NetworkVariable<int> quantity = new NetworkVariable<int>(1);
+    public NetworkVariable<SpawnArcState> spawnArc = new NetworkVariable<SpawnArcState>();
 
     private static FieldItem _activeDraggedItem;
     private static int _lastPointerEvalFrame = -1;
@@ -46,6 +77,13 @@ public class FieldItem : NetworkBehaviour
     private InventorySlot _currentlyHoveredSlot;
     
     private SpriteRenderer _spriteRenderer;
+    private bool _isPlayingSpawnArc;
+    private SpawnArcState _activeArc;
+    private bool _arcUsesLocalTime;
+    private float _localArcStartTime;
+    private bool _hasTargetLandingPosition;
+    private Vector3 _targetLandingPosition;
+    private bool _deferServerArcUntilStarted;
 
     private void Awake()
     {
@@ -62,9 +100,15 @@ public class FieldItem : NetworkBehaviour
         _spriteRenderer = GetComponentInChildren<SpriteRenderer>();
         UpdateSprite();
         
-        // 아이템 ID/수량 변경 시 클라이언트 상태 갱신
+        // 아이템 ID/수량/스폰 아크 변경 시 클라이언트 상태 갱신
         itemId.OnValueChanged += OnItemIdChanged;
         quantity.OnValueChanged += OnQuantityChanged;
+        spawnArc.OnValueChanged += OnSpawnArcChanged;
+
+        if (!(IsServer && _deferServerArcUntilStarted))
+        {
+            ApplySpawnArcState(spawnArc.Value, false);
+        }
     }
 
     public override void OnNetworkDespawn()
@@ -72,9 +116,22 @@ public class FieldItem : NetworkBehaviour
         CancelDrag(false);
         itemId.OnValueChanged -= OnItemIdChanged;
         quantity.OnValueChanged -= OnQuantityChanged;
+        spawnArc.OnValueChanged -= OnSpawnArcChanged;
         _pickupPending = false;
         _pickupPendingUntil = 0f;
+        _isPlayingSpawnArc = false;
+        _deferServerArcUntilStarted = false;
+        _hasTargetLandingPosition = false;
         base.OnNetworkDespawn();
+    }
+
+    public override void OnNetworkObjectParentChanged(NetworkObject parentNetworkObject)
+    {
+        base.OnNetworkObjectParentChanged(parentNetworkObject);
+        if (_isPlayingSpawnArc)
+        {
+            UpdateSpawnArc();
+        }
     }
 
     private void OnDisable()
@@ -101,11 +158,120 @@ public class FieldItem : NetworkBehaviour
         _pickupPendingUntil = 0f;
     }
 
+    private void OnSpawnArcChanged(SpawnArcState previousValue, SpawnArcState newValue)
+    {
+        if (!(IsServer && _deferServerArcUntilStarted))
+        {
+            ApplySpawnArcState(newValue, false);
+        }
+    }
+
     public void Setup(int newId, int newQuantity)
     {
-        if (!IsServer) return; // 호스트(서버)만 값을 세팅할 수 있음
+        if (NetworkManager.Singleton == null || !NetworkManager.Singleton.IsServer) return; // 호스트(서버)만 값을 세팅할 수 있음
         itemId.Value = newId;
         quantity.Value = newQuantity;
+    }
+
+    public void PrepareServerSpawn(int newId, int newQuantity, SpawnArcState arcState)
+    {
+        if (NetworkManager.Singleton == null || !NetworkManager.Singleton.IsServer) return;
+        _deferServerArcUntilStarted = true;
+        itemId.Value = newId;
+        quantity.Value = newQuantity;
+        spawnArc.Value = arcState;
+        _hasTargetLandingPosition = arcState.HasArc;
+        _targetLandingPosition = arcState.TargetPosition;
+    }
+
+    public void BeginServerSpawnArc()
+    {
+        _deferServerArcUntilStarted = false;
+        ApplySpawnArcState(spawnArc.Value, false);
+    }
+
+    public void SetupOffline(int newId, int newQuantity, SpawnArcState arcState)
+    {
+        if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening) return;
+        itemId.Value = newId;
+        quantity.Value = newQuantity;
+        UpdateSprite();
+        ApplySpawnArcState(arcState, true);
+    }
+
+    private void ApplySpawnArcState(SpawnArcState state, bool useLocalTime)
+    {
+        if (!state.HasArc || state.Duration <= 0.001f)
+        {
+            _isPlayingSpawnArc = false;
+            return;
+        }
+
+        _activeArc = state;
+        _arcUsesLocalTime = useLocalTime;
+        _hasTargetLandingPosition = true;
+        _targetLandingPosition = state.TargetPosition;
+        if (useLocalTime)
+        {
+            _localArcStartTime = Time.time;
+        }
+
+        _isPlayingSpawnArc = true;
+        UpdateSpawnArc();
+    }
+
+    private void UpdateSpawnArc()
+    {
+        if (!_isPlayingSpawnArc) return;
+        if (_isDragging && _activeDraggedItem == this)
+        {
+            _isPlayingSpawnArc = false;
+            return;
+        }
+
+        float elapsed;
+        if (_arcUsesLocalTime || NetworkManager.Singleton == null || !NetworkManager.Singleton.IsListening)
+        {
+            elapsed = Time.time - _localArcStartTime;
+        }
+        else
+        {
+            elapsed = (float)(NetworkManager.Singleton.ServerTime.Time - _activeArc.LaunchServerTime);
+        }
+
+        if (elapsed < 0f) elapsed = 0f;
+
+        float progress = elapsed / Mathf.Max(0.001f, _activeArc.Duration);
+        if (progress >= 1f)
+        {
+            transform.position = _activeArc.TargetPosition;
+            _isPlayingSpawnArc = false;
+            return;
+        }
+
+        transform.position = EvaluateArcPosition(_activeArc, progress);
+    }
+
+    private static Vector3 EvaluateArcPosition(in SpawnArcState arc, float u)
+    {
+        const float MainHopPortion = 0.76f;
+        const float MainHopHorizontalShare = 0.86f;
+
+        if (u <= MainHopPortion)
+        {
+            float t = u / MainHopPortion;
+            float horizT = MainHopHorizontalShare * t;
+            Vector3 pos = Vector3.Lerp(arc.StartPosition, arc.TargetPosition, horizT);
+            pos.y = Mathf.Lerp(arc.StartPosition.y, arc.TargetPosition.y, t) + 4f * arc.PeakHeight * t * (1f - t);
+            return pos;
+        }
+
+        float bounceT = (u - MainHopPortion) / (1f - MainHopPortion);
+        float bounceHorizT = Mathf.Lerp(MainHopHorizontalShare, 1f, bounceT);
+        Vector3 bouncePos = Vector3.Lerp(arc.StartPosition, arc.TargetPosition, bounceHorizT);
+        float bounceHeight = arc.PeakHeight * 0.18f;
+        bouncePos.y = arc.TargetPosition.y + 4f * bounceHeight * bounceT * (1f - bounceT);
+        return bouncePos;
     }
 
     private void UpdateSprite()
@@ -205,6 +371,8 @@ public class FieldItem : NetworkBehaviour
 
     private void Update()
     {
+        UpdateSpawnArc();
+
         Camera mainCam = Camera.main;
         if (mainCam == null) return;
 
@@ -373,14 +541,15 @@ public class FieldItem : NetworkBehaviour
 
     private void BeginDrag(Camera mainCam, Vector2 screenPos, bool usingTouch, int touchId)
     {
+        _isPlayingSpawnArc = false;
         _activeDraggedItem = this;
         _isDragging = true;
         _usingTouch = usingTouch;
         _activeTouchId = touchId;
-        _dragStartPosition = transform.position;
+        _dragStartPosition = _hasTargetLandingPosition ? _targetLandingPosition : transform.position;
         _pressTime = Time.time;
         _pressPosition = screenPos;
-        _dragPlane = new Plane(Vector3.up, new Vector3(0f, transform.position.y, 0f));
+        _dragPlane = new Plane(Vector3.up, new Vector3(0f, _dragStartPosition.y, 0f));
 
         Ray ray = mainCam.ScreenPointToRay(screenPos);
         if (_dragPlane.Raycast(ray, out float distance))
