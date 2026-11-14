@@ -52,6 +52,7 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
     private readonly HashSet<UnityEngine.Object> _cinematicInputLocks = new HashSet<UnityEngine.Object>();
     public bool HasCleared => _health != null && _health.IsClearProtected;
     public bool IsInputLocked => _deathHandled || HasCleared || _isCinematicPlaying || _cinematicInputLocks.Count > 0
+        || (IsSpawned && !IsMatchReadyForGameplay)
         || (IsOwner && IsSpawned && !IsLoadingReady)
         || (IsOwner && IsSpawned && !IsServer && _receivedStateSlot != ActiveSlotIndex);
     public bool CanChangeCharacter => !IsInputLocked && !(GetActiveUltimateSkill()?.IsPresentationPlaying ?? false)
@@ -134,6 +135,67 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
     public bool IsLoadingReady => IsSpawned && IsOwner && _spawnPositionReady && _cameraAndUIReady
         && _characterModels[ActiveSlotIndex] != null
         && (IsServer || _receivedStateSlot == ActiveSlotIndex);
+
+    private readonly NetworkVariable<Scavenger.Network.MatchStartSyncData> _netMatchStart =
+        new NetworkVariable<Scavenger.Network.MatchStartSyncData>(
+            new Scavenger.Network.MatchStartSyncData
+            {
+                IsBarrierActive = false,
+                IsMatchStarted = true,
+                ReadyCount = 0,
+                ExpectedCount = 1
+            },
+            NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Server);
+    private bool _reportedLoadingReady;
+    public bool IsMatchReadyForGameplay => !IsSpawned || !_netMatchStart.Value.IsBarrierActive || _netMatchStart.Value.IsMatchStarted;
+    public Scavenger.Network.MatchStartSyncData MatchStartStatus => _netMatchStart.Value;
+
+    public void ServerSetMatchStartSync(Scavenger.Network.MatchStartSyncData data)
+    {
+        if (!IsServer) return;
+        _netMatchStart.Value = data;
+        ApplyMatchStartProtection(data);
+    }
+
+    private void OnMatchStartSyncChanged(Scavenger.Network.MatchStartSyncData previousValue, Scavenger.Network.MatchStartSyncData newValue)
+    {
+        ApplyMatchStartProtection(newValue);
+        if (newValue.IsBarrierActive && !newValue.IsMatchStarted)
+        {
+            ClearGameplayInput();
+        }
+    }
+
+    private void ApplyMatchStartProtection(Scavenger.Network.MatchStartSyncData data)
+    {
+        if (_health == null) _health = GetComponent<Health>();
+        if (_health != null)
+        {
+            _health.SetMatchStartProtected(data.IsBarrierActive && !data.IsMatchStarted);
+        }
+    }
+
+    /// <summary>로컬 로딩 완료를 서버의 동시 시작 배리어에 1회 보고합니다.</summary>
+    public void NotifyLocalLoadingComplete()
+    {
+        if (!IsOwner || !IsSpawned || _reportedLoadingReady) return;
+        _reportedLoadingReady = true;
+        if (IsServer)
+        {
+            Scavenger.Network.MatchStartCoordinator.MarkClientReady(OwnerClientId);
+        }
+        else
+        {
+            ReportClientLoadingReadyServerRpc();
+        }
+    }
+
+    [ServerRpc]
+    private void ReportClientLoadingReadyServerRpc()
+    {
+        Scavenger.Network.MatchStartCoordinator.MarkClientReady(OwnerClientId);
+    }
 
     public void SetCinematicInputLocked(UnityEngine.Object source, bool locked)
     {
@@ -423,6 +485,7 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         base.OnNetworkSpawn();
         _spawnPositionReady = false;
         _cameraAndUIReady = false;
+        _reportedLoadingReady = false;
         if (IsOwner) SetRolling(false);
         _deathHandled = false;
         IsWaitingForDeathAnimation = false;
@@ -452,10 +515,14 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
             {
                 Debug.LogWarning($"[DEBUG-TRACE] [PlayerController] Client {OwnerClientId}의 Pending 덱 데이터가 딕셔너리에 없습니다!!! (초기값 1,2,3,4 유지)");
             }
+
+            Scavenger.Network.MatchStartCoordinator.RegisterPlayer(this);
         }
 
         _activeSlotIndex.OnValueChanged += OnActiveSlotChanged;
         _netSquadCharIds.OnValueChanged += OnSquadCharIdsChanged;
+        _netMatchStart.OnValueChanged += OnMatchStartSyncChanged;
+        ApplyMatchStartProtection(_netMatchStart.Value);
 
 
 
@@ -486,15 +553,21 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
     {
         _spawnPositionReady = false;
         _cameraAndUIReady = false;
+        _reportedLoadingReady = false;
         IsWaitingForDeathAnimation = false;
         CancelGameplayActions();
         InterruptPresentation();
+        if (IsServer)
+        {
+            Scavenger.Network.MatchStartCoordinator.UnregisterPlayer(this);
+        }
         base.OnNetworkDespawn();
         _cinematicInputLocks.Clear();
         if (IsOwner) LocalInstance = null;
         
         _activeSlotIndex.OnValueChanged -= OnActiveSlotChanged;
         _netSquadCharIds.OnValueChanged -= OnSquadCharIdsChanged;
+        _netMatchStart.OnValueChanged -= OnMatchStartSyncChanged;
 
         if (IsOwner)
         {
@@ -694,7 +767,10 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
             ? _characterStates[activeSlot]
             : null;
         float minActiveHp = activeBefore != null ? activeBefore.currentHealth : 0f;
-        foreach (var state in _characterStates) state?.UpdateSurvivalStats(deltaTime);
+        if (IsMatchReadyForGameplay)
+        {
+            foreach (var state in _characterStates) state?.UpdateSurvivalStats(deltaTime);
+        }
         var active = _characterStates[ActiveSlotIndex];
         if (active == null) return;
         if (_health.IsInvincible && active.currentHealth < minActiveHp)
@@ -853,12 +929,19 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         // 물리 복구
         if (_rb != null) _rb.isKinematic = false;
 
+        while (IsSpawned && !IsMatchReadyForGameplay)
+        {
+            yield return null;
+        }
+        if (!IsSpawned || _deathHandled || HasCleared) yield break;
+
         // 씬 진입(스폰) 시네마틱 연출 재생 (카메라/UI 복구 O)
         PlayCinematic("Entering", true, null);
     }
 
     private void Update()
     {
+        if (IsServer) Scavenger.Network.MatchStartCoordinator.TickServer();
         UpdateDeathAnimation();
         UpdateCharacterStates(Time.deltaTime);
         if (IsOwner && !IsInputLocked)

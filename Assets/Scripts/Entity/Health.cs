@@ -33,6 +33,7 @@ public class Health : NetworkBehaviour, IDamageable
     private readonly System.Collections.Generic.List<UnityEngine.Object> _staleInvincibilitySources =
         new System.Collections.Generic.List<UnityEngine.Object>();
     private bool _manualInvincible;
+    private bool _matchStartProtected;
     private float _serverOwnerInvincibleUntil;
 
     // 기존 코드 호환을 위한 프로퍼티
@@ -49,6 +50,7 @@ public class Health : NetworkBehaviour, IDamageable
     public bool IsInvincible
     {
         get => _manualInvincible
+            || _matchStartProtected
             || HasActiveInvincibilitySource()
             || (IsServer && Time.unscaledTime < _serverOwnerInvincibleUntil);
         set => _manualInvincible = value;
@@ -105,6 +107,7 @@ public class Health : NetworkBehaviour, IDamageable
 
     public override void OnNetworkDespawn()
     {
+        _matchStartProtected = false;
         ClearInvincibilityState();
         base.OnNetworkDespawn();
     }
@@ -171,6 +174,12 @@ public class Health : NetworkBehaviour, IDamageable
             return;
         }
         clearProtected.Value = true;
+    }
+
+    /// <summary>동시 매치 시작 대기 구간 동안 피격 보호 상태를 설정합니다.</summary>
+    public void SetMatchStartProtected(bool active)
+    {
+        _matchStartProtected = active;
     }
 
     /// <summary>
@@ -401,6 +410,7 @@ public class Health : NetworkBehaviour, IDamageable
     private void Die(DamageInfo damageInfo)
     {
         IsDead = true;
+        _matchStartProtected = false;
         ClearInvincibilityState();
 
         OnDeath?.Invoke(damageInfo);
@@ -421,6 +431,7 @@ public class Health : NetworkBehaviour, IDamageable
     {
         if (IsServer) return;
         IsDead = true;
+        _matchStartProtected = false;
         ClearInvincibilityState();
         DamageInfo clientInfo = new DamageInfo(0, null, transform.position, Vector3.up);
         OnDeath?.Invoke(clientInfo);

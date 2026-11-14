@@ -46,18 +46,24 @@ namespace Scavenger.Network
             yield return new WaitUntil(() => DataManager.Instance != null && DataManager.Instance.IsDataLoaded);
             Debug.Log("[NGO] DataManager 데이터 비동기 로드 완료 확인.");
 
-            // 포트 파싱 (-port 7777)
+            // 포트 및 예상 플레이어 수 파싱 (-port 7777 -expectedPlayers 2)
             string[] args = System.Environment.GetCommandLineArgs();
             int port = 7777; // 기본값
+            int expectedPlayers = 1;
             for (int i = 0; i < args.Length; i++)
             {
                 if (args[i] == "-port" && args.Length > i + 1)
                 {
                     int.TryParse(args[i + 1], out port);
                 }
+                else if (args[i] == "-expectedPlayers" && args.Length > i + 1)
+                {
+                    if (int.TryParse(args[i + 1], out int parsedExpected) && parsedExpected >= 1)
+                        expectedPlayers = parsedExpected;
+                }
             }
 
-            Debug.Log($"[NGO] 데디케이티드 서버 모드로 가동합니다. 포트: {port}");
+            Debug.Log($"[NGO] 데디케이티드 서버 모드로 가동합니다. 포트: {port}, 예상 인원: {expectedPlayers}");
 
             var transport = NetworkManager.Singleton.GetComponent<UnityTransport>();
             if (transport != null)
@@ -68,6 +74,7 @@ namespace Scavenger.Network
             // 서버 구동
             NetworkManager.Singleton.NetworkConfig.ConnectionApproval = true;
             NetworkManager.Singleton.ConnectionApprovalCallback = OnConnectionApproval;
+            MatchStartCoordinator.ConfigureServerBarrier(expectedPlayers, true);
 
             if (NetworkManager.Singleton.StartServer())
             {
@@ -83,6 +90,7 @@ namespace Scavenger.Network
                 };
                 
                 NetworkManager.Singleton.OnClientConnectedCallback += OnClientConnected;
+                NetworkManager.Singleton.OnClientDisconnectCallback += OnClientDisconnected;
 
                 NetworkManager.Singleton.SceneManager.OnLoadEventCompleted += (sceneName, loadSceneMode, clientsCompleted, clientsTimedOut) =>
                 {
@@ -95,11 +103,19 @@ namespace Scavenger.Network
                             if (handle.Status == UnityEngine.ResourceManagement.AsyncOperations.AsyncOperationStatus.Succeeded)
                             {
                                 Debug.Log("[Bootstrapper] Stage002 맵 로드 성공! 몬스터/엄폐물 동적 스폰을 시작합니다.");
-                                Scavenger.Core.MapSpawner.SpawnMapObjects();
+                                try
+                                {
+                                    Scavenger.Core.MapSpawner.SpawnMapObjects();
+                                }
+                                finally
+                                {
+                                    MatchStartCoordinator.MarkServerMapReady();
+                                }
                             }
                             else
                             {
                                 Debug.LogError("[Bootstrapper] Stage002 맵 로드 실패!");
+                                MatchStartCoordinator.MarkServerMapReady();
                             }
                         };
                     }
@@ -109,6 +125,7 @@ namespace Scavenger.Network
             }
             else
             {
+                MatchStartCoordinator.Reset();
                 Debug.LogError("[NGO] 서버 구동 실패. 프로세스를 종료합니다.");
                 Application.Quit();
             }
@@ -179,13 +196,34 @@ namespace Scavenger.Network
         private void OnClientConnected(ulong clientId)
         {
             _hasAnyClientConnected = true;
+            MatchStartCoordinator.HandleClientConnected(clientId);
             Debug.Log($"[NGO] 클라이언트 접속 완료. ClientID: {clientId}");
+        }
+
+        private void OnClientDisconnected(ulong clientId)
+        {
+            MatchStartCoordinator.HandleClientDisconnected(clientId);
+            Debug.Log($"[NGO] 클라이언트 연결 해제. ClientID: {clientId}");
+        }
+
+        private void OnDestroy()
+        {
+            if (NetworkManager.Singleton != null)
+            {
+                NetworkManager.Singleton.OnClientConnectedCallback -= OnClientConnected;
+                NetworkManager.Singleton.OnClientDisconnectCallback -= OnClientDisconnected;
+            }
         }
 
         private void Update()
         {
             if (!IsDedicatedServer())
                 return;
+
+            if (_isServerStarted)
+            {
+                MatchStartCoordinator.TickServer();
+            }
 
             // 1. 처음 구동 후 60초 동안 아무도 접속하지 않으면 자동 종료
             if (!_hasAnyClientConnected)

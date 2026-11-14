@@ -77,7 +77,8 @@ namespace Scavenger.Manager
 
             // 방장(서버) 혹은 오프라인 상태에서만 생존자 수 추적
             bool isOffline = NetworkManager.Singleton == null || !NetworkManager.Singleton.IsListening;
-            if (isOffline || NetworkManager.Singleton.IsServer)
+            if (!Scavenger.Network.MatchStartCoordinator.IsWaitingForMatchStart
+                && (isOffline || NetworkManager.Singleton.IsServer))
             {
                 int currentAlive = GetAlivePlayersCount();
                 if (currentAlive > 0)

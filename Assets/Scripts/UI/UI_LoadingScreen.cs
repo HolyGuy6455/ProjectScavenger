@@ -319,6 +319,8 @@ namespace Scavenger.UI
             }
 
             Debug.Log($"[NGO] Host ConnectionData 세팅 완료: {matchToken}");
+
+            Scavenger.Network.MatchStartCoordinator.ConfigureServerBarrier(1, true);
             
             if (NetworkManager.Singleton.StartHost())
             {
@@ -358,6 +360,7 @@ namespace Scavenger.UI
             }
             else
             {
+                Scavenger.Network.MatchStartCoordinator.Reset();
                 FailLoading("Failed to start Host.");
             }
         }
@@ -409,9 +412,11 @@ namespace Scavenger.UI
                 try
                 {
                     MapSpawner.SpawnMapObjects();
+                    Scavenger.Network.MatchStartCoordinator.MarkServerMapReady();
                 }
                 catch (Exception ex)
                 {
+                    Scavenger.Network.MatchStartCoordinator.MarkServerMapReady();
                     FailLoading($"Failed to initialize map objects: {ex.Message}");
                     yield break;
                 }
@@ -442,6 +447,38 @@ namespace Scavenger.UI
                     yield break;
                 }
                 yield return null;
+            }
+
+            if (loadingPlayer != null)
+            {
+                loadingPlayer.NotifyLocalLoadingComplete();
+
+                float matchWaitDeadline = Time.realtimeSinceStartup
+                    + Scavenger.Network.MatchStartCoordinator.ReadyTimeoutSeconds + 15f;
+                while (loadingPlayer != null && loadingPlayer.IsSpawned && !loadingPlayer.IsMatchReadyForGameplay)
+                {
+                    if (!IsGameConnected())
+                    {
+                        FailLoading("Disconnected while waiting for other players.");
+                        yield break;
+                    }
+
+                    if (Time.realtimeSinceStartup >= matchWaitDeadline)
+                    {
+                        Debug.LogWarning("[LoadingScreen] Match start wait safety timeout reached. Proceeding locally.");
+                        break;
+                    }
+
+                    if (statusText != null)
+                    {
+                        var sync = loadingPlayer.MatchStartStatus;
+                        int ready = Mathf.Max(1, sync.ReadyCount);
+                        int total = Mathf.Max(ready, sync.ExpectedCount);
+                        statusText.text = $"Waiting for other players... ({ready}/{total})";
+                    }
+
+                    yield return null;
+                }
             }
 
             FinishLoading();
@@ -494,6 +531,8 @@ namespace Scavenger.UI
             {
                 NetworkManager.Singleton.Shutdown();
             }
+
+            Scavenger.Network.MatchStartCoordinator.Reset();
 
             // 셧다운이 처리될 약간의 시간을 줌
             yield return new WaitForSecondsRealtime(0.1f);

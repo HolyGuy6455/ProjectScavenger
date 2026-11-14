@@ -31,7 +31,7 @@ public class AIBrain : NetworkBehaviour
 
     private void Update()
     { 
-        if (!IsServer) return; // 서버에서만 AI 로직 실행
+        if (!IsServer || Scavenger.Network.MatchStartCoordinator.IsWaitingForMatchStart) return; // 서버에서만 AI 로직 실행
 
         if (rootNode != null)
         {

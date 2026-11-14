@@ -292,8 +292,9 @@ public class CharacterStateManager : MonoBehaviour
                 // The server advances every player's party, including reserves.
                 // Clients use the replicated snapshot for HP and survival UI.
                 if (PlayerController.LocalInstance != null) continue;
-                // 클리어 연출 중에는 허기 피해도 체력을 낮추지 않습니다.
+                // 클리어 연출 중이나 매치 동시 시작 대기 중에는 허기 피해도 체력을 낮추지 않습니다.
                 if (playerHealth != null && playerHealth.IsClearProtected) continue;
+                if (Scavenger.Network.MatchStartCoordinator.IsWaitingForMatchStart) continue;
                 
                 // 생존 스탯(배고픔, 체력) 업데이트
                 bool protectActiveHealth = state.charId == currentCharId && playerHealth != null && playerHealth.IsInvincible;
