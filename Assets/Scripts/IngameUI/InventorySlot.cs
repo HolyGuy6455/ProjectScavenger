@@ -141,13 +141,50 @@ public class InventorySlot : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
         }
     }
 
+    private static InventorySlot _activeDraggingSlot;
     private GameObject _dragGhost;
+    private int _draggingPointerId = int.MinValue;
+
+    public static bool IsAnySlotDragging =>
+        _activeDraggingSlot != null && _activeDraggingSlot.isActiveAndEnabled;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStaticDragState()
+    {
+        _activeDraggingSlot = null;
+    }
+
+    private void OnDisable()
+    {
+        ClearDragState();
+    }
+
+    private void ClearDragState()
+    {
+        if (_dragGhost != null)
+        {
+            Destroy(_dragGhost);
+            _dragGhost = null;
+        }
+        _draggingPointerId = int.MinValue;
+        if (_activeDraggingSlot == this)
+        {
+            _activeDraggingSlot = null;
+        }
+    }
 
     public void OnBeginDrag(PointerEventData eventData)
     {
+        if (FieldItem.IsAnyItemDragging) return;
+        if (_activeDraggingSlot != null && _activeDraggingSlot != this && _activeDraggingSlot.isActiveAndEnabled) return;
+        if (_activeDraggingSlot == this && _draggingPointerId != int.MinValue && _draggingPointerId != eventData.pointerId) return;
         if (PlayerInventory.Instance == null) return;
         InventoryItem item = PlayerInventory.Instance.Items[SlotIndex];
         if (item == null || item.IsEmpty || iconImage.sprite == null) return;
+
+        ClearDragState();
+        _activeDraggingSlot = this;
+        _draggingPointerId = eventData.pointerId;
 
         // 고스트 UI 생성
         _dragGhost = new GameObject("DragGhost");
@@ -173,6 +210,7 @@ public class InventorySlot : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
 
     public void OnDrag(PointerEventData eventData)
     {
+        if (eventData.pointerId != _draggingPointerId) return;
         if (_dragGhost != null)
         {
             _dragGhost.transform.position = eventData.position;
@@ -181,10 +219,12 @@ public class InventorySlot : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
 
     public void OnEndDrag(PointerEventData eventData)
     {
-        if (_dragGhost != null)
+        if (eventData.pointerId != _draggingPointerId) return;
+        bool hadGhost = _dragGhost != null;
+        ClearDragState();
+
+        if (hadGhost)
         {
-            Destroy(_dragGhost);
-            _dragGhost = null;
 
             // UI 바깥(월드)에 드롭되었는지 확인
             // VirtualJoystick 같은 패드 UI는 무시해야 하므로 RaycastAll을 사용
