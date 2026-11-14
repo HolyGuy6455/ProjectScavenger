@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Scavenger.Audio;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -56,8 +57,26 @@ public sealed class Char004ThrowArea : NetworkBehaviour
             sightBlocker.isTrigger = true;
             sightBlocker.enabled = Kind == Char004ThrowKind.Smoke;
         }
+        if (IsClient) PlayImpactSound();
         if (!IsServer) return;
         if (Kind == Char004ThrowKind.Bottle) ReportBottleNoise();
+    }
+
+    private void PlayImpactSound()
+    {
+        if (NetworkManager != null && NetworkManager.ServerTime.Time - startTime.Value > 1d) return;
+
+        SoundKey impactKey = Kind switch
+        {
+            Char004ThrowKind.Smoke => SoundKey.SmokeGrenadeImpact,
+            Char004ThrowKind.Bottle => SoundKey.BottleBreak,
+            Char004ThrowKind.Molotov => SoundKey.BottleBreak,
+            _ => SoundKey.None
+        };
+        if (impactKey != SoundKey.None)
+        {
+            SoundManager.PlayAt(impactKey, transform.position);
+        }
     }
 
     public override void OnNetworkDespawn()
