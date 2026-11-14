@@ -14,8 +14,13 @@ public class WeaponUI : MonoBehaviour
     [Tooltip("재장전 중임을 표시할 아이콘 이미지")]
     [SerializeField] private Image reloadIcon;
 
+    [Tooltip("잔탄 그래픽 스트립 UI (선택사항)")]
+    [SerializeField] private AmmoStripUI ammoStripUI;
+
     private void OnEnable()
     {
+        if (ammoStripUI == null) ammoStripUI = GetComponent<AmmoStripUI>();
+
         // 동적 스폰 대응: 로컬 플레이어 찾기
         if (shooter == null && Unity.Netcode.NetworkManager.Singleton != null && Unity.Netcode.NetworkManager.Singleton.IsListening)
         {
@@ -35,6 +40,11 @@ public class WeaponUI : MonoBehaviour
             {
                 HandleWeaponChanged(shooter.CurrentAmmoData);
                 HandleAmmoChanged(shooter.CurrentAmmo, shooter.CurrentAmmoData.maxAmmo);
+            }
+
+            if (ammoStripUI != null)
+            {
+                ammoStripUI.SetShooter(shooter);
             }
         }
     }
@@ -57,6 +67,12 @@ public class WeaponUI : MonoBehaviour
         }
 
         shooter = newShooter;
+
+        if (ammoStripUI == null) ammoStripUI = GetComponent<AmmoStripUI>();
+        if (ammoStripUI != null)
+        {
+            ammoStripUI.SetShooter(shooter);
+        }
 
         if (shooter != null)
         {

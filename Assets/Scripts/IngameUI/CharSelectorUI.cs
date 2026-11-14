@@ -19,7 +19,10 @@ public class CharSelectorUI : MonoBehaviour
     {
         // Start보다 늦게 등록될 수 있으므로 예외처리
         if (CharacterStateManager.Instance != null)
+        {
+            CharacterStateManager.Instance.OnCharacterChanged -= UpdateUIOnCharacterChange;
             CharacterStateManager.Instance.OnCharacterChanged += UpdateUIOnCharacterChange;
+        }
 
         if (_buffController != null)
         {
@@ -40,10 +43,15 @@ public class CharSelectorUI : MonoBehaviour
 
     private void UpdateUIOnCharacterChange(CharData charData)
     {
+        if (charData == null) return;
+
         if (standingImage != null)
         {
-            Sprite standSprite = SpriteManager.Instance.LoadSprite(charData.resourceStand);
+            Sprite standSprite = SpriteManager.Instance != null
+                ? SpriteManager.Instance.LoadSprite(charData.resourceStand)
+                : null;
             standingImage.sprite = standSprite;
+            standingImage.preserveAspect = true;
             standingImage.enabled = standSprite != null;
         }
         RefreshAllSlotBuffs();
@@ -94,8 +102,9 @@ public class CharSelectorUI : MonoBehaviour
         BindBuffController(PlayerController.LocalInstance.GetComponent<BuffController>());
 
         // UI may load after a death/selection. Render the confirmed character.
-        var selected = CharacterStateManager.Instance.CurrentCharData;
+        var selected = CharacterStateManager.Instance != null ? CharacterStateManager.Instance.CurrentCharData : null;
         if (selected != null) UpdateUIOnCharacterChange(selected);
+        else if (charDatas.Count > 0) UpdateUIOnCharacterChange(charDatas[0]);
     }
 
     public void BindBuffController(BuffController buffController)
