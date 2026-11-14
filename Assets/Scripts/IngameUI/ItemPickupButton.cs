@@ -103,11 +103,11 @@ public class ItemPickupButton : MonoBehaviour
         Vector3 playerPos = _player.transform.position;
 
         // 플레이어 주변 반경 내 콜라이더 검색 (NonAlloc 버퍼가 꽉 차면 확장해 누락 방지)
-        int hitCount = Physics.OverlapSphereNonAlloc(playerPos, detectionRadius, _overlapBuffer, itemLayer);
+        int hitCount = Physics.OverlapSphereNonAlloc(playerPos, detectionRadius, _overlapBuffer, itemLayer, QueryTriggerInteraction.Collide);
         while (hitCount == _overlapBuffer.Length && _overlapBuffer.Length < 1024)
         {
             _overlapBuffer = new Collider[_overlapBuffer.Length * 2];
-            hitCount = Physics.OverlapSphereNonAlloc(playerPos, detectionRadius, _overlapBuffer, itemLayer);
+            hitCount = Physics.OverlapSphereNonAlloc(playerPos, detectionRadius, _overlapBuffer, itemLayer, QueryTriggerInteraction.Collide);
         }
 
         for (int i = 0; i < hitCount; i++)

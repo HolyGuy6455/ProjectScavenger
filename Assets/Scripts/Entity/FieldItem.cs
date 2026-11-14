@@ -28,6 +28,14 @@ public class FieldItem : NetworkBehaviour
     
     private SpriteRenderer _spriteRenderer;
 
+    private void Awake()
+    {
+        foreach (var col in GetComponentsInChildren<Collider>(true))
+        {
+            col.isTrigger = true;
+        }
+    }
+
     public override void OnNetworkSpawn()
     {
         _pickupPending = false;
@@ -193,7 +201,7 @@ public class FieldItem : NetworkBehaviour
         if (UnityEngine.InputSystem.Mouse.current.leftButton.wasPressedThisFrame)
         {
             // 화면에서 광선을 쏴서 이 오브젝트의 콜라이더에 맞았는지 확인합니다. (RaycastAll을 사용하여 지붕 등을 관통)
-            RaycastHit[] hits = Physics.RaycastAll(ray);
+            RaycastHit[] hits = Physics.RaycastAll(ray, float.PositiveInfinity, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide);
             foreach (var hit in hits)
             {
                 if (hit.collider.gameObject == gameObject)

@@ -32,8 +32,8 @@ public class ItemSlotWrapper : MonoBehaviour
 
         if (itemAmountText != null)
         {
-            // (필요 수량) / (현재 수량)
-            itemAmountText.text = $"{requiredAmount} / {currentAmount}";
+            // (현재 수량) / (필요 수량)
+            itemAmountText.text = $"{currentAmount} / {requiredAmount}";
             
             if (currentAmount >= requiredAmount)
             {

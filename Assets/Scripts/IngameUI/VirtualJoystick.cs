@@ -177,7 +177,8 @@ public class VirtualJoystick : MonoBehaviour, IDragHandler, IPointerDownHandler,
             if (Camera.main != null)
             {
                 Ray ray = Camera.main.ScreenPointToRay(eventData.position);
-                if (Physics.Raycast(ray, out RaycastHit hit))
+                RaycastHit[] hits = Physics.RaycastAll(ray, float.PositiveInfinity, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide);
+                foreach (var hit in hits)
                 {
                     if (hit.collider.GetComponentInParent<FieldItem>() != null)
                     {
