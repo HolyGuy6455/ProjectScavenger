@@ -14,16 +14,18 @@ public class SectorIndicator : MonoBehaviour
     [SerializeField] private float borderWidth = 0.028f;
     [SerializeField] private float rangeStep = 2.0f;
     [SerializeField] private float dashPeriod = 0.28f;
+    [SerializeField, Range(0f, 0.35f)] private float acrylicDimAlpha = 0.10f;
 
     [Header("Colors")]
-    [SerializeField] private Color idleBorderColor = new Color(0.80f, 0.95f, 1.0f, 0.80f);
-    [SerializeField] private Color idleFillColor = new Color(0.65f, 0.90f, 1.0f, 0.055f);
     [ColorUsage(true, true)]
-    [SerializeField] private Color lockedBorderColor = new Color(1.55f, 0.62f, 0.14f, 0.92f);
+    [SerializeField] private Color idleBorderColor = new Color(0.92f, 0.98f, 1.05f, 0.95f);
+    [SerializeField] private Color idleFillColor = new Color(0.52f, 0.86f, 1.0f, 0.15f);
     [ColorUsage(true, true)]
-    [SerializeField] private Color lockedGlowColor = new Color(1.25f, 0.45f, 0.08f, 0.34f);
-    [SerializeField] private Color lockedFillColor = new Color(1.0f, 0.62f, 0.25f, 0.065f);
-    [SerializeField] private Color shadowBackingColor = new Color(0.03f, 0.07f, 0.11f, 0.28f);
+    [SerializeField] private Color lockedBorderColor = new Color(1.60f, 0.64f, 0.14f, 0.96f);
+    [ColorUsage(true, true)]
+    [SerializeField] private Color lockedGlowColor = new Color(1.30f, 0.46f, 0.08f, 0.40f);
+    [SerializeField] private Color lockedFillColor = new Color(1.0f, 0.58f, 0.18f, 0.19f);
+    [SerializeField] private Color shadowBackingColor = new Color(0.02f, 0.05f, 0.09f, 0.76f);
     [ColorUsage(true, true)]
     [SerializeField] private Color targetLineColor = new Color(1.45f, 0.10f, 0.12f, 0.95f);
 
@@ -31,6 +33,7 @@ public class SectorIndicator : MonoBehaviour
     [SerializeField] private float lockTransitionSpeed = 12f;
     [SerializeField] private float targetAngleSmoothing = 22f;
     [SerializeField] private float launchFlashDecaySpeed = 5.5f;
+    [SerializeField] private float dashFlowSpeed = 0.30f;
 
     private const string ShaderResourcePath = "Shaders/SectorIndicatorProjected";
     private const string ShaderName = "Custom/SectorIndicatorProjected";
@@ -56,6 +59,8 @@ public class SectorIndicator : MonoBehaviour
     private static readonly int DashPeriodId = Shader.PropertyToID("_DashPeriod");
     private static readonly int FireProgressId = Shader.PropertyToID("_FireProgress");
     private static readonly int LaunchFlashId = Shader.PropertyToID("_LaunchFlash");
+    private static readonly int AcrylicDimId = Shader.PropertyToID("_AcrylicDim");
+    private static readonly int DashPhaseId = Shader.PropertyToID("_DashPhase");
 
     private Mesh _cubeMesh;
     private Material _material;
@@ -78,6 +83,7 @@ public class SectorIndicator : MonoBehaviour
     private float _fireDuration;
     private float _prevFireProgress = -1f;
     private float _launchFlash;
+    private float _dashPhase;
 
     private bool _initialized;
 
@@ -323,6 +329,11 @@ public class SectorIndicator : MonoBehaviour
                 _fireProgress = Mathf.Clamp01(_fireProgress + deltaTime / _fireDuration);
                 _prevFireProgress = Mathf.Max(_prevFireProgress, _fireProgress);
             }
+
+            if (Mathf.Abs(dashFlowSpeed) > 1e-4f && dashPeriod > 0.01f)
+            {
+                _dashPhase = Mathf.Repeat(_dashPhase + (deltaTime * dashFlowSpeed) / dashPeriod, 1f);
+            }
         }
 
         if (!hasValidTarget)
@@ -378,6 +389,8 @@ public class SectorIndicator : MonoBehaviour
         _mpb.SetFloat(BorderWidthId, borderWidth);
         _mpb.SetFloat(RangeStepId, rangeStep);
         _mpb.SetFloat(DashPeriodId, dashPeriod);
+        _mpb.SetFloat(AcrylicDimId, acrylicDimAlpha);
+        _mpb.SetFloat(DashPhaseId, _dashPhase);
         _mpb.SetFloat(FireProgressId, _isCircle ? _fireProgress : -1f);
         _mpb.SetFloat(LaunchFlashId, _isCircle ? _launchFlash : 0f);
         _meshRenderer.SetPropertyBlock(_mpb);

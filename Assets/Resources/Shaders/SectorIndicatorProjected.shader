@@ -7,14 +7,14 @@ Shader "Custom/SectorIndicatorProjected"
         _InnerRadius ("Inner Radius", Float) = 0.48
         _LockBlend ("Lock Blend", Range(0, 1)) = 0.0
 
-        _IdleBorderColor ("Idle Border Color", Color) = (0.80, 0.95, 1.0, 0.80)
-        _IdleFillColor ("Idle Fill Color", Color) = (0.65, 0.90, 1.0, 0.055)
+        [HDR] _IdleBorderColor ("Idle Border Color", Color) = (0.92, 0.98, 1.05, 0.95)
+        _IdleFillColor ("Idle Fill Color", Color) = (0.52, 0.86, 1.0, 0.15)
 
-        [HDR] _LockedBorderColor ("Locked Border Color", Color) = (1.55, 0.62, 0.14, 0.92)
-        [HDR] _LockedGlowColor ("Locked Glow Color", Color) = (1.25, 0.45, 0.08, 0.34)
-        _LockedFillColor ("Locked Fill Color", Color) = (1.0, 0.62, 0.25, 0.065)
+        [HDR] _LockedBorderColor ("Locked Border Color", Color) = (1.60, 0.64, 0.14, 0.96)
+        [HDR] _LockedGlowColor ("Locked Glow Color", Color) = (1.30, 0.46, 0.08, 0.40)
+        _LockedFillColor ("Locked Fill Color", Color) = (1.0, 0.58, 0.18, 0.19)
 
-        _ShadowBackingColor ("Shadow Backing Color", Color) = (0.03, 0.07, 0.11, 0.28)
+        _ShadowBackingColor ("Shadow Backing Color", Color) = (0.02, 0.05, 0.09, 0.76)
 
         [HDR] _TargetLineColor ("Target Line Color", Color) = (1.45, 0.10, 0.12, 0.95)
         _TargetAngleRad ("Target Angle Rad", Float) = 0.0
@@ -24,6 +24,8 @@ Shader "Custom/SectorIndicatorProjected"
         _BorderWidth ("Border Width", Float) = 0.028
         _RangeStep ("Range Step", Float) = 2.0
         _DashPeriod ("Dash Period", Float) = 0.28
+        _AcrylicDim ("Acrylic Dim", Range(0, 0.5)) = 0.10
+        _DashPhase ("Dash Phase", Float) = 0.0
         _FireProgress ("Fire Progress", Float) = -1.0
         _LaunchFlash ("Launch Flash", Range(0, 1)) = 0.0
 
@@ -90,6 +92,8 @@ Shader "Custom/SectorIndicatorProjected"
                 float _BorderWidth;
                 float _RangeStep;
                 float _DashPeriod;
+                float _AcrylicDim;
+                float _DashPhase;
                 float _FireProgress;
                 float _LaunchFlash;
                 int _StencilRef;
@@ -228,25 +232,59 @@ Shader "Custom/SectorIndicatorProjected"
                 float effectiveLock = saturate(max(_LockBlend, max(imminent, flashBoost * 0.85)));
 
                 float4 outColor = float4(0.0, 0.0, 0.0, 0.0);
+                float halfBorder = max(_BorderWidth, 0.005) * 0.5;
+                float detailFade = smoothstep(0.65, 1.35, radius);
 
                 // ------------------------------------------------------------------
-                // Layer A: Subtle Interior Radial Gradient Fill
+                // Layer A: Smoked Acrylic Dimming, Inner Rim Band & Micro-Hatching
                 // ------------------------------------------------------------------
                 float u = saturate((dist - innerR) / max(radius - innerR, 0.05));
-                float fillGrad = lerp(0.14, 1.0, pow(u, 1.65)) + exp(-max(0.0, radius - dist) * 10.0) * 0.35;
-                float4 fillColor = lerp((float4)_IdleFillColor, (float4)_LockedFillColor, effectiveLock);
-                BlendOver(outColor, fillColor.rgb, fillColor.a * fillGrad * insideSector);
+                float distFromOuter = max(0.0, radius - dist);
+                float rimWidth = clamp(radius * 0.10, 0.16, 0.28);
+                float rimBand = (1.0 - smoothstep(0.0, rimWidth, distFromOuter)) * exp(-distFromOuter * (1.8 / rimWidth));
 
-                // Shared border / tick colors
+                // A1: Subtle ~10% smoked acrylic ground dimming + rim bevel cushion
+                float baseDim = _AcrylicDim * lerp(0.72, 1.08, smoothstep(0.0, 0.75, u));
+                float rimDim = 0.11 * rimBand;
+                float3 glazeTint = lerp(float3(0.03, 0.07, 0.11), float3(0.12, 0.06, 0.02), effectiveLock);
+                BlendOver(outColor, glazeTint, saturate(baseDim + rimDim) * insideSector);
+
+                // A2: Rim-concentrated color sheen (keeps center ~97% untinted, frames boundary on dark floors)
+                float fillProfile = lerp(0.18, 1.0, rimBand);
+                float4 fillColor = lerp((float4)_IdleFillColor, (float4)_LockedFillColor, effectiveLock);
+                BlendOver(outColor, fillColor.rgb, fillColor.a * fillProfile * insideSector);
+
+                // Shared border / casing colors
                 float4 borderColor = lerp((float4)_IdleBorderColor, (float4)_LockedBorderColor, effectiveLock);
                 float4 shadowBacking = (float4)_ShadowBackingColor;
 
+                // A3: Subtle 45-deg drafting micro-hatching inside the narrow outer rim band (with Nyquist LOD fade)
+                if (detailFade > 0.001)
+                {
+                    float hatchSpacing = 0.11;
+                    float hatchCoord = (planar.x + planar.y) * 0.70710678;
+                    float hatchPhase = (hatchCoord / hatchSpacing) * TWO_PI;
+                    float hatchDeriv = fwidth(hatchPhase);
+                    float hatchLodFade = 1.0 - smoothstep(1.2, 2.6, hatchDeriv);
+                    float hatchWave = 0.5 + 0.5 * cos(hatchPhase);
+                    float hatchLine = smoothstep(0.62, 0.88, hatchWave) * hatchLodFade;
+                    float hatchBand = smoothstep(halfBorder, halfBorder + 0.03, distFromOuter)
+                                    * (1.0 - smoothstep(rimWidth * 0.35, rimWidth * 1.05, distFromOuter));
+                    float hatchMask = hatchLine * hatchBand * insideSector * detailFade;
+                    if (hatchMask > 0.001)
+                    {
+                        BlendOver(outColor, shadowBacking.rgb, shadowBacking.a * 0.18 * hatchMask);
+                        BlendOver(outColor, borderColor.rgb, borderColor.a * 0.20 * hatchMask);
+                    }
+                }
+
                 // ------------------------------------------------------------------
-                // Layer B: Protractor Angle Ticks & Distance Scale Rings
+                // Layer B: Protractor Angle Ticks, Distance Scale Rings & Center Reticle
                 // ------------------------------------------------------------------
-                float detailFade = smoothstep(0.65, 1.35, radius);
                 float tickAlpha = 0.0;
+                float tickCasing = 0.0;
                 float ringAlpha = 0.0;
+                float ringCasing = 0.0;
 
                 if (detailFade > 0.001)
                 {
@@ -260,6 +298,7 @@ Shader "Custom/SectorIndicatorProjected"
                                       * (1.0 - smoothstep(radius - 0.010 - aa, radius - 0.010 + aa, dist));
                     float minorEdgeClear = isCircle ? 1.0 : smoothstep(1.8, 3.2, abs(nearest5 - halfAngleDeg));
                     float minorTick = (1.0 - smoothstep(0.008 - aa, 0.008 + aa, arcDist5)) * minorRadial * minorEdgeClear;
+                    float minorTickBg = (1.0 - smoothstep(0.015 - aa, 0.015 + aa, arcDist5)) * minorRadial * minorEdgeClear;
 
                     // 15-degree major ticks along the outer rim (plus accented 0-deg center tick)
                     float nearest15 = round(deg / 15.0) * 15.0;
@@ -269,8 +308,10 @@ Shader "Custom/SectorIndicatorProjected"
                     float majorEdgeClear = isCircle ? 1.0 : smoothstep(2.0, 4.5, abs(nearest15 - halfAngleDeg));
                     float centerBoost = (nearest15 < 0.5) ? 1.25 : 1.0;
                     float majorTick = (1.0 - smoothstep(0.0105 - aa, 0.0105 + aa, arcDist15)) * majorRadial * majorEdgeClear;
+                    float majorTickBg = (1.0 - smoothstep(0.0185 - aa, 0.0185 + aa, arcDist15)) * majorRadial * majorEdgeClear;
 
-                    tickAlpha = max(minorTick * 0.38, majorTick * 0.64 * centerBoost) * insideSector * detailFade;
+                    tickAlpha = max(minorTick * 0.48, majorTick * 0.76 * centerBoost) * insideSector * detailFade;
+                    tickCasing = max(minorTickBg * 0.42, majorTickBg * 0.68) * insideSector * detailFade;
 
                     // Concentric world-meter range rings every _RangeStep (default 2m)
                     float stepM = max(_RangeStep, 0.5);
@@ -278,21 +319,32 @@ Shader "Custom/SectorIndicatorProjected"
                     float validRing = step(innerR + 0.35, nearestRing) * step(nearestRing, radius - 0.32);
                     float ringDist = abs(dist - nearestRing);
                     float ringLine = (1.0 - smoothstep(0.0105 - aa, 0.0105 + aa, ringDist)) * validRing;
-                    float centerEmphasis = lerp(0.32, 0.45, exp(-absTheta * 3.0));
+                    float ringLineBg = (1.0 - smoothstep(0.0185 - aa, 0.0185 + aa, ringDist)) * validRing;
+                    float centerEmphasis = lerp(0.38, 0.52, exp(-absTheta * 3.0));
                     ringAlpha = ringLine * centerEmphasis * insideSector * detailFade;
+                    ringCasing = ringLineBg * (centerEmphasis * 0.85) * insideSector * detailFade;
                 }
 
                 // Circle mode center impact crosshair + delicate inner ring
                 float reticleAlpha = 0.0;
+                float reticleCasing = 0.0;
                 float reticleR = min(0.18, radius * 0.16);
                 if (isCircle)
                 {
-                    float reticleRing = 1.0 - smoothstep(0.011 - aa, 0.011 + aa, abs(dist - reticleR));
-                    float crossLineX = (1.0 - smoothstep(0.009 - aa, 0.009 + aa, abs(planar.x))) * (1.0 - smoothstep(reticleR * 1.45 - aa, reticleR * 1.45 + aa, abs(planar.y)));
-                    float crossLineY = (1.0 - smoothstep(0.009 - aa, 0.009 + aa, abs(planar.y))) * (1.0 - smoothstep(reticleR * 1.45 - aa, reticleR * 1.45 + aa, abs(planar.x)));
+                    float dRetRing = abs(dist - reticleR);
+                    float reticleRing = 1.0 - smoothstep(0.011 - aa, 0.011 + aa, dRetRing);
+                    float reticleRingBg = 1.0 - smoothstep(0.020 - aa, 0.020 + aa, dRetRing);
+
+                    float armLen = reticleR * 1.45;
+                    float crossLineX = (1.0 - smoothstep(0.009 - aa, 0.009 + aa, abs(planar.x))) * (1.0 - smoothstep(armLen - aa, armLen + aa, abs(planar.y)));
+                    float crossLineY = (1.0 - smoothstep(0.009 - aa, 0.009 + aa, abs(planar.y))) * (1.0 - smoothstep(armLen - aa, armLen + aa, abs(planar.x)));
+                    float crossBgX = (1.0 - smoothstep(0.018 - aa, 0.018 + aa, abs(planar.x))) * (1.0 - smoothstep(armLen + 0.008 - aa, armLen + 0.008 + aa, abs(planar.y)));
+                    float crossBgY = (1.0 - smoothstep(0.018 - aa, 0.018 + aa, abs(planar.y))) * (1.0 - smoothstep(armLen + 0.008 - aa, armLen + 0.008 + aa, abs(planar.x)));
+
                     float centerGap = smoothstep(reticleR * 0.35 - aa, reticleR * 0.35 + aa, dist);
-                    float reticleWeight = lerp(0.65, 0.80, hasFireTimer ? 1.0 : 0.0);
-                    reticleAlpha = max(reticleRing * reticleWeight, max(crossLineX, crossLineY) * centerGap * 0.55);
+                    float reticleWeight = lerp(0.75, 0.88, hasFireTimer ? 1.0 : 0.0);
+                    reticleAlpha = max(reticleRing * reticleWeight, max(crossLineX, crossLineY) * centerGap * 0.68);
+                    reticleCasing = max(reticleRingBg * 0.78, max(crossBgX, crossBgY) * centerGap * 0.65);
                 }
 
                 // Circle mode center-converging grenade countdown timing ring + imminent fire glow
@@ -328,8 +380,12 @@ Shader "Custom/SectorIndicatorProjected"
                                * smoothstep(0.02, 0.12, fireP)
                                * insideSector;
 
-                    timingShadow = (1.0 - smoothstep(timingHalfW + 0.003, timingHalfW + 0.030 + aa, dTiming))
-                                 * insideSector * timingSpawn * 0.85;
+                    float pipBg = (1.0 - smoothstep(0.046 - aa, 0.046 + aa, dTiming))
+                                * (1.0 - smoothstep(0.017 - aa, 0.017 + aa, axisDist))
+                                * step(reticleR * 0.6, dist);
+                    float timingCasingCrisp = max(1.0 - smoothstep(timingHalfW + 0.011 - aa, timingHalfW + 0.011 + aa, dTiming), pipBg * 0.85);
+                    float timingCasingSoft = 1.0 - smoothstep(timingHalfW + 0.011, timingHalfW + 0.032 + aa, dTiming);
+                    timingShadow = saturate(timingCasingCrisp * 0.92 + timingCasingSoft * 0.22) * insideSector * timingSpawn;
 
                     // Imminent orange glow around shrinking ring
                     float ringGlowStrength = lerp(0.10, 1.15, imminent) * timingSpawn;
@@ -346,39 +402,52 @@ Shader "Custom/SectorIndicatorProjected"
                 float detailMask = saturate(max(tickAlpha, max(ringAlpha, reticleAlpha)));
 
                 // ------------------------------------------------------------------
-                // Layer C: Outer Dashed Arc, Corner Brackets, Side Rays & Inner Arc
+                // Layer C: Flowing Outer Dashed Arc, Side Rays, Inner Arc & Dual-Stroke Casing
                 // ------------------------------------------------------------------
                 float dOuter = abs(dist - radius);
                 float dInner = abs(dist - innerR);
-                float halfBorder = max(_BorderWidth, 0.005) * 0.5;
 
-                // Symmetric integer-count dashes along outer arc (zero seam at +-180 deg)
-                float arcSpan = isCircle ? TWO_PI : (2.0 * halfAngleRad);
-                float dashPeriods = max(4.0, round((arcSpan * radius) / max(_DashPeriod, 0.08)));
-                float dashWave = cos(absTheta * (dashPeriods / max(arcSpan * 0.5, 1e-4)) * PI);
-                float dashPattern = lerp(0.18, 1.0, smoothstep(-0.14, 0.14, dashWave));
+                // Seamless clockwise flowing dashes along outer arc
+                float dashFreq = isCircle
+                    ? max(8.0, round((TWO_PI * radius) / max(_DashPeriod, 0.08)))
+                    : max(4.0, (TWO_PI * radius) / max(_DashPeriod, 0.08));
+                float dashWave = cos(theta * dashFreq - _DashPhase * TWO_PI);
+                float dashPattern = lerp(0.08, 1.0, smoothstep(-0.16, 0.16, dashWave));
+                float dashCasingPattern = lerp(0.18, 1.0, smoothstep(-0.38, 0.12, dashWave));
 
                 // Solid corner caps on the outer ends of the sector arc
                 float cornerCapAngle = min(radians(4.5), halfAngleRad * 0.25);
                 float cornerCap = isCircle ? 0.0 : smoothstep(halfAngleRad - cornerCapAngle - radians(1.0), halfAngleRad - cornerCapAngle * 0.35, absTheta);
                 float outerDashMask = max(dashPattern, cornerCap);
+                float outerCasingDashMask = max(dashCasingPattern, cornerCap);
 
                 float outerArcMask = (1.0 - smoothstep(halfBorder - aa, halfBorder + aa, dOuter)) * insideAngle * outerDashMask;
                 float sideRayMask = isCircle ? 0.0 : (1.0 - smoothstep(halfBorder - aa, halfBorder + aa, distToSideSeg));
                 float innerArcMask = (!isCircle && innerR > 0.05)
-                    ? (1.0 - smoothstep(halfBorder * 0.72 - aa, halfBorder * 0.72 + aa, dInner)) * insideAngle * 0.74
+                    ? (1.0 - smoothstep(halfBorder * 0.72 - aa, halfBorder * 0.72 + aa, dInner)) * insideAngle * 0.84
                     : 0.0;
 
-                // Distance to primary silhouette border (for backing shadow & orange lock-on glow)
+                // Distance to primary silhouette border (for dual-stroke casing & orange lock-on glow)
                 float outerArcDistClamped = (absTheta <= halfAngleRad) ? dOuter : length(q - segB);
                 float minBorderDist = isCircle ? dOuter : min(outerArcDistClamped, distToSideSeg);
 
-                // Micro-contrast dark backing halo behind borders & reticle/ticks for bright concrete legibility
-                float sideShadow = isCircle ? 0.0 : (1.0 - smoothstep(halfBorder + 0.004, halfBorder + 0.034 + aa, distToSideSeg));
-                float outerShadow = (1.0 - smoothstep(halfBorder + 0.004, halfBorder + 0.034 + aa, outerArcDistClamped)) * outerDashMask;
+                // Tight ~1.2cm dark dual-stroke casing + soft micro-halo for universal floor legibility
+                float casingPad = 0.012;
+                float sideCrisp = isCircle ? 0.0 : (1.0 - smoothstep(halfBorder + casingPad - aa, halfBorder + casingPad + aa, distToSideSeg));
+                float sideSoft = isCircle ? 0.0 : (1.0 - smoothstep(halfBorder + casingPad, halfBorder + 0.036 + aa, distToSideSeg));
+                float sideShadow = saturate(sideCrisp * 0.95 + sideSoft * 0.24);
+
+                float outerCrisp = (1.0 - smoothstep(halfBorder + casingPad - aa, halfBorder + casingPad + aa, outerArcDistClamped)) * outerCasingDashMask;
+                float outerSoft = (1.0 - smoothstep(halfBorder + casingPad, halfBorder + 0.036 + aa, outerArcDistClamped)) * outerCasingDashMask;
+                float outerShadow = saturate(outerCrisp * 0.95 + outerSoft * 0.24);
+
                 float borderShadow = max(sideShadow, outerShadow);
-                float innerShadow = (!isCircle && innerR > 0.05) ? (1.0 - smoothstep(halfBorder * 0.72, halfBorder * 0.72 + 0.024 + aa, dInner)) * insideAngle * 0.65 : 0.0;
-                float totalShadow = saturate(max(max(max(borderShadow, innerShadow), detailMask * 0.75), timingShadow));
+                float innerShadow = (!isCircle && innerR > 0.05)
+                    ? (1.0 - smoothstep(halfBorder * 0.72 + 0.010 - aa, halfBorder * 0.72 + 0.010 + aa, dInner)) * insideAngle * 0.80
+                    : 0.0;
+
+                float detailCasing = saturate(max(tickCasing, max(ringCasing, reticleCasing)));
+                float totalShadow = saturate(max(max(max(borderShadow, innerShadow), detailCasing), timingShadow));
                 BlendOver(outColor, shadowBacking.rgb, shadowBacking.a * totalShadow);
 
                 // Protractor ticks, rings, and circle reticle
@@ -405,8 +474,8 @@ Shader "Custom/SectorIndicatorProjected"
                 // Converging grenade timing ring wake and crisp stroke
                 if (hasFireTimer)
                 {
-                    float3 calmRgb = lerp(_IdleBorderColor.rgb, float3(1.0, 0.96, 0.90), 0.25);
-                    float4 calmTimingColor = float4(calmRgb, max(_IdleBorderColor.a, 0.88));
+                    float3 calmRgb = lerp(_IdleBorderColor.rgb, float3(1.0, 0.97, 0.92), 0.25);
+                    float4 calmTimingColor = float4(calmRgb, max(_IdleBorderColor.a, 0.94));
                     float imminentSurge = lerp(1.0, 1.22, smoothstep(0.82, 1.0, fireP));
                     float4 hotTimingColor = float4(_LockedBorderColor.rgb * imminentSurge, max(_LockedBorderColor.a, 0.95));
                     float4 timingColor = lerp(calmTimingColor, hotTimingColor, smoothstep(0.62, 0.92, fireP));
@@ -453,7 +522,7 @@ Shader "Custom/SectorIndicatorProjected"
                                              * smoothstep(rStart - 0.02, rStart + 0.05, along)
                                              * (1.0 - smoothstep(rEnd - 0.10, rEnd + 0.02, along))
                                              * pow(1.0 - tRay, 1.35)) * _TargetLineAlpha;
-                        BlendOver(outColor, shadowBacking.rgb, shadowBacking.a * 0.75 * shadowUnderRay);
+                        BlendOver(outColor, shadowBacking.rgb, shadowBacking.a * 0.85 * shadowUnderRay);
                         BlendOver(outColor, _TargetLineColor.rgb, _TargetLineColor.a * pointerIntensity);
                     }
                 }
