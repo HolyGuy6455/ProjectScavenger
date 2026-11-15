@@ -80,6 +80,7 @@ public class Health : NetworkBehaviour, IDamageable
     private void OnEnable()
     {
         GroundIndicatorMaskFeature.MarkExcludedHierarchy(gameObject);
+        HitFlashEffect.EnsureForHealth(this);
     }
 
     public override void OnNetworkSpawn()

@@ -21,6 +21,7 @@ public class DestructibleObject : MonoBehaviour
     private void Awake()
     {
         _health = GetComponent<Health>();
+        HitFlashEffect.EnsureForHealth(_health);
         _originalScale = transform.localScale;
     }
 
