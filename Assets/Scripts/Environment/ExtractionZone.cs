@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Scavenger.Audio;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -134,6 +135,7 @@ namespace Scavenger.Environment
                     {
                         Debug.Log("[ExtractionZone] 플레이어 진입. 탈출 카운트다운을 시작합니다. (오프라인 모드)");
                         isExtractingLocal = true;
+                        SoundManager.Play(SoundKey.ExtractionStart);
                         if (Scavenger.Manager.GameFlowManager.Instance != null)
                             Scavenger.Manager.GameFlowManager.Instance.NotifyExtractionState(this, true);
                     }
@@ -228,6 +230,7 @@ namespace Scavenger.Environment
 
         private void HandleExtractionStateChanged(bool previousValue, bool newValue)
         {
+            if (!previousValue && newValue) SoundManager.Play(SoundKey.ExtractionStart);
             if (Scavenger.Manager.GameFlowManager.Instance != null)
             {
                 Scavenger.Manager.GameFlowManager.Instance.NotifyExtractionState(this, newValue);
@@ -298,6 +301,7 @@ namespace Scavenger.Environment
         private void DoExtract()
         {
             Debug.Log("[ExtractionZone] 탈출 성공!");
+            SoundManager.Play(SoundKey.ExtractionComplete);
             if (Scavenger.Manager.GameFlowManager.Instance != null)
             {
                 Scavenger.Manager.GameFlowManager.Instance.OnGameCleared();

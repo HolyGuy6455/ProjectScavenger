@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Scavenger.Audio;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -90,6 +91,7 @@ namespace Scavenger.UI
 
                             _selectedCharIds[slotIndex] = newCharId;
                             UpdateDeckNodeUI(slotIndex);
+                            SoundManager.Play(SoundKey.UIEquip);
                         }
                     }, currentCharId, _selectedCharIds);
                 }

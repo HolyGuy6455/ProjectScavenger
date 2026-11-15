@@ -1,4 +1,5 @@
 using System.Collections;
+using Scavenger.Audio;
 using UnityEngine;
 using Unity.Netcode;
 
@@ -19,6 +20,7 @@ public class EnemyController : NetworkBehaviour, ILootTableProvider
         _health = GetComponent<Health>();
         if (_health != null)
         {
+            _health.OnDamageTaken += HandleDamageTaken;
             _health.OnDeath += HandleDeath;
         }
         _deathRecorded = false;
@@ -29,6 +31,7 @@ public class EnemyController : NetworkBehaviour, ILootTableProvider
     {
         if (_health != null)
         {
+            _health.OnDamageTaken -= HandleDamageTaken;
             _health.OnDeath -= HandleDeath;
         }
         base.OnDestroy();
@@ -152,6 +155,12 @@ public class EnemyController : NetworkBehaviour, ILootTableProvider
     public int GetLootTableId()
     {
         return myData != null ? myData.lootTable : 0;
+    }
+
+    private void HandleDamageTaken(DamageInfo damageInfo)
+    {
+        Vector3 hitPos = damageInfo.hitPoint != Vector3.zero ? damageInfo.hitPoint : transform.position;
+        SoundManager.PlayAt(SoundKey.CharacterHit, hitPos);
     }
 
     private void HandleDeath(DamageInfo damageInfo)

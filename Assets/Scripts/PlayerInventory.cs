@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Scavenger.Audio;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -341,11 +342,14 @@ public class PlayerInventory : NetworkBehaviour
         if (anySuccess)
         {
             item.Quantity--;
-            
+
             if (item.Quantity <= 0 && anyConsumable)
             {
                 Items[index] = null;
             }
+
+            if (!IsSpawned || IsOwner)
+                SoundManager.Play(SoundKey.UseItem);
 
             OnInventoryChanged?.Invoke();
         }
@@ -477,6 +481,9 @@ public class PlayerInventory : NetworkBehaviour
         if (!IsOwner || grantedQuantity <= 0) return;
 
         int added = TryAddItem(itemId, grantedQuantity, targetSlotIndex);
+        if (added > 0)
+            SoundManager.Play(SoundKey.ItemPickup);
+
         int overflow = grantedQuantity - added;
         if (overflow > 0 && ItemInstanceManager.Instance != null)
         {

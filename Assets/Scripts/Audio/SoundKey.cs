@@ -34,6 +34,19 @@ namespace Scavenger.Audio
         ShotgunPump = 25,
         FirstAid = 26,
         SmokeGrenadeImpact = 27,
-        DroneExit = 28
+        DroneExit = 28,
+        PistolFire = 29,
+        HeavyMGFire = 30,
+        RevolverFire = 31,
+        DryFire = 32,
+        BulletImpact = 33,
+        MolotovBurn = 34,
+        ExtractionStart = 35,
+        ExtractionComplete = 36,
+        CharacterDeath = 37,
+        EnemyDeath = 38,
+        UIPopupOpen = 39,
+        LevelUpCelebration = 40,
+        UIEquip = 41
     }
 }

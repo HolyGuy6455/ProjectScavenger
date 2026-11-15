@@ -2,6 +2,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using Unity.Netcode;
 using System.Collections.Generic;
+using Scavenger.Audio;
 
 /// <summary>
 /// 쿼터뷰 캐릭터 이동 스크립트
@@ -36,6 +37,7 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
     private CharacterCinematicController _activeCinematicController;
     private int _cinematicCameraToken;
     private int _cinematicAnimationToken;
+    private SoundHandle _cinematicSoundHandle;
     private System.Action _cinematicOnComplete;
     private System.Action _cinematicOnCancelled;
     private Coroutine _rollRoutine;
@@ -376,6 +378,11 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
 
     private void HandleDamage(DamageInfo damage)
     {
+        if (_health != null)
+        {
+            Vector3 hitPos = damage.hitPoint != Vector3.zero ? damage.hitPoint : transform.position;
+            SoundManager.PlayAt(SoundKey.CharacterHit, hitPos);
+        }
         var presenter = GetAnimationPresenter();
         if (presenter == null || !presenter.HandlesDamageAnimations || IsInputLocked || IsRolling) return;
         if (_health != null && (_health.IsDead || _health.CurrentHealth <= 0f)) return;
@@ -391,6 +398,7 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
     {
         if (_deathHandled) return;
         _deathHandled = true;
+        SoundManager.PlayAt(SoundKey.CharacterDeath, transform.position);
         IsWaitingForDeathAnimation = true;
         CancelGameplayActions();
         if (!TryBeginCustomDeathSequence(() =>
@@ -1499,6 +1507,7 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         var rollPresenter = GetAnimationPresenter();
         int rollPlayback = rollPresenter != null ? rollPresenter.PlayRoll(duration) : 0;
         SetRolling(true);
+        SoundManager.PlayAt(SoundKey.Roll, transform.position);
         if (IsSpawned) BroadcastRollStartServerRpc(duration);
         if (_health != null && invincibleTime > 0f) _health.SetInvincible(this, true, invincibleTime + 0.5f);
 
@@ -1591,6 +1600,7 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
             yield break;
         }
         _remoteRollPlayback = token;
+        SoundManager.PlayAt(SoundKey.Roll, transform.position);
 
         float elapsed = 0f;
         while (elapsed < duration && !_deathHandled && presenter != null && presenter.IsCurrentPlayback(token))
@@ -1721,9 +1731,16 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         finally { _interruptingPresentation = false; }
     }
 
+    private void StopCinematicSound()
+    {
+        _cinematicSoundHandle?.Stop();
+        _cinematicSoundHandle = null;
+    }
+
     private void CancelCinematic()
     {
         bool wasPlaying = _isCinematicPlaying;
+        StopCinematicSound();
         if (_cinematicRoutine != null) StopCoroutine(_cinematicRoutine);
         _cinematicRoutine = null;
         _activeCinematicController?.CancelCinematic();
@@ -1778,6 +1795,11 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
             FailCinematic(stateName, $"시네마틱 카메라를 시작하지 못했습니다. model={model.name}");
             yield break;
         }
+        StopCinematicSound();
+        if (stateName == "Entering")
+            _cinematicSoundHandle = SoundManager.PlayLoop(SoundKey.DroneEntry);
+        else if (stateName == "Exit")
+            _cinematicSoundHandle = SoundManager.PlayLoop(SoundKey.DroneExit);
         float waitTime = 2f;
         bool durationResolved = false;
         float returnLead = _activeCinematicController.CameraReturnLeadSeconds;
@@ -1807,6 +1829,7 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
 
         presenter.FinishFullBody(playback, restoreState);
         if (!restoreState) _activeCinematicController?.EndCinematic(_cinematicCameraToken, false);
+        StopCinematicSound();
         _isCinematicPlaying = false;
         _cinematicRoutine = null;
         _cinematicAnimationToken = 0;

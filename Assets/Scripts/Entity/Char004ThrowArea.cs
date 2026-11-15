@@ -19,6 +19,7 @@ public sealed class Char004ThrowArea : NetworkBehaviour
     private readonly NetworkVariable<double> endTime = new NetworkVariable<double>();
     private double nextFireTick;
     private bool initialized;
+    private SoundHandle _burnLoopHandle;
 
     public Char004ThrowKind Kind => throwKind.Value;
     public float Radius => radius.Value;
@@ -57,7 +58,14 @@ public sealed class Char004ThrowArea : NetworkBehaviour
             sightBlocker.isTrigger = true;
             sightBlocker.enabled = Kind == Char004ThrowKind.Smoke;
         }
-        if (IsClient) PlayImpactSound();
+        if (IsClient)
+        {
+            PlayImpactSound();
+            if (Kind == Char004ThrowKind.Molotov)
+            {
+                _burnLoopHandle = SoundManager.PlayLoopAttached(SoundKey.MolotovBurn, transform);
+            }
+        }
         if (!IsServer) return;
         if (Kind == Char004ThrowKind.Bottle) ReportBottleNoise();
     }
@@ -81,7 +89,23 @@ public sealed class Char004ThrowArea : NetworkBehaviour
 
     public override void OnNetworkDespawn()
     {
+        StopBurnLoop();
         if (sightBlocker != null) sightBlocker.enabled = false;
+    }
+
+    public override void OnDestroy()
+    {
+        StopBurnLoop();
+        base.OnDestroy();
+    }
+
+    private void StopBurnLoop()
+    {
+        if (_burnLoopHandle.IsValid)
+        {
+            _burnLoopHandle.Stop(true);
+            _burnLoopHandle = default;
+        }
     }
 
     private void Update()

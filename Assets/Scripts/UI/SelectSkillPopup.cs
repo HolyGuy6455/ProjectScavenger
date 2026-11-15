@@ -2,6 +2,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using System.Collections.Generic;
 using System.Linq;
+using Scavenger.Audio;
 using Scavenger.Network;
 using Scavenger.Network.DTOs;
 using Scavenger.UI;
@@ -163,7 +164,11 @@ public class SelectSkillPopup : MonoBehaviour
             var userChar = userData.GetCharacter(charId);
             if (userChar != null) userChar.equippedSkills = response.equippedSkills;
             userData.FetchCharacterList();
-            if (this != null && isActiveAndEnabled && version == _viewVersion) RefreshUI();
+            if (this != null && isActiveAndEnabled && version == _viewVersion)
+            {
+                SoundManager.Play(SoundKey.UIEquip);
+                RefreshUI();
+            }
         }, new NetworkRequestOptions
         {
             Name = "EquipSkill", DuplicateKey = $"{auth.Username}:EquipSkill:{charId}:{slot}",

@@ -1,4 +1,5 @@
 using UnityEngine;
+using Scavenger.Audio;
 
 /// <summary>char003의 응급처치. 캐릭터 프리팹에 위치하며 Player 루트의 공용 BuffController에 지속 회복을 부여합니다.</summary>
 [DisallowMultipleComponent]
@@ -28,6 +29,7 @@ public sealed class Char003HealSkill : BaseCharacterSkill
     {
         if (!IsOwner || !CanUse || !ValidateSkillData(data)) return false;
         if (!PlayAnimation()) return false;
+        SoundManager.Play(SoundKey.FirstAid);
         SkillRouter.RequestCharacterSkill(data.id);
         return true;
     }

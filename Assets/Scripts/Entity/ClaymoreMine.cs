@@ -1,3 +1,4 @@
+using Scavenger.Audio;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -10,6 +11,13 @@ public sealed class ClaymoreMine : NetworkBehaviour
     private float nextScanTime;
 
     private void Awake() => shooter = GetComponent<Shooter>();
+
+    public override void OnNetworkSpawn()
+    {
+        base.OnNetworkSpawn();
+        if (IsClient)
+            SoundManager.PlayAt(SoundKey.MinePlace, transform.position);
+    }
 
     // 설치한 스킬 레벨에 해당하는 AmmoData로, 네트워크 스폰 직후 호출합니다.
     public void Arm(AmmoData ammo)

@@ -1,3 +1,4 @@
+using Scavenger.Audio;
 using UnityEngine;
 
 /// <summary>적의 행동을 중단하고, 사망 애니메이션이 끝나면 서버에서 제거합니다.</summary>
@@ -43,6 +44,7 @@ public class EnemyDeathHandler : MonoBehaviour
     {
         if (_isDying || !_health.IsDead) return;
         _isDying = true;
+        SoundManager.PlayAt(SoundKey.EnemyDeath, transform.position);
 
         var brain = GetComponent<AIBrain>();
         if (brain != null) brain.enabled = false;

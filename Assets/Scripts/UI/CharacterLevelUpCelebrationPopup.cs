@@ -2,6 +2,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 using System;
+using Scavenger.Audio;
 
 public class CharacterLevelUpCelebrationPopup : MonoBehaviour
 {
@@ -54,6 +55,7 @@ public class CharacterLevelUpCelebrationPopup : MonoBehaviour
         }
 
         gameObject.SetActive(true);
+        SoundManager.Play(SoundKey.LevelUpCelebration);
     }
 
     private void OnCloseClicked()

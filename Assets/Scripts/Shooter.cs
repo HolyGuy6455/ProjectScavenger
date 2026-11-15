@@ -61,6 +61,8 @@ public class Shooter : NetworkBehaviour
     public bool IsTriggerPulled => isTriggerPulled;
 
     private float lastFireTime;
+    private const float DryFireCooldown = 0.2f;
+    private float _lastDryFireTime = -999f;
     private bool isTriggerPulled;
     private Vector3 currentAimDirection;
     private Vector3 currentTargetPosition;
@@ -68,11 +70,17 @@ public class Shooter : NetworkBehaviour
 
     private IShooterAnimationReceiver animReceiver;
     private PlayerController playerController;
+    private Coroutine pendingPumpSoundRoutine;
 
     private void Awake()
     {
         animReceiver = GetComponentInParent<IShooterAnimationReceiver>();
         playerController = GetComponentInParent<PlayerController>();
+    }
+
+    private void OnDisable()
+    {
+        CancelPendingPumpSound();
     }
 
     public override void OnNetworkSpawn()
@@ -89,6 +97,7 @@ public class Shooter : NetworkBehaviour
 
     public override void OnNetworkDespawn()
     {
+        CancelPendingPumpSound();
         chamberAmmoQueue.OnListChanged -= HandleAmmoListChanged;
         isReloading = false;
         isTriggerPulled = false;
@@ -302,11 +311,21 @@ public class Shooter : NetworkBehaviour
     /// <param name="direction">조준하는 방향</param>
     public void SetTrigger(bool isPulled, Vector3 direction = default, Vector3 targetPosition = default)
     {
+        bool wasPulled = isTriggerPulled;
         isTriggerPulled = isPulled;
         if (isPulled)
         {
             currentAimDirection = direction;
             currentTargetPosition = targetPosition;
+
+            if (!wasPulled && currentAmmoData != null && CurrentAmmo <= 0 && !isReloading
+                && (playerController == null || !playerController.IsInputLocked)
+                && Time.time - _lastDryFireTime >= DryFireCooldown)
+            {
+                _lastDryFireTime = Time.time;
+                PlayReloadSound(SoundKey.DryFire);
+                return;
+            }
 
             if (currentAmmoData != null && currentShotType == 2)
             {
@@ -464,6 +483,93 @@ public class Shooter : NetworkBehaviour
     }
 
     /// <summary>
+    /// 재장전 단계별 3D 효과음을 모든 클라이언트에 재생합니다.
+    /// </summary>
+    public void PlayReloadSound(SoundKey key)
+    {
+        if (!IsReloadSoundKey(key)) return;
+
+        Vector3 position = FirePoint.position;
+        if (!IsSpawned)
+        {
+            SoundManager.PlayAt(key, position);
+            return;
+        }
+
+        if (IsServer)
+            PlayFireSoundClientRpc(key, position);
+        else if (IsOwner)
+            CmdPlayReloadSoundServerRpc(key);
+    }
+
+    [ServerRpc]
+    private void CmdPlayReloadSoundServerRpc(SoundKey key)
+    {
+        if (!IsReloadSoundKey(key)) return;
+        if (playerController != null && playerController.IsInputLocked) return;
+
+        PlayFireSoundClientRpc(key, FirePoint.position);
+    }
+
+    /// <summary>
+    /// 산탄총 연속 장전 종료 시 닫힘 펌프 동작 타이밍에 맞춰 효과음을 예약합니다.
+    /// </summary>
+    public void ScheduleShotgunPumpSound(float delaySeconds = 0.12f)
+    {
+        CancelPendingPumpSound();
+        if (!isActiveAndEnabled || delaySeconds <= 0f)
+        {
+            PlayReloadSound(SoundKey.ShotgunPump);
+            return;
+        }
+        pendingPumpSoundRoutine = StartCoroutine(DelayedPumpSoundRoutine(delaySeconds));
+    }
+
+    private System.Collections.IEnumerator DelayedPumpSoundRoutine(float delaySeconds)
+    {
+        yield return new WaitForSeconds(delaySeconds);
+        pendingPumpSoundRoutine = null;
+        PlayReloadSound(SoundKey.ShotgunPump);
+    }
+
+    private void CancelPendingPumpSound()
+    {
+        if (pendingPumpSoundRoutine != null)
+        {
+            StopCoroutine(pendingPumpSoundRoutine);
+            pendingPumpSoundRoutine = null;
+        }
+    }
+
+    private static bool IsReloadSoundKey(SoundKey key)
+    {
+        return key == SoundKey.RemoveMagazine
+            || key == SoundKey.InsertMagazine
+            || key == SoundKey.ShotgunInsertShell
+            || key == SoundKey.GrenadeLauncherInsertRound
+            || key == SoundKey.ShotgunPump
+            || key == SoundKey.DryFire;
+    }
+
+    private SoundKey ResolveRoundInsertSoundKey(int ammoId)
+    {
+        int resolvedId = (ammoId == -1 && currentAmmoData != null) ? currentAmmoData.id : ammoId;
+        AmmoData ammo = (DataManager.Instance != null && resolvedId > 0)
+            ? DataManager.Instance.GetData<AmmoData>("Ammo", resolvedId)
+            : currentAmmoData;
+        if (ammo == null) ammo = currentAmmoData;
+
+        if (ammo != null)
+        {
+            if (ammo.fireSoundKey == SoundKey.ShotgunFire)
+                return SoundKey.ShotgunInsertShell;
+            if (ammo.fireSoundKey == SoundKey.GrenadeLauncherFire)
+                return SoundKey.GrenadeLauncherInsertRound;
+        }
+        return SoundKey.InsertMagazine;
+    }
+
+    /// <summary>
     /// 서버 소유 AI의 재장전 대기를 시작하고, 완료 또는 취소 전까지 사격을 막습니다.
     /// </summary>
     public bool BeginReload()
@@ -479,6 +585,7 @@ public class Shooter : NetworkBehaviour
     public void CancelReload()
     {
         isReloading = false;
+        CancelPendingPumpSound();
     }
 
     public void CompleteReload()
@@ -517,6 +624,13 @@ public class Shooter : NetworkBehaviour
         if (ammoId == -1) ammoId = currentAmmoData.id;
         int loadAmount = (amount <= 0) ? currentAmmoData.maxAmmo : amount;
         InternalLoadAmmo(loadAmount, ammoId);
+        if (CurrentAmmo > 0)
+        {
+            if (IsSpawned)
+                PlayFireSoundClientRpc(SoundKey.InsertMagazine, FirePoint.position);
+            else
+                SoundManager.PlayAt(SoundKey.InsertMagazine, FirePoint.position);
+        }
     }
 
     /// <summary>
@@ -524,8 +638,16 @@ public class Shooter : NetworkBehaviour
     /// </summary>
     public void LoadAmmo(int amount, int ammoId = -1)
     {
-        if (!IsOwner) return;
         if (currentAmmoData == null || isReloading) return;
+
+        if (!IsSpawned)
+        {
+            if (amount > 0 && CurrentAmmo < currentAmmoData.maxAmmo)
+                SoundManager.PlayAt(ResolveRoundInsertSoundKey(ammoId), FirePoint.position);
+            return;
+        }
+
+        if (!IsOwner) return;
 
         CmdLoadAmmoServerRpc(amount, ammoId);
     }
@@ -533,7 +655,10 @@ public class Shooter : NetworkBehaviour
     [ServerRpc]
     private void CmdLoadAmmoServerRpc(int amount, int ammoId)
     {
+        int before = CurrentAmmo;
         InternalLoadAmmo(amount, ammoId);
+        if (CurrentAmmo > before)
+            PlayFireSoundClientRpc(ResolveRoundInsertSoundKey(ammoId), FirePoint.position);
     }
 
     private void InternalLoadAmmo(int amount, int ammoId)
@@ -586,5 +711,9 @@ public class Shooter : NetworkBehaviour
     }
 
     public void FinishReloadAnimation() => playerController?.FinishReloadAnimation();
-    public void CancelReloadAnimation() => playerController?.CancelReloadAnimation();
+    public void CancelReloadAnimation()
+    {
+        CancelPendingPumpSound();
+        playerController?.CancelReloadAnimation();
+    }
 }

@@ -1,4 +1,5 @@
 using UnityEngine;
+using Scavenger.Audio;
 
 /// <summary>이동과 사격을 멈추고 재장전 동작이 끝난 뒤 탄약을 보충합니다.</summary>
 [RequireComponent(typeof(EntityMovement), typeof(Shooter), typeof(EnemyAnimator))]
@@ -51,6 +52,7 @@ public class EnemyReloadSkill : EnemySkill
             return;
         }
 
+        _shooter.PlayReloadSound(SoundKey.RemoveMagazine);
         _finishTime = Time.time + Mathf.Max(0f, reloadDuration);
     }
 

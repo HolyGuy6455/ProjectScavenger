@@ -1,4 +1,5 @@
 using UnityEngine;
+using Scavenger.Audio;
 
 [System.Serializable]
 public class SkillInstance
@@ -11,6 +12,7 @@ public class SkillInstance
     public float continuousTimer;
     public int remainAmount;
     public bool isInstantOffExecuted;
+    private bool continuousReloadInsertedAny;
 
     public SkillInstance(int id)
     {
@@ -155,6 +157,7 @@ public class SkillInstance
                     {
                         // The first shell includes the opening pose; ammunition is committed at Finish.
                         if (data.func == 6 && !ExecuteSkillBeginFunc(data.func, shooter, data.funcValue)) return;
+                        continuousReloadInsertedAny = false;
                         isContinuousRunning = true;
                         continuousTimer = data.func == 6 ? 0f : data.duration;
                     }
@@ -222,6 +225,7 @@ public class SkillInstance
         }
         isCharging = false;
         isContinuousRunning = false;
+        continuousReloadInsertedAny = false;
         isToggledOn = false;
         continuousTimer = 0f;
         isInstantOffExecuted = true;
@@ -251,9 +255,15 @@ public class SkillInstance
             case 5: // 재장전 (전체)
                 if (playerShooter != null)
                 {
+                    bool started = true;
                     if (Data != null && Data.duration > 0f)
-                        return playerShooter.TriggerReloadAnimation(Data.duration);
-                    playerShooter.TriggerReloadAnimation();
+                        started = playerShooter.TriggerReloadAnimation(Data.duration);
+                    else
+                        playerShooter.TriggerReloadAnimation();
+
+                    if (started)
+                        playerShooter.PlayReloadSound(SoundKey.RemoveMagazine);
+                    return started;
                 }
                 break;
             case 6: // 재장전 (1발)
@@ -416,6 +426,7 @@ public class SkillInstance
                 // A client receives the updated ammo queue later, so decide fullness before the RPC.
                 bool fillsMagazine = loaded >= space;
                 ExecuteSkillFinishFunc(data.func, shooter, data.funcValue);
+                if (loaded > 0) continuousReloadInsertedAny = true;
                 if (data.remainCostType == RemainCostType.Ammo) remainAmount -= loaded;
                 else ReduceRemain(shooter);
 
@@ -450,9 +461,15 @@ public class SkillInstance
 
     private void FinishContinuousReload(Shooter shooter, SkillData data)
     {
+        bool shouldPump = continuousReloadInsertedAny
+            && shooter?.CurrentAmmoData != null
+            && shooter.CurrentAmmoData.fireSoundKey == SoundKey.ShotgunFire;
+        continuousReloadInsertedAny = false;
         isContinuousRunning = false;
         currentCooldown = data.cooltime;
         shooter?.FinishReloadAnimation();
+        if (shouldPump)
+            shooter.ScheduleShotgunPumpSound();
     }
 
     public void UpdateCooldown(float deltaTime)

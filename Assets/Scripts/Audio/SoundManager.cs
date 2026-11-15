@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Threading.Tasks;
 using FMOD.Studio;
 using FMODUnity;
@@ -28,6 +29,7 @@ namespace Scavenger.Audio
     {
         // Music is optional; public distributions omit the licensed BGM bank.
         private static readonly string[] RequiredBanks = { "Master.strings", "Master", "SFX" };
+        private static readonly string[] OptionalBanks = { "Music" };
         private static readonly Dictionary<SoundBus, float> desiredVolumes = new Dictionary<SoundBus, float>();
         private static SoundManager current;
         private static bool quitting;
@@ -373,6 +375,18 @@ namespace Scavenger.Audio
                     if (!RuntimeManager.HasBankLoaded(bank))
                         return false;
                 }
+                foreach (string bank in OptionalBanks)
+                {
+                    if (!RuntimeManager.HasBankLoaded(bank) && !ownedBanks.Contains(bank))
+                    {
+                        if (!HasOptionalBankFile(bank))
+                            continue;
+                        RuntimeManager.LoadBank(bank);
+                        ownedBanks.Add(bank);
+                    }
+                    if (ownedBanks.Contains(bank) && !RuntimeManager.HasBankLoaded(bank))
+                        return false;
+                }
                 initialized = true;
                 ApplyDesiredVolumes();
                 return true;
@@ -384,6 +398,29 @@ namespace Scavenger.Audio
                 WarnOnce($"Initialization failed: {exception.Message} Call InitializeAsync() to retry after fixing the catalog/banks.");
                 return false;
             }
+        }
+
+        private static bool HasOptionalBankFile(string bank)
+        {
+            string fileName = Path.HasExtension(bank) ? bank : bank + ".bank";
+#if UNITY_EDITOR
+            Settings settings = Settings.Instance;
+            if (settings != null && !string.IsNullOrEmpty(settings.SourceBankPath))
+            {
+                string editorFolder = settings.HasPlatforms
+                    ? Path.Combine(settings.SourceBankPath, "Desktop")
+                    : settings.SourceBankPath;
+                if (File.Exists(Path.Combine(editorFolder, fileName)))
+                    return true;
+            }
+#endif
+            string folder = Application.streamingAssetsPath;
+#if !UNITY_EDITOR
+            Settings runtimeSettings = Settings.Instance;
+            if (runtimeSettings != null && !string.IsNullOrEmpty(runtimeSettings.TargetSubFolder))
+                folder = Path.Combine(folder, runtimeSettings.TargetSubFolder);
+#endif
+            return !string.IsNullOrEmpty(folder) && File.Exists(Path.Combine(folder, fileName));
         }
 
         private bool TryCreate(SoundKey key, bool spatial, bool loop, Vector3 position,

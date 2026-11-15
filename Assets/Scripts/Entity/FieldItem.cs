@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Scavenger.Audio;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -322,6 +323,7 @@ public class FieldItem : NetworkBehaviour
         {
             int added = inventory.TryAddItem(currentItemId, addable, targetSlotIndex);
             if (added <= 0) return false;
+            SoundManager.Play(SoundKey.ItemPickup);
             if (added >= currentQuantity)
             {
                 Destroy(gameObject);

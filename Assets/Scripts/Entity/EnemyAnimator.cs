@@ -30,6 +30,7 @@ public class EnemyAnimator : NetworkBehaviour, IShooterAnimationReceiver
 
     private Animator _animator;
     private EnemySkill[] _skills;
+    private EnemyAudioPresenter _audio;
     private RuntimeAnimatorController _parameterController;
     private bool _hasMoveX;
     private bool _hasMoveZ;
@@ -55,6 +56,7 @@ public class EnemyAnimator : NetworkBehaviour, IShooterAnimationReceiver
 
         _animator = GetComponentInChildren<Animator>();
         _skills = GetComponentsInParent<EnemySkill>();
+        _audio = new EnemyAudioPresenter(movementRoot, GetComponentInParent<EnemyController>());
         CacheMovementParameters();
         ResetMovementTracking();
     }
@@ -62,6 +64,12 @@ public class EnemyAnimator : NetworkBehaviour, IShooterAnimationReceiver
     private void OnEnable()
     {
         ResetMovementTracking();
+        _audio?.Reset();
+    }
+
+    private void OnDisable()
+    {
+        _audio?.StopAll();
     }
 
     public override void OnNetworkSpawn()
@@ -70,6 +78,13 @@ public class EnemyAnimator : NetworkBehaviour, IShooterAnimationReceiver
         _isDead = false;
         _isSkillAnimationPlaying = false;
         ResetMovementTracking();
+        _audio?.Reset();
+    }
+
+    public override void OnNetworkDespawn()
+    {
+        _audio?.StopAll();
+        base.OnNetworkDespawn();
     }
 
     /// <summary>외부에서 위치를 재설정한 직후 호출하면 해당 변위를 걷기로 처리하지 않습니다.</summary>
@@ -135,6 +150,7 @@ public class EnemyAnimator : NetworkBehaviour, IShooterAnimationReceiver
             _wasMoving = _isMoving;
         }
         _wasSkillExecuting = false;
+        _audio?.Tick(_isMoving, deltaTime);
     }
 
     private void CacheMovementParameters()
@@ -209,6 +225,7 @@ public class EnemyAnimator : NetworkBehaviour, IShooterAnimationReceiver
         // 일반 사격의 상체 레이어가 전신 스킬의 총/팔 동작을 덮지 않도록 비웁니다.
         PlayConfiguredAnimation(shootEmptyStateName, shootLayer);
         PlayConfiguredAnimation(stateName, 0);
+        _audio?.OnSkillAnimationStarted(stateName);
     }
 
     public void EndSkillAnimation()
@@ -228,6 +245,7 @@ public class EnemyAnimator : NetworkBehaviour, IShooterAnimationReceiver
 
     private void EndSkillAnimationLocal()
     {
+        _audio?.StopAll();
         if (!_isSkillAnimationPlaying) return;
 
         _isSkillAnimationPlaying = false;
@@ -264,6 +282,7 @@ public class EnemyAnimator : NetworkBehaviour, IShooterAnimationReceiver
     /// <summary>Health의 사망 이벤트가 각 클라이언트에서 호출합니다. 이후 일반 애니메이션 전환을 막습니다.</summary>
     public bool PlayDeathAnimation(string stateName)
     {
+        _audio?.StopAll();
         if (_isDead) return true;
 
         PlayConfiguredAnimation(shootEmptyStateName, shootLayer);

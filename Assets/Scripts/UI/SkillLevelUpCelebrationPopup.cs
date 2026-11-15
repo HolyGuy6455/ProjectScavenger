@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
+using Scavenger.Audio;
 
 public class SkillLevelUpCelebrationPopup : MonoBehaviour
 {
@@ -42,6 +43,7 @@ public class SkillLevelUpCelebrationPopup : MonoBehaviour
         }
 
         gameObject.SetActive(true);
+        SoundManager.Play(SoundKey.LevelUpCelebration);
     }
 
     private void RefreshLocalizedTexts()

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Scavenger.Audio;
 using UnityEngine;
 
 namespace Scavenger.UI
@@ -635,6 +636,7 @@ namespace Scavenger.UI
 
             UI_Transition popupTransition = GetOrAddTransition(popupObj, UITransitionType.Popup);
             popupTransition.PlayFadeIn();
+            SoundManager.Play(SoundKey.UIPopupOpen);
 
             return popup;
         }
