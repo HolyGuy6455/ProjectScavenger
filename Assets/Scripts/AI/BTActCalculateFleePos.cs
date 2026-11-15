@@ -6,58 +6,131 @@ using UnityEngine.AI;
 public class BTActCalculateFleePos : BTActionLogic
 {
     public string mySelfKey = "MySelf";
+    public string threatPositionKey = "Threat/Pos";
     public string attackerKey = "Attacker";
     public string outFleePosKey = "Target/Pos"; // 도망칠 목적지를 저장할 키
-    
-    public float fleeDistance = 10f; // 얼마나 멀리 도망칠지
+
+    [Min(0.5f)] public float fleeDistance = 9f; // 얼마나 멀리 도망칠지
+    [Range(0f, 90f)] public float randomAngleJitter = 25f;
+
+    private static readonly float[] AngleOffsets = { 0f, 35f, -35f, 70f, -70f, 110f, -110f, 150f, -150f };
+    private static readonly float[] DistanceRatios = { 1f, 0.6f };
 
     public override string GetDescription(AIBrain brain)
     {
-        return $"[{attackerKey}]의 반대 방향으로 {fleeDistance}만큼 도망칠 위치를 계산하여 [{outFleePosKey}]에 저장합니다.";
+        string threatDesc = !string.IsNullOrEmpty(threatPositionKey) ? $"[{threatPositionKey}]" : $"[{attackerKey}]";
+        return $"{threatDesc}의 반대 방향(±{randomAngleJitter:0}° 분산)으로 {fleeDistance}m NavMesh 도망 위치를 계산해 [{outFleePosKey}]에 저장합니다.";
     }
 
     public override NodeState Evaluate(AIBrain brain)
     {
-        var mySelfProp = brain.GetVariable<BTSharedGameObject>(mySelfKey);
-        var attackerProp = brain.GetVariable<BTSharedGameObject>(attackerKey);
-        var outFleePosProp = brain.GetVariable<BTSharedVector3>(outFleePosKey);
+        if (brain == null) return NodeState.FAILURE;
 
-        if (mySelfProp == null || mySelfProp.value == null || attackerProp == null || outFleePosProp == null)
+        var mySelfProp = brain.GetVariable<BTSharedGameObject>(mySelfKey);
+        var outFleePosProp = brain.GetVariable<BTSharedVector3>(outFleePosKey);
+        if (mySelfProp == null || mySelfProp.value == null || outFleePosProp == null)
+        {
+            return NodeState.FAILURE;
+        }
+
+        if (!TryResolveThreatPosition(brain, out Vector3 threatPos))
         {
             return NodeState.FAILURE;
         }
 
         GameObject mySelf = mySelfProp.value;
-        GameObject attacker = attackerProp.value;
-
-        if (attacker == null)
-        {
-            return NodeState.FAILURE; // 공격자가 없으면 실패
-        }
-
         Vector3 myPos = mySelf.transform.position;
-        Vector3 attackerPos = attacker.transform.position;
 
-        // 공격자로부터 나를 향하는 방향 벡터 (반대 방향)
-        Vector3 fleeDir = (myPos - attackerPos).normalized;
-        fleeDir.y = 0; // 수평으로만 도망치도록 보정
-        
-        // 위치가 완전히 같을 때의 예외 처리
-        if (fleeDir == Vector3.zero) 
+        Vector3 baseDir = Vector3.ProjectOnPlane(myPos - threatPos, Vector3.up);
+        if (baseDir.sqrMagnitude <= 0.0001f)
         {
-            fleeDir = mySelf.transform.forward; 
+            baseDir = Vector3.ProjectOnPlane(mySelf.transform.forward, Vector3.up);
+            if (baseDir.sqrMagnitude <= 0.0001f)
+                baseDir = Vector3.forward;
         }
 
-        Vector3 fleeTargetPos = myPos + (fleeDir * fleeDistance);
+        float jitter = randomAngleJitter > 0f ? UnityEngine.Random.Range(-randomAngleJitter, randomAngleJitter) : 0f;
+        Vector3 primaryDir = Quaternion.AngleAxis(jitter, Vector3.up) * baseDir.normalized;
 
-        // 네비메쉬 위의 유효한 위치인지 검사하여 보정 (선택 사항)
-        if (NavMesh.SamplePosition(fleeTargetPos, out NavMeshHit hit, fleeDistance, NavMesh.AllAreas))
+        if (!NavMesh.SamplePosition(myPos, out NavMeshHit startHit, 2f, NavMesh.AllAreas))
         {
-            fleeTargetPos = hit.position;
+            outFleePosProp.value = myPos + primaryDir * fleeDistance;
+            return NodeState.SUCCESS;
         }
 
-        outFleePosProp.value = fleeTargetPos;
+        float sign = UnityEngine.Random.value < 0.5f ? 1f : -1f;
+        float currentThreatDistSqr = HorizontalSqrDistance(myPos, threatPos);
+        bool hasFallback = false;
+        Vector3 bestFallbackPos = myPos;
+        float bestFallbackDistSqr = -1f;
+        NavMeshPath path = new NavMeshPath();
 
+        foreach (float ratio in DistanceRatios)
+        {
+            float dist = Mathf.Max(1.5f, fleeDistance * ratio);
+            foreach (float rawOffset in AngleOffsets)
+            {
+                Vector3 dir = Quaternion.AngleAxis(rawOffset * sign, Vector3.up) * primaryDir;
+                Vector3 candidateTarget = myPos + dir * dist;
+
+                if (!NavMesh.SamplePosition(candidateTarget, out NavMeshHit hit, 2.5f, NavMesh.AllAreas))
+                    continue;
+                if (HorizontalSqrDistance(myPos, hit.position) < 1.2f * 1.2f)
+                    continue;
+                if (!NavMesh.CalculatePath(startHit.position, hit.position, NavMesh.AllAreas, path)
+                    || path.status != NavMeshPathStatus.PathComplete)
+                    continue;
+
+                float hitThreatDistSqr = HorizontalSqrDistance(hit.position, threatPos);
+                if (hitThreatDistSqr > currentThreatDistSqr)
+                {
+                    outFleePosProp.value = hit.position;
+                    return NodeState.SUCCESS;
+                }
+
+                if (!hasFallback || hitThreatDistSqr > bestFallbackDistSqr)
+                {
+                    hasFallback = true;
+                    bestFallbackDistSqr = hitThreatDistSqr;
+                    bestFallbackPos = hit.position;
+                }
+            }
+        }
+
+        outFleePosProp.value = hasFallback ? bestFallbackPos : myPos;
         return NodeState.SUCCESS;
+    }
+
+    private bool TryResolveThreatPosition(AIBrain brain, out Vector3 threatPos)
+    {
+        if (!string.IsNullOrEmpty(threatPositionKey))
+        {
+            var threatPosProp = brain.GetVariable<BTSharedVector3>(threatPositionKey);
+            if (threatPosProp != null)
+            {
+                threatPos = threatPosProp.value;
+                return true;
+            }
+        }
+
+        if (!string.IsNullOrEmpty(attackerKey))
+        {
+            var attackerProp = brain.GetVariable<BTSharedGameObject>(attackerKey);
+            if (attackerProp != null && attackerProp.value != null)
+            {
+                threatPos = attackerProp.value.transform.position;
+                return true;
+            }
+        }
+
+        threatPos = Vector3.zero;
+        return false;
+    }
+
+    private static float HorizontalSqrDistance(Vector3 a, Vector3 b)
+    {
+        float dx = a.x - b.x;
+        float dz = a.z - b.z;
+        return dx * dx + dz * dz;
     }
 }

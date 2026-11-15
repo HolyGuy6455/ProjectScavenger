@@ -13,6 +13,8 @@ public class BTActSmartMoveTo : BTActionLogic
     public float minProgressDistance = 0.1f;
     [Min(0f), Tooltip("실패 후 이 시간 동안 Failure를 유지하고 경로 재계산을 기다립니다.")]
     public float retryDelay = 1f;
+    [Min(0f), Tooltip("0보다 크면 EntityMovement의 기본 속도 대신 이 속도로 이동합니다.")]
+    public float speedOverride = 0f;
 
     [NonSerialized] private EntityMovement _trackedMovement;
     [NonSerialized] private Vector3 _progressPosition;
@@ -29,7 +31,8 @@ public class BTActSmartMoveTo : BTActionLogic
     {
         string mySelfStr = GetKeyValueString<BTSharedGameObject>(brain, mySelfKey);
         string posStr = GetKeyValueString<BTSharedVector3>(brain, targetPositionKey);
-        return $"{mySelfStr}가 NavMesh 경로를 따라 좌표 {posStr}로 이동합니다. 도착하면 Success, 이동 중이면 Running입니다. 경로가 없거나 끊겨 있거나, {stuckTimeout}초 동안 수평으로 {minProgressDistance}m 움직이지 못하면 정지하고 Failure를 반환합니다. 실패 후 {retryDelay}초 동안 재시도를 기다립니다.";
+        string speedStr = speedOverride > 0f ? $" 속도 {speedOverride:0.##}m/s로" : "";
+        return $"{mySelfStr}가 NavMesh 경로를 따라 좌표 {posStr}로{speedStr} 이동합니다. 도착하면 Success, 이동 중이면 Running입니다. 경로가 없거나 끊겨 있거나, {stuckTimeout}초 동안 수평으로 {minProgressDistance}m 움직이지 못하면 정지하고 Failure를 반환합니다. 실패 후 {retryDelay}초 동안 재시도를 기다립니다.";
     }
 
     public override NodeState Evaluate(AIBrain brain)
@@ -79,7 +82,7 @@ public class BTActSmartMoveTo : BTActionLogic
             return NodeState.FAILURE;
         }
 
-        if (!movement.SmartMoveTo(targetPos)) return FailMovement(movement);
+        if (!movement.SmartMoveTo(targetPos, speedOverride > 0f ? speedOverride : -1f)) return FailMovement(movement);
 
         Vector3 progress = myPos - _progressPosition;
         progress.y = 0f;

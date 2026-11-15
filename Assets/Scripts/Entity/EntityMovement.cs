@@ -32,6 +32,7 @@ public class EntityMovement : MonoBehaviour
 
     private Vector3 _lookAtPosition;
     private bool _hasLookAtPosition;
+    private float _activeSpeedOverride = -1f;
 
     /// <summary>이동 방향을 바라볼지, 별도 위치를 바라볼지 설정합니다.</summary>
     public bool SyncMovementAndFacing
@@ -57,9 +58,10 @@ public class EntityMovement : MonoBehaviour
     /// <summary>
     /// 외부(AI 등)에서 목표 좌표를 지정해 장애물을 무시하고 직진합니다.
     /// </summary>
-    public void DumbMoveTo(Vector3 targetPos)
+    public void DumbMoveTo(Vector3 targetPos, float speedOverride = -1f)
     {
         _targetPosition = targetPos;
+        _activeSpeedOverride = speedOverride;
         _isMoving = true;
         _isSmartMoving = false;
         _isMovingInDirection = false;
@@ -68,7 +70,7 @@ public class EntityMovement : MonoBehaviour
     /// <summary>
     /// 완전한 NavMesh 경로가 있으면 이동합니다. 경로가 없거나 끊겨 있으면 정지하고 false를 반환합니다.
     /// </summary>
-    public bool SmartMoveTo(Vector3 targetPos)
+    public bool SmartMoveTo(Vector3 targetPos, float speedOverride = -1f)
     {
         NavMeshPath path = new NavMeshPath();
         if (!NavMesh.CalculatePath(_rb.position, targetPos, NavMesh.AllAreas, path)
@@ -90,6 +92,7 @@ public class EntityMovement : MonoBehaviour
         for (int i = 1; i < corners.Length; i++)
             _pathCorners.Enqueue(corners[i]);
 
+        _activeSpeedOverride = speedOverride;
         _isMoving = true;
         _isSmartMoving = true;
         _isMovingInDirection = false;
@@ -117,6 +120,7 @@ public class EntityMovement : MonoBehaviour
         _isSmartMoving = false;
         _pathCorners.Clear();
         _isMovingInDirection = false;
+        _activeSpeedOverride = -1f;
         _rb.linearVelocity = Vector3.zero;
         _rb.angularVelocity = Vector3.zero;
     }
@@ -179,7 +183,8 @@ public class EntityMovement : MonoBehaviour
             else
             {
                 movementDirection = dir.normalized;
-                _rb.MovePosition(_rb.position + movementDirection * (moveSpeed * Time.fixedDeltaTime));
+                float currentSpeed = _activeSpeedOverride > 0f ? _activeSpeedOverride : moveSpeed;
+                _rb.MovePosition(_rb.position + movementDirection * (currentSpeed * Time.fixedDeltaTime));
             }
         }
 

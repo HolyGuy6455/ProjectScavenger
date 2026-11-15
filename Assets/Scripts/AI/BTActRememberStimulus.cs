@@ -14,11 +14,15 @@ public class BTActRememberStimulus : BTActionLogic
     public AIStimulusType acceptedType = AIStimulusType.Damage;
     public string outPositionKey = "Player/LastPos";
     public string hasPositionBoolKey = "HasLastPos";
+    public string resetBoolKeyOnAccept = "";
 
     public override string GetDescription(AIBrain brain)
     {
+        string resetDesc = string.IsNullOrEmpty(resetBoolKeyOnAccept)
+            ? ""
+            : $" 또한 '{resetBoolKeyOnAccept}'를 끕니다.";
         return $"미처리 {acceptedType} 자극의 발생 위치를 '{outPositionKey}'에 기억하고 "
-            + $"'{hasPositionBoolKey}'를 켠 뒤 '{pendingBoolKey}'를 끕니다.\n"
+            + $"'{hasPositionBoolKey}'를 켠 뒤 '{pendingBoolKey}'를 끕니다.{resetDesc}\n"
             + "자극이 없거나 다른 종류이면 그대로 Success를 반환합니다. "
             + "다른 종류의 자극은 별도 BT가 처리할 수 있도록 남겨둡니다.";
     }
@@ -55,6 +59,11 @@ public class BTActRememberStimulus : BTActionLogic
         // 오브젝트의 현재 위치를 다시 읽지 않고, 자극 당시 저장한 위치를 사용합니다.
         outPosition.value = position.value;
         hasPosition.value = true;
+        if (!string.IsNullOrEmpty(resetBoolKeyOnAccept))
+        {
+            var resetVar = brain.GetVariable<BTSharedBoolean>(resetBoolKeyOnAccept);
+            if (resetVar != null) resetVar.value = false;
+        }
         pending.value = false;
         return NodeState.SUCCESS;
     }
