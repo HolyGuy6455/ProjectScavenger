@@ -139,19 +139,7 @@ public sealed class Char004ThrowArea : NetworkBehaviour
 
     private void ReportBottleNoise()
     {
-        var notified = new HashSet<AIBrainStimulusLinker>();
-        foreach (var candidate in Physics.OverlapSphere(transform.position, Radius,
-                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-        {
-            if (!Bullet.TryGetTarget(candidate.transform, out var target) || target != BulletTarget.Enemy) continue;
-            var linker = candidate.GetComponentInParent<AIBrainStimulusLinker>();
-            if (linker == null || !notified.Add(linker)) continue;
-            var brain = linker.GetComponent<AIBrain>();
-            // 공격자 오브젝트만 처리하는 구형 AI의 피격 기억을 빈 소리 자극으로 덮어쓰지 않습니다.
-            if (brain == null || brain.GetVariable<BTSharedNumeric>(linker.typeKey) == null
-                || brain.GetVariable<BTSharedVector3>(linker.positionKey) == null) continue;
-            linker.ReportStimulus(AIStimulusType.Noise, transform.position);
-        }
+        AINoiseSystem.EmitNoise(transform.position, Radius, gameObject);
     }
 
 }

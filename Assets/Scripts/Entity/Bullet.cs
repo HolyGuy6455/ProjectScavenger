@@ -50,10 +50,12 @@ public class Bullet : NetworkBehaviour
     private float explosionRadius;
     private int specialBuffId = 0;
     private SoundKey impactSoundKey = SoundKey.None;
+    private float impactNoiseRadius;
 
     public void Initialize(Vector3 direction, GameObject shooter, BulletTarget target, AmmoData ammoData = null)
     {
         impactSoundKey = ammoData != null ? ammoData.impactSoundKey : SoundKey.None;
+        impactNoiseRadius = ammoData != null ? ammoData.impactNoiseRadius : 0f;
         if (ammoData != null)
         {
             this.damage = ammoData.damage;
@@ -77,6 +79,7 @@ public class Bullet : NetworkBehaviour
     public void InitializeParabola(Vector3 targetPos, GameObject shooter, float expRadius, BulletTarget target, AmmoData ammoData = null)
     {
         impactSoundKey = ammoData != null ? ammoData.impactSoundKey : SoundKey.None;
+        impactNoiseRadius = ammoData != null ? ammoData.impactNoiseRadius : 0f;
         if (ammoData != null)
         {
             this.damage = ammoData.damage;
@@ -203,6 +206,8 @@ public class Bullet : NetworkBehaviour
 
         // 클라이언트들에게 피격/폭발 이펙트 재생 명령
         SpawnHitEffectClientRpc(hitPoint, hitNormal, isParabola, impactSoundKey);
+        if (targetType == BulletTarget.Enemy && impactNoiseRadius > 0f)
+            AINoiseSystem.EmitNoise(hitPoint, impactNoiseRadius, attacker);
 
         if (isParabola)
         {

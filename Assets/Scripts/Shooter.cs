@@ -446,7 +446,14 @@ public class Shooter : NetworkBehaviour
         // A shot can create several pellets, but its firing sound is emitted only once.
         // Use the consumed ammo and copy the position before a mine can despawn itself.
         if (shotData.fireSoundKey != SoundKey.None)
+        {
             PlayFireSoundClientRpc(shotData.fireSoundKey, spawnPosition);
+        }
+
+        if (Target == BulletTarget.Enemy && shotData.fireNoiseRadius > 0f)
+        {
+            AINoiseSystem.EmitNoise(spawnPosition, shotData.fireNoiseRadius, gameObject);
+        }
     }
 
     [ClientRpc(Delivery = RpcDelivery.Reliable)]

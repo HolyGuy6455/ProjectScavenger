@@ -20,6 +20,8 @@ public class AmmoData : IData
     public int specialBuff;
     public SoundKey fireSoundKey = SoundKey.None;
     public SoundKey impactSoundKey = SoundKey.None;
+    public float fireNoiseRadius;
+    public float impactNoiseRadius;
 
     public int GetId()
     {
