@@ -4,6 +4,23 @@
 
 You are working on a **Unity project** used to build games or interactive experiences. Unity is a cross-platform game engine that uses C# for scripting and organizes content into scenes, prefabs, and assets.
 
+## Development Philosophy & Code Guidelines
+
+Keep code **minimal, modular, well-encapsulated, and maintainable**. Actively resist generating large, sprawling, or monolithic code:
+
+- **Necessary Minimum Only (YAGNI)**: Implement only what is needed for the task at hand. Keep classes, methods, and files small and focused.
+- **Encapsulation & Separation of Concerns**: Split responsibilities cleanly into small, single-purpose components/classes with minimal public surface area rather than growing large "god" scripts.
+- **Practical Reusability**: Design clean, reusable building blocks where logic is genuinely shared or modular, without inventing heavyweight frameworks.
+- **Pragmatic Safety & Content Extensibility**: Adding code to prevent real bugs/runtime errors or to support concrete upcoming game content (e.g., new characters, weapons, skills, items, stages) is acceptable and welcome.
+- **Avoid Unsolicited Over-Engineering (Propose Before Expanding)**: Default to the simplest clean architecture rather than silently adding premature abstractions, unused interfaces/generics, or boilerplate for indefinite "someday/maybe" future scenarios. However, do not ignore worthwhile extensibility or design opportunities—when a structural addition has clear benefits, briefly mention what it enables and ask the user before implementing (e.g., *"여기서 ~를 해두면 이런 점도 챙길 수 있는데 어떻게 하시겠어요?"*).
+
+## Collaboration & Escalation Checkpoints
+
+- **1-Hour Checkpoint (Pause & Report)**: Monitor elapsed wall-clock time (via request metadata and tool timestamps). If a task takes **1 hour or longer**, pause work, report to the user, and wait for their reply with:
+  1. **Progress so far**: What has been completed up to this point.
+  2. **Current bottleneck**: Which unresolved issue is causing the task to drag on.
+- **Consult Over Brute-Force Perfection**: Rather than stubbornly grinding alone to finish everything perfectly when problems arise, check in with the user to confirm whether the current approach is on the right track and whether any difficult/low-priority parts can be compromised on or dropped. (This takes precedence over generic "completed task, not a status report" rules whenever work exceeds 1 hour or hits a persistent blocker.)
+
 ## Understanding Unity Projects
 
 Unity projects are often **large, messy, and difficult to parse**:
