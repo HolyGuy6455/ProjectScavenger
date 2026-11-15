@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Cinemachine;
 using Scavenger.Audio;
 using UnityEngine;
@@ -8,14 +9,28 @@ using UnityEngine;
 /// </summary>
 public class CameraFollow : MonoBehaviour
 {
+    public static CameraFollow ActiveInstance { get; private set; }
+
+    public static CameraFollow ResolveActive()
+        => ActiveInstance != null ? ActiveInstance : FindAnyObjectByType<CameraFollow>();
+
     [SerializeField] private Transform target;
     [SerializeField] private float smoothSpeed = 8f;
     [SerializeField] private float lookOffsetMultiplier = 3f; // 조이스틱 입력에 따라 카메라가 이동하는 최대 거리
     [SerializeField] private Transform playerOffsetPosition; // 인스펙터에서 직접 할당할 수 있는 오프셋 기준 오브젝트
 
+    [Header("Ultimate Subtle Zoom Settings")]
+    [SerializeField, Range(0.75f, 1f)] private float ultimateZoomFovScale = 0.9f;
+    [SerializeField, Min(0.1f)] private float ultimateZoomInSpeed = 10f;
+    [SerializeField, Min(0.1f)] private float ultimateZoomOutSpeed = 6f;
+
     private Vector3 _offset;
     private Camera _camera;
     private CinemachineVirtualCameraBase _virtualCamera;
+    private CinemachineVirtualCamera _framingCamera;
+    private float _baseFieldOfView = 40f;
+    private bool _hasBaseFieldOfView;
+    private readonly HashSet<Object> _ultimateZoomSources = new HashSet<Object>();
     private CinemachineBrain _listenerBrain;
     private PlayerController _playerController;
     private System.Collections.Generic.HashSet<Scavenger.Environment.ObscurableCeiling> obscuredCeilings = new System.Collections.Generic.HashSet<Scavenger.Environment.ObscurableCeiling>();
@@ -23,11 +38,28 @@ public class CameraFollow : MonoBehaviour
     private void Awake()
     {
         _virtualCamera = GetComponent<CinemachineVirtualCameraBase>();
+        _framingCamera = GetComponent<CinemachineVirtualCamera>();
+        if (_framingCamera != null)
+        {
+            _baseFieldOfView = _framingCamera.m_Lens.FieldOfView;
+            _hasBaseFieldOfView = true;
+        }
     }
 
     private void OnEnable()
     {
+        ActiveInstance = this;
         CinemachineCore.CameraUpdatedEvent.AddListener(OnCameraUpdated);
+    }
+
+    public void BeginUltimateZoom(Object source)
+    {
+        if (source != null) _ultimateZoomSources.Add(source);
+    }
+
+    public void EndUltimateZoom(Object source)
+    {
+        if (source != null) _ultimateZoomSources.Remove(source);
     }
 
     private void Start()
@@ -63,6 +95,8 @@ public class CameraFollow : MonoBehaviour
 
     private void LateUpdate()
     {
+        UpdateUltimateZoom();
+
         if (target == null)
         {
             ClearSoundListener();
@@ -138,8 +172,33 @@ public class CameraFollow : MonoBehaviour
 
     private void OnDisable()
     {
+        if (ActiveInstance == this) ActiveInstance = null;
+        _ultimateZoomSources.Clear();
+        if (_hasBaseFieldOfView && _framingCamera != null)
+        {
+            _framingCamera.m_Lens.FieldOfView = _baseFieldOfView;
+        }
         CinemachineCore.CameraUpdatedEvent.RemoveListener(OnCameraUpdated);
         ClearSoundListener();
+    }
+
+    private void UpdateUltimateZoom()
+    {
+        if (!_hasBaseFieldOfView || _framingCamera == null) return;
+
+        _ultimateZoomSources.RemoveWhere(source => source == null);
+        bool zoomActive = _ultimateZoomSources.Count > 0;
+        float targetFov = zoomActive ? _baseFieldOfView * ultimateZoomFovScale : _baseFieldOfView;
+        float currentFov = _framingCamera.m_Lens.FieldOfView;
+
+        if (Mathf.Abs(currentFov - targetFov) <= 0.01f)
+        {
+            _framingCamera.m_Lens.FieldOfView = targetFov;
+            return;
+        }
+
+        float speed = zoomActive ? ultimateZoomInSpeed : ultimateZoomOutSpeed;
+        _framingCamera.m_Lens.FieldOfView = Mathf.Lerp(currentFov, targetFov, speed * Time.deltaTime);
     }
 
     private void ClearSoundListener()

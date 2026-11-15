@@ -24,6 +24,11 @@ public abstract class BaseUltimateSkill : MonoBehaviour
     private Health cachedOwnerHealth;
     private int animationToken;
     private int cinematicToken;
+    private bool hidUIDuringPresentation;
+    private CameraFollow activeZoomCamera;
+
+    protected CharacterCinematicController UltimateCinematicController
+        => cinematicController != null ? cinematicController : (cinematicController = GetComponent<CharacterCinematicController>());
 
     public virtual bool IsPresentationPlaying => presentationPlaying;
     public SkillData CurrentData => currentData;
@@ -97,14 +102,101 @@ public abstract class BaseUltimateSkill : MonoBehaviour
             FailPresentation($"궁극기 상태 '{ultimateAnimStateName}'를 재생하지 못했습니다. Animator Controller의 Base Layer 상태와 캐릭터 활성/사망 상태를 확인하세요.");
             return;
         }
-        cinematicController = GetComponent<CharacterCinematicController>();
-        cinematicToken = cinematicController != null
-            ? cinematicController.BeginCinematic(ultimateAnimStateName, isOwner)
-            : 0;
+        BeginUltimatePresentation(data, isOwner, ultimateAnimStateName);
 
         Coroutine routine = StartCoroutine(UltimateSequenceRoutine(isOwner));
         if (presentationPlaying && PresentationVersion == version) presentationRoutine = routine;
         else if (routine != null) StopCoroutine(routine);
+    }
+
+    /// <summary>
+    /// 설정 및 시청 이력에 따라 궁극기 클로즈업 카메라/HUD 숨김 또는 쿼터뷰 미세 줌 연출을 시작합니다.
+    /// 클로즈업 카메라가 실제로 재생된 경우 true를 반환합니다.
+    /// </summary>
+    protected bool BeginUltimatePresentation(SkillData data, bool isOwner, string stateName)
+    {
+        EndUltimatePresentation();
+        if (!isOwner) return false;
+
+        int charId = ResolveCharacterId(data);
+        CharacterCinematicController camController = UltimateCinematicController;
+        bool hasCloseUpCamera = camController != null && camController.CinematicCamera != null;
+        bool playCloseUp = hasCloseUpCamera && SettingManager.ShouldPlayUltimateCamera(charId);
+
+        if (playCloseUp)
+        {
+            cinematicToken = camController.BeginCinematic(stateName, true);
+            if (cinematicToken != 0)
+            {
+                if (charId > 0) SettingManager.MarkUltimateCameraPlayedToday(charId);
+                if (hideUIDuringUltimate && MenuToggleController.Instance != null)
+                {
+                    MenuToggleController.Instance.SetUIVisibility(false);
+                    hidUIDuringPresentation = true;
+                }
+                return true;
+            }
+        }
+
+        CameraFollow camFollow = CameraFollow.ResolveActive();
+        if (camFollow != null)
+        {
+            camFollow.BeginUltimateZoom(this);
+            activeZoomCamera = camFollow;
+        }
+        return false;
+    }
+
+    /// <summary>리턴 리드 등으로 궁극기 카메라나 쿼터뷰 줌만 먼저 해제해야 할 때 호출합니다.</summary>
+    protected void ReleaseUltimateCameraEarly()
+    {
+        if (cinematicToken != 0)
+        {
+            cinematicController?.EndCinematic(cinematicToken);
+            cinematicToken = 0;
+        }
+        if (activeZoomCamera != null)
+        {
+            activeZoomCamera.EndUltimateZoom(this);
+            activeZoomCamera = null;
+        }
+    }
+
+    /// <summary>궁극기 연출로 변경된 카메라/줌 및 숨겨진 HUD를 모두 원복합니다.</summary>
+    protected void EndUltimatePresentation()
+    {
+        ReleaseUltimateCameraEarly();
+        if (hidUIDuringPresentation)
+        {
+            hidUIDuringPresentation = false;
+            if (MenuToggleController.Instance != null)
+            {
+                MenuToggleController.Instance.SetUIVisibility(true);
+            }
+        }
+    }
+
+    protected int ResolveCharacterId(SkillData data)
+    {
+        if (data != null && data.charId > 0) return data.charId;
+
+        string objName = gameObject != null ? gameObject.name : string.Empty;
+        int parsed = 0;
+        bool readingDigits = false;
+        for (int i = 0; i < objName.Length; i++)
+        {
+            char ch = objName[i];
+            if (ch >= '0' && ch <= '9')
+            {
+                readingDigits = true;
+                parsed = (parsed * 10) + (ch - '0');
+            }
+            else if (readingDigits)
+            {
+                break;
+            }
+        }
+        return parsed > 0 ? parsed : 0;
     }
 
     protected virtual IEnumerator UltimateSequenceRoutine(bool isOwner)
@@ -112,12 +204,6 @@ public abstract class BaseUltimateSkill : MonoBehaviour
         int version = PresentationVersion;
         CharacterAnimationPresenter presenter = animationPresenter;
         int playbackToken = animationToken;
-
-        // 궁극기 연출 중 UI 숨김
-        if (isOwner && hideUIDuringUltimate && MenuToggleController.Instance != null)
-        {
-            MenuToggleController.Instance.SetUIVisibility(false);
-        }
 
         float waitTime = cinematicDuration;
 
@@ -207,11 +293,7 @@ public abstract class BaseUltimateSkill : MonoBehaviour
         }
         if (animationPresenter != null) animationPresenter.FinishFullBody(animationToken, true);
         if (!IsCurrentPresentation(version)) return;
-        if (cinematicController != null) cinematicController.EndCinematic(cinematicToken);
-        if (presentationIsOwner && hideUIDuringUltimate && MenuToggleController.Instance != null)
-        {
-            MenuToggleController.Instance.SetUIVisibility(true);
-        }
+        EndUltimatePresentation();
 
         if (!IsCurrentPresentation(version)) return;
         ClearPresentationState();
@@ -227,9 +309,7 @@ public abstract class BaseUltimateSkill : MonoBehaviour
         presentationRoutine = null;
         presentationIsOwner = false;
         animationPresenter = null;
-        cinematicController = null;
         animationToken = 0;
-        cinematicToken = 0;
     }
 
     /// <summary>Ends presentation and effects without replacing a death or hit pose.</summary>
@@ -238,23 +318,16 @@ public abstract class BaseUltimateSkill : MonoBehaviour
         ResolveOwnerHealth()?.SetInvincible(this, false);
         unchecked { PresentationVersion++; }
         LastPresentationCompleted = false;
+        EndUltimatePresentation();
         if (!presentationPlaying) return;
 
         Coroutine routine = presentationRoutine;
         CharacterAnimationPresenter presenter = animationPresenter;
-        CharacterCinematicController cameraController = cinematicController;
         int playbackToken = animationToken;
-        int cameraToken = cinematicToken;
-        bool wasOwner = presentationIsOwner;
         ClearPresentationState();
 
         if (routine != null) StopCoroutine(routine);
         if (presenter != null) presenter.CancelFullBody(playbackToken);
-        if (cameraController != null) cameraController.EndCinematic(cameraToken);
-        if (wasOwner && hideUIDuringUltimate && MenuToggleController.Instance != null)
-        {
-            MenuToggleController.Instance.SetUIVisibility(true);
-        }
         OnUltimateCancelledClient();
     }
 

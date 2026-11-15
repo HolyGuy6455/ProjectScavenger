@@ -7,7 +7,7 @@ using UnityEngine;
 /// <summary>
 /// char007 전용 오토바이 궁극기 제어 컴포넌트입니다.
 /// - Intro (Ultimate): 시네마틱 카메라 + 탑승 연출 (무적, 조작 잠금)
-/// - Riding (UltimateRide 1D BlendTree): 자동 전진 + 좌우 조향(방식 A), 수명 감소, 입사각/적 태그 기반 충돌 판정
+/// - Riding (UltimateRide 1D BlendTree): 자동 전진 + 입력 방향으로 서서히 선회, 수명 감소, 입사각/적 태그 기반 충돌 판정
 /// - Crashing (UltimateCrash): 충돌 반동 + 수명 차감 + 이동 입력으로 빠른 방향 전환 (수명 0 도달 시 Crash 완료 후 End 이행)
 /// - Ending (UltimateEnd): 백플립 하차 연출 후 기본 이동 복귀 (주행 중 체력 0 도달 시 End 완료 후 Death 이행)
 /// </summary>
@@ -43,6 +43,7 @@ public sealed class Char007MotorcycleUltimate : BaseUltimateSkill, ICharacterCon
     [SerializeField] private float crashBounceSpeed = 3.5f;
     [SerializeField] private float crashBounceDuration = 0.25f;
     [SerializeField] private float steerBlendSpeed = 6f;
+    [SerializeField] private float fullLeanAngle = 25f;
     [SerializeField] private float targetHitCooldown = 0.5f;
     [SerializeField] private float crashFallbackDuration = 1.2f;
     [SerializeField] private float endFallbackDuration = 1.6f;
@@ -52,8 +53,6 @@ public sealed class Char007MotorcycleUltimate : BaseUltimateSkill, ICharacterCon
     private PlayerController _ownerPlayer;
     private Health _ownerHealth;
     private CharacterAnimationPresenter _presenter;
-    private CharacterCinematicController _cinematicController;
-    private int _cameraToken;
     private int _playbackToken;
 
     private float _remainingLifetime;
@@ -110,7 +109,6 @@ public sealed class Char007MotorcycleUltimate : BaseUltimateSkill, ICharacterCon
         _ownerPlayer = GetComponentInParent<PlayerController>();
         _ownerHealth = _ownerPlayer != null ? _ownerPlayer.GetComponent<Health>() : GetComponentInParent<Health>();
         _presenter = CharacterAnimationPresenter.GetOrCreate(gameObject);
-        _cinematicController = GetComponent<CharacterCinematicController>();
 
         if (!isOwner)
         {
@@ -150,7 +148,6 @@ public sealed class Char007MotorcycleUltimate : BaseUltimateSkill, ICharacterCon
         _ownerPlayer.SetCinematicInputLocked(this, true);
         _ownerPlayer.StopWeaponForSkillAim();
         if (_ownerHealth != null) _ownerHealth.SetInvincible(this, true, 8f);
-        if (MenuToggleController.Instance != null) MenuToggleController.Instance.SetUIVisibility(false);
 
         yield return null;
 
@@ -162,31 +159,21 @@ public sealed class Char007MotorcycleUltimate : BaseUltimateSkill, ICharacterCon
             yield break;
         }
 
-        Rigidbody rb = _ownerPlayer.GetComponent<Rigidbody>();
-        _ownerPlayer.transform.rotation = Quaternion.LookRotation(Vector3.back);
-        if (rb != null) rb.rotation = _ownerPlayer.transform.rotation;
-
-        if (_cinematicController != null && _cinematicController.CinematicCamera != null)
-        {
-            _cameraToken = _cinematicController.BeginCinematic(IntroStateName, true);
-        }
+        BeginUltimatePresentation(currentData, true, IntroStateName);
 
         float introDuration = 2.533f;
         yield return _presenter.WaitForDuration(_playbackToken, resolved => introDuration = resolved);
         if (_ownerHealth != null) _ownerHealth.SetInvincible(this, true, introDuration + 1.5f);
-        float returnLead = _cinematicController != null
-            ? Mathf.Clamp(_cinematicController.CameraReturnLeadSeconds, 0f, introDuration)
+        CharacterCinematicController camController = UltimateCinematicController;
+        float returnLead = camController != null
+            ? Mathf.Clamp(camController.CameraReturnLeadSeconds, 0f, introDuration)
             : 0f;
 
         yield return new WaitForSeconds(Mathf.Max(0f, introDuration - returnLead));
-        if (_cameraToken != 0)
-        {
-            _cinematicController?.EndCinematic(_cameraToken);
-            _cameraToken = 0;
-        }
+        ReleaseUltimateCameraEarly();
         if (returnLead > 0f) yield return new WaitForSeconds(returnLead);
 
-        if (MenuToggleController.Instance != null) MenuToggleController.Instance.SetUIVisibility(true);
+        EndUltimatePresentation();
         _ownerPlayer.SetCinematicInputLocked(this, false);
         // 주행 중에는 무적이 아님 (피격 데미지는 정상 적용, 피격 모션만 억제)
         if (_ownerHealth != null) _ownerHealth.SetInvincible(this, false);
@@ -333,18 +320,10 @@ public sealed class Char007MotorcycleUltimate : BaseUltimateSkill, ICharacterCon
             _sequenceRoutine = null;
         }
         RestoreAllIgnoredCollisions();
-        if (_cameraToken != 0)
-        {
-            _cinematicController?.EndCinematic(_cameraToken);
-            _cameraToken = 0;
-        }
+        EndUltimatePresentation();
         if (_ownerPlayer != null)
         {
             _ownerPlayer.SetCinematicInputLocked(this, false);
-            if (MenuToggleController.Instance != null && _ownerIsLocal())
-            {
-                MenuToggleController.Instance.SetUIVisibility(true);
-            }
         }
         if (_ownerHealth != null)
         {
@@ -360,8 +339,6 @@ public sealed class Char007MotorcycleUltimate : BaseUltimateSkill, ICharacterCon
         _pendingDeathCallback = null;
         _phase = RidePhase.None;
     }
-
-    private bool _ownerIsLocal() => _ownerPlayer != null && _ownerPlayer.IsOwner;
 
     public bool TryOverrideMovement(
         PlayerController player,
@@ -381,14 +358,9 @@ public sealed class Char007MotorcycleUltimate : BaseUltimateSkill, ICharacterCon
 
         if (_phase == RidePhase.Riding)
         {
-            // 방식 A: 바라보는 정면으로 자동 전진 + 좌/우 조향 입력으로 SteerX 블렌딩
-            float targetSteer = ResolveSteerInput(rb.transform.forward, rawMoveInput);
+            Vector3 forward = GetFlatForward(rb);
+            float targetSteer = ResolveSteerInput(forward, rawMoveInput);
             _currentSteer = Mathf.MoveTowards(_currentSteer, targetSteer, steerBlendSpeed * fixedDeltaTime);
-
-            Vector3 forward = rb.transform.forward;
-            forward.y = 0f;
-            if (forward.sqrMagnitude < 0.0001f) forward = Vector3.forward;
-            forward.Normalize();
 
             rb.MovePosition(rb.position + forward * (_rideSpeed * fixedDeltaTime));
             worldMoveDirection = forward;
@@ -431,11 +403,18 @@ public sealed class Char007MotorcycleUltimate : BaseUltimateSkill, ICharacterCon
 
         if (_phase == RidePhase.Riding)
         {
-            if (Mathf.Abs(_currentSteer) > 0.001f)
+            Vector2 stickInput = new Vector2(worldMoveDirection.x, worldMoveDirection.z);
+            if (stickInput.sqrMagnitude > 0.01f)
             {
-                float yawDelta = _currentSteer * _turnSpeedDegPerSec * fixedDeltaTime;
-                Quaternion targetRot = rb.rotation * Quaternion.Euler(0f, yawDelta, 0f);
-                rb.MoveRotation(targetRot);
+                Vector3 forward = GetFlatForward(rb);
+                float signedAngle = ResolveSignedTurnAngle(forward, stickInput, _currentSteer);
+                float maxStep = _turnSpeedDegPerSec * fixedDeltaTime;
+                float yawDelta = Mathf.Clamp(signedAngle, -maxStep, maxStep);
+                if (Mathf.Abs(yawDelta) > 0.001f)
+                {
+                    Quaternion nextRot = Quaternion.AngleAxis(yawDelta, Vector3.up) * Quaternion.LookRotation(forward, Vector3.up);
+                    rb.MoveRotation(nextRot);
+                }
             }
             return true;
         }
@@ -644,17 +623,35 @@ public sealed class Char007MotorcycleUltimate : BaseUltimateSkill, ICharacterCon
         rb.MoveRotation(Quaternion.RotateTowards(rb.rotation, targetRot, 720f * Time.fixedDeltaTime));
     }
 
-    private static float ResolveSteerInput(Vector3 bikeForward, Vector2 rawMoveInput)
+    private static Vector3 GetFlatForward(Rigidbody rb)
     {
-        if (rawMoveInput.sqrMagnitude <= 0.001f) return 0f;
-        // 순수 좌/우 키 입력(A/D)이거나 전후방 입력이 거의 없을 때는 x축을 직관적인 핸들 조향으로 사용
-        if (Mathf.Abs(rawMoveInput.y) <= 0.05f)
+        Vector3 forward = rb.rotation * Vector3.forward;
+        forward.y = 0f;
+        return forward.sqrMagnitude < 0.0001f ? Vector3.forward : forward.normalized;
+    }
+
+    private static float ResolveSignedTurnAngle(Vector3 bikeForward, Vector2 rawMoveInput, float currentSteer)
+    {
+        if (rawMoveInput.sqrMagnitude <= 0.01f) return 0f;
+        Vector3 desiredDir = new Vector3(rawMoveInput.x, 0f, rawMoveInput.y).normalized;
+        float signedAngle = Vector3.SignedAngle(bikeForward, desiredDir, Vector3.up);
+        // 정반대(180도) 입력 시 미세한 스틱 흔들림으로 좌/우 선회 방향이 매 프레임 뒤집히지 않도록 고정
+        if (Mathf.Abs(signedAngle) > 179f)
         {
-            return Mathf.Clamp(rawMoveInput.x, -1f, 1f);
+            float sign = Mathf.Abs(currentSteer) > 0.05f
+                ? Mathf.Sign(currentSteer)
+                : (signedAngle < -179.5f || Mathf.Abs(signedAngle) > 179.5f ? 1f : Mathf.Sign(signedAngle));
+            return 180f * sign;
         }
-        // 가상 조이스틱/대각선 입력 시에는 현재 바이크 진행 방향 대비 목표 월드 방향의 좌우 각도 차이로도 조향 가능하되,
-        // 좌/우 입력(rawMoveInput.x)을 우선 반영
-        return Mathf.Clamp(rawMoveInput.x, -1f, 1f);
+        return signedAngle;
+    }
+
+    private float ResolveSteerInput(Vector3 bikeForward, Vector2 rawMoveInput)
+    {
+        float signedAngle = ResolveSignedTurnAngle(bikeForward, rawMoveInput, _currentSteer);
+        if (Mathf.Abs(signedAngle) <= 1f) return 0f;
+        float divisor = Mathf.Max(1f, fullLeanAngle);
+        return Mathf.Clamp(signedAngle / divisor, -1f, 1f);
     }
 
     private void IgnoreTargetCollidersTemporarily(PlayerController player, GameObject targetRoot, float duration)

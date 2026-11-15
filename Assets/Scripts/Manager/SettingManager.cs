@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using Scavenger.Audio;
 using UnityEngine;
 
@@ -26,12 +27,15 @@ namespace Scavenger.Manager
         private const string BgmVolumePrefKey = "Scavenger_BgmVolume";
         private const string SfxVolumePrefKey = "Scavenger_SfxVolume";
         private const string UltimatePlaybackPrefKey = "Scavenger_UltimatePlayback";
+        private const string UltimatePlayedDatesPrefKey = "Scavenger_UltimatePlayedDates";
 
         public const LanguageCode DefaultLanguage = LanguageCode.KO;
         public const int DefaultMasterVolume = 100;
         public const int DefaultBgmVolume = 100;
         public const int DefaultSfxVolume = 100;
         public const UltimatePlaybackMode DefaultUltimatePlayback = UltimatePlaybackMode.EveryTime;
+        public const int DefaultResetUtcOffsetHours = 9;
+        public const int DefaultDailyResetHour = 5;
 
         private static readonly LanguageCode[] SupportedLanguages =
         {
@@ -53,6 +57,9 @@ namespace Scavenger.Manager
         private static int _bgmVolume = DefaultBgmVolume;
         private static int _sfxVolume = DefaultSfxVolume;
         private static UltimatePlaybackMode _ultimatePlayback = DefaultUltimatePlayback;
+        private static int _resetUtcOffsetHours = DefaultResetUtcOffsetHours;
+        private static int _dailyResetHour = DefaultDailyResetHour;
+        private static readonly Dictionary<int, string> _ultimatePlayedDates = new Dictionary<int, string>();
 
         public static event Action OnSettingsChanged;
 
@@ -205,6 +212,60 @@ namespace Scavenger.Manager
             OnSettingsChanged?.Invoke();
         }
 
+        /// <summary>서버 시간 기준 일일 초기화 타임존 오프셋(UTC 기준)과 초기화 시각(0~23)을 설정합니다.</summary>
+        public static void ConfigureDailyReset(int utcOffsetHours, int dailyResetHour)
+        {
+            EnsureInitialized();
+            _resetUtcOffsetHours = Mathf.Clamp(utcOffsetHours, -14, 14);
+            _dailyResetHour = Mathf.Clamp(dailyResetHour, 0, 23);
+            PruneStaleUltimatePlayedDates(GetCurrentGameDateKey());
+        }
+
+        /// <summary>일일 초기화 시각(기본 KST 오전 5시)을 반영한 현재 게임 날짜 키(yyyy-MM-dd)를 반환합니다.</summary>
+        public static string GetCurrentGameDateKey()
+        {
+            DateTimeOffset gameNow = DateTimeOffset.UtcNow
+                .ToOffset(TimeSpan.FromHours(_resetUtcOffsetHours))
+                .AddHours(-_dailyResetHour);
+            return gameNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>현재 설정과 캐릭터별 오늘 시청 이력을 기준으로 궁극기 클로즈업 연출 카메라를 재생해야 하는지 반환합니다.</summary>
+        public static bool ShouldPlayUltimateCamera(int charId)
+        {
+            EnsureInitialized();
+            switch (_ultimatePlayback)
+            {
+                case UltimatePlaybackMode.EveryTime:
+                    return true;
+                case UltimatePlaybackMode.Off:
+                    return false;
+                case UltimatePlaybackMode.OncePerDay:
+                    if (charId <= 0) return true;
+                    string todayKey = GetCurrentGameDateKey();
+                    return !_ultimatePlayedDates.TryGetValue(charId, out string recordedDate) || recordedDate != todayKey;
+                default:
+                    return true;
+            }
+        }
+
+        /// <summary>지정한 캐릭터가 오늘 궁극기 클로즈업 연출을 시청했음을 기기에 기록합니다.</summary>
+        public static void MarkUltimateCameraPlayedToday(int charId)
+        {
+            EnsureInitialized();
+            if (charId <= 0) return;
+
+            string todayKey = GetCurrentGameDateKey();
+            if (_ultimatePlayedDates.TryGetValue(charId, out string recordedDate) && recordedDate == todayKey)
+            {
+                return;
+            }
+
+            PruneStaleUltimatePlayedDates(todayKey);
+            _ultimatePlayedDates[charId] = todayKey;
+            SaveUltimatePlayedDatesToDevice();
+        }
+
         public static void ResetToDefaults(bool saveImmediately = true)
         {
             EnsureInitialized();
@@ -244,6 +305,8 @@ namespace Scavenger.Manager
             _ultimatePlayback = Enum.IsDefined(typeof(UltimatePlaybackMode), savedUltimate)
                 ? (UltimatePlaybackMode)savedUltimate
                 : DefaultUltimatePlayback;
+
+            LoadUltimatePlayedDatesFromDevice();
         }
 
         public static void SaveToDevice()
@@ -254,6 +317,68 @@ namespace Scavenger.Manager
             PlayerPrefs.SetInt(BgmVolumePrefKey, _bgmVolume);
             PlayerPrefs.SetInt(SfxVolumePrefKey, _sfxVolume);
             PlayerPrefs.SetInt(UltimatePlaybackPrefKey, (int)_ultimatePlayback);
+            PlayerPrefs.Save();
+        }
+
+        private static void LoadUltimatePlayedDatesFromDevice()
+        {
+            _ultimatePlayedDates.Clear();
+            string raw = PlayerPrefs.GetString(UltimatePlayedDatesPrefKey, string.Empty);
+            if (string.IsNullOrEmpty(raw)) return;
+
+            string todayKey = GetCurrentGameDateKey();
+            string[] entries = raw.Split(',');
+            for (int i = 0; i < entries.Length; i++)
+            {
+                string entry = entries[i];
+                int sepIndex = entry.IndexOf(':');
+                if (sepIndex <= 0 || sepIndex >= entry.Length - 1) continue;
+
+                string idPart = entry.Substring(0, sepIndex);
+                string datePart = entry.Substring(sepIndex + 1);
+                if (datePart == todayKey
+                    && int.TryParse(idPart, NumberStyles.Integer, CultureInfo.InvariantCulture, out int charId)
+                    && charId > 0)
+                {
+                    _ultimatePlayedDates[charId] = datePart;
+                }
+            }
+        }
+
+        private static void PruneStaleUltimatePlayedDates(string todayKey)
+        {
+            if (_ultimatePlayedDates.Count == 0) return;
+
+            List<int> staleKeys = null;
+            foreach (var kvp in _ultimatePlayedDates)
+            {
+                if (kvp.Value == todayKey) continue;
+                if (staleKeys == null) staleKeys = new List<int>();
+                staleKeys.Add(kvp.Key);
+            }
+
+            if (staleKeys == null) return;
+            for (int i = 0; i < staleKeys.Count; i++)
+            {
+                _ultimatePlayedDates.Remove(staleKeys[i]);
+            }
+        }
+
+        private static void SaveUltimatePlayedDatesToDevice()
+        {
+            if (_ultimatePlayedDates.Count == 0)
+            {
+                PlayerPrefs.DeleteKey(UltimatePlayedDatesPrefKey);
+                PlayerPrefs.Save();
+                return;
+            }
+
+            var serializedEntries = new List<string>(_ultimatePlayedDates.Count);
+            foreach (var kvp in _ultimatePlayedDates)
+            {
+                serializedEntries.Add($"{kvp.Key.ToString(CultureInfo.InvariantCulture)}:{kvp.Value}");
+            }
+            PlayerPrefs.SetString(UltimatePlayedDatesPrefKey, string.Join(",", serializedEntries));
             PlayerPrefs.Save();
         }
 
