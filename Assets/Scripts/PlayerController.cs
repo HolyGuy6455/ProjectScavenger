@@ -60,6 +60,14 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
     private Health _health;
     private SectorIndicator _sectorIndicator;
     private readonly List<ICharacterControlOverride> _controlOverrideBuffer = new List<ICharacterControlOverride>(4);
+    private float _footstepNoiseMultiplier = 1f;
+
+    /// <summary>발소리 오디오 및 AI 소음 반경 배율입니다. 0이면 발소리가 무음이 됩니다.</summary>
+    public float FootstepNoiseMultiplier
+    {
+        get => _footstepNoiseMultiplier;
+        set => _footstepNoiseMultiplier = Mathf.Max(0f, value);
+    }
 
     // 네트워크 동기화를 위한 변수 (오너가 쓰고 모두가 읽음)
     private NetworkVariable<Vector2> _netAnimInput = new NetworkVariable<Vector2>(Vector2.zero, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
@@ -489,6 +497,7 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         if (IsOwner) SetRolling(false);
         _deathHandled = false;
         IsWaitingForDeathAnimation = false;
+        _footstepNoiseMultiplier = 1f;
         _cinematicInputLocks.Clear();
         System.Array.Clear(_characterStates, 0, _characterStates.Length);
         _receivedStateSlot = -1;

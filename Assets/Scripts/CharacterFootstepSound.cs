@@ -7,6 +7,23 @@ using UnityEngine;
 public sealed class CharacterFootstepSound : MonoBehaviour
 {
     [SerializeField] private SoundKey soundKey = SoundKey.Footstep;
+    [SerializeField, Min(0f)] private float aiNoiseRadius = 4.5f;
+    [SerializeField, Min(0f)] private float noiseMultiplier = 1f;
+
+    public float AiNoiseRadius
+    {
+        get => aiNoiseRadius;
+        set => aiNoiseRadius = Mathf.Max(0f, value);
+    }
+
+    public float NoiseMultiplier
+    {
+        get => noiseMultiplier;
+        set => noiseMultiplier = Mathf.Max(0f, value);
+    }
+
+    public float EffectiveNoiseMultiplier
+        => Mathf.Max(0f, noiseMultiplier * (player != null ? player.FootstepNoiseMultiplier : 1f));
 
     private Animator animator;
     private PlayerController player;
@@ -48,7 +65,7 @@ public sealed class CharacterFootstepSound : MonoBehaviour
 
     private bool CanWalk()
     {
-        if (!isActiveAndEnabled || player == null || !player.IsSpawned || !player.IsClient
+        if (!isActiveAndEnabled || player == null || !player.IsSpawned || (!player.IsClient && !player.IsServer)
             || player.IsInputLocked || player.IsRolling || animator == null || !animator.isActiveAndEnabled
             || (presenter != null && (presenter.IsDeathPresented || presenter.IsFullBodyPlaying)))
             return false;
@@ -63,12 +80,12 @@ public sealed class CharacterFootstepSound : MonoBehaviour
     // intParameter identifies the foot (0 or 1); all directional clips share contact phases.
     public void OnFootstep(AnimationEvent animationEvent)
     {
-        if (!CanWalk() || !SoundManager.IsWorldListenerReady || soundKey == SoundKey.None
-            || animationEvent == null || !animationEvent.isFiredByAnimator) return;
+        if (!CanWalk() || animationEvent == null || !animationEvent.isFiredByAnimator) return;
         if (!animationEvent.animatorStateInfo.IsName("Movement")) return;
 
         SampleMovement();
-        if (Time.time - lastMovementTime > .12f || Time.time - lastStepTime < .08f) return;
+        float movementGrace = player.IsOwner ? .12f : .25f;
+        if (Time.time - lastMovementTime > movementGrace || Time.time - lastStepTime < .08f) return;
 
         int foot = animationEvent.intParameter;
         if (foot < 0 || foot >= lastFootCycles.Length) return;
@@ -77,7 +94,24 @@ public sealed class CharacterFootstepSound : MonoBehaviour
         if (lastFootCycles[foot] == cycle) return;
         lastFootCycles[foot] = cycle;
         lastStepTime = Time.time;
-        SoundManager.PlayAt(soundKey, player.transform.position);
+
+        EmitFootstep();
+    }
+
+    private void EmitFootstep()
+    {
+        float mult = EffectiveNoiseMultiplier;
+        if (mult <= 0f) return;
+
+        if (player.IsServer && aiNoiseRadius > 0f)
+        {
+            AINoiseSystem.EmitNoise(player.transform.position, aiNoiseRadius * mult, player.gameObject);
+        }
+
+        if (player.IsClient && soundKey != SoundKey.None && SoundManager.IsWorldListenerReady)
+        {
+            SoundManager.PlayAt(soundKey, player.transform.position);
+        }
     }
 
     private void ResetStepCycles()
