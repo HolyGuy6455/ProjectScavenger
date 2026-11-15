@@ -89,14 +89,23 @@ public class CharSelectorUI : MonoBehaviour
             }
         }
         
-        for (int i = 0; i < slots.Count && i < charDatas.Count; i++)
+        for (int i = 0; i < slots.Count; i++)
         {
-            CharData data = charDatas[i];
-            Sprite iconSprite = SpriteManager.Instance.LoadSprite(data.resourceSlot);
-            
-            slots[i].Setup(data, iconSprite, i);
-            slots[i].OnSlotClickedEvent -= HandleCharacterSelected;
-            slots[i].OnSlotClickedEvent += HandleCharacterSelected;
+            if (slots[i] == null) continue;
+
+            if (i < charDatas.Count)
+            {
+                CharData data = charDatas[i];
+                Sprite iconSprite = SpriteManager.Instance.LoadSprite(data.resourceSlot);
+
+                slots[i].Setup(data, iconSprite, i);
+                slots[i].OnSlotClickedEvent -= HandleCharacterSelected;
+                slots[i].OnSlotClickedEvent += HandleCharacterSelected;
+            }
+            else
+            {
+                slots[i].SetHotkeyVisible(false);
+            }
         }
 
         BindBuffController(PlayerController.LocalInstance.GetComponent<BuffController>());

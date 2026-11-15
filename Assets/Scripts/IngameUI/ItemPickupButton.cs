@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using TMPro;
 
@@ -54,9 +55,11 @@ public class ItemPickupButton : MonoBehaviour
     private GameObject _player;
     private float _nextUpdateTime;
     private PlayerInventory _boundInventory;
+    private CanvasGroup _parentCanvasGroup;
 
     private void Start()
     {
+        _parentCanvasGroup = GetComponentInParent<CanvasGroup>();
         BindInventoryIfNeeded();
 
         if (slots == null) return;
@@ -87,6 +90,21 @@ public class ItemPickupButton : MonoBehaviour
             FindClosestItems();
             UpdateUI();
         }
+
+        if (Keyboard.current != null && Keyboard.current.fKey.wasPressedThisFrame)
+        {
+            TryPickupPrimarySlotByHotkey();
+        }
+    }
+
+    private void TryPickupPrimarySlotByHotkey()
+    {
+        if (_parentCanvasGroup != null && !_parentCanvasGroup.interactable) return;
+        if (PlayerController.LocalInstance == null || PlayerController.LocalInstance.IsInputLocked) return;
+        if (slots == null || slots.Length == 0 || slots[0] == null || slots[0].TargetItem == null) return;
+        if (slots[0].button == null || !slots[0].button.gameObject.activeInHierarchy) return;
+
+        OnSlotClicked(0);
     }
 
     private void FindClosestItems()

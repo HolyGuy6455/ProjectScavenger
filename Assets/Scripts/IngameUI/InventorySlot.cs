@@ -10,6 +10,7 @@ public class InventorySlot : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
     [SerializeField] private TextMeshProUGUI quantityText;
     [SerializeField] private GameObject quantityParentObj;
     [SerializeField] private Button slotButton;
+    [SerializeField] private KeyPromptBadge hotkeyBadge;
     // [SerializeField] private Animator animator;
     // [SerializeField] private Image bgImage;
 
@@ -17,6 +18,8 @@ public class InventorySlot : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
 
     private void Awake()
     {
+        if (hotkeyBadge == null) hotkeyBadge = GetComponentInChildren<KeyPromptBadge>(true);
+
         // 컴포넌트 누락 여부 검사
         if (iconImage == null || quantityText == null || slotButton == null)
         {
@@ -62,8 +65,11 @@ public class InventorySlot : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
                 quantityParentObj.SetActive(false);
             }
             SetSelected(false);
+            hotkeyBadge?.SetContextVisible(false);
             return;
         }
+
+        hotkeyBadge?.SetContextVisible(true);
 
         if (iconImage != null)
         {

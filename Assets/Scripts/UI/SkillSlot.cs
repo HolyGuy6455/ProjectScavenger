@@ -8,6 +8,7 @@ public class SkillSlot : MonoBehaviour
     [SerializeField] private Image icon;
     [SerializeField] private TextMeshProUGUI cooltimeCounter;
     [SerializeField] private GuageBarUI guageBar;
+    [SerializeField] private KeyPromptBadge hotkeyBadge;
 
     private SkillInstance currentSkill;
     private int slotIndex;
@@ -16,6 +17,8 @@ public class SkillSlot : MonoBehaviour
 
     private void Awake()
     {
+        if (hotkeyBadge == null) hotkeyBadge = GetComponentInChildren<KeyPromptBadge>(true);
+
         Button btn = GetComponentInChildren<Button>();
         if (btn != null)
         {
@@ -65,10 +68,12 @@ public class SkillSlot : MonoBehaviour
             }
             if (cooltimeCounter != null) cooltimeCounter.gameObject.SetActive(false);
             if (guageBar != null) guageBar.UpdateGuage(0f, 1f);
+            hotkeyBadge?.SetContextVisible(false);
             return;
         }
 
         if (icon != null) icon.enabled = true;
+        hotkeyBadge?.SetContextVisible(true);
 
         SkillData data = skill.Data;
         normalSprite = null;

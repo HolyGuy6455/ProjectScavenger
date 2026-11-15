@@ -9,6 +9,7 @@ public class CharSelectorSlot : MonoBehaviour
     [SerializeField] private Button slotButton;
     [SerializeField] private PartyCharacterHealthBar healthBar;
     [SerializeField] private List<BuffSlotIconUI> buffIcons = new List<BuffSlotIconUI>();
+    [SerializeField] private KeyPromptBadge hotkeyBadge;
 
     private CharData _charData;
     private int _slotIndex = -1;
@@ -17,10 +18,22 @@ public class CharSelectorSlot : MonoBehaviour
     public int SlotIndex => _slotIndex;
     public event Action<CharData> OnSlotClickedEvent;
 
+    private void Awake()
+    {
+        if (hotkeyBadge == null) hotkeyBadge = GetComponentInChildren<KeyPromptBadge>(true);
+    }
+
+    public void SetHotkeyVisible(bool visible)
+    {
+        if (hotkeyBadge == null) hotkeyBadge = GetComponentInChildren<KeyPromptBadge>(true);
+        hotkeyBadge?.SetContextVisible(visible);
+    }
+
     public void Setup(CharData data, Sprite iconSprite, int slotIndex = -1)
     {
         _charData = data;
         _slotIndex = slotIndex;
+        SetHotkeyVisible(data != null);
         
         if (healthBar != null)
         {

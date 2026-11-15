@@ -266,8 +266,8 @@ public class PlayerSkillController : NetworkBehaviour
         if (keyboard.eKey.wasReleasedThisFrame) OnSkillPointerUp(1);
         if (keyboard.rKey.wasPressedThisFrame) OnSkillPointerDown(2);
         if (keyboard.rKey.wasReleasedThisFrame) OnSkillPointerUp(2);
-        if (keyboard.fKey.wasPressedThisFrame) OnSkillPointerDown(3);
-        if (keyboard.fKey.wasReleasedThisFrame) OnSkillPointerUp(3);
+        if (keyboard.spaceKey.wasPressedThisFrame) OnSkillPointerDown(3);
+        if (keyboard.spaceKey.wasReleasedThisFrame) OnSkillPointerUp(3);
     }
 
     [ServerRpc]

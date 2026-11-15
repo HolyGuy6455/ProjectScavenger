@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 public class InventoryOrSkillPanelToggleManager : MonoBehaviour
@@ -21,6 +23,8 @@ public class InventoryOrSkillPanelToggleManager : MonoBehaviour
     public bool IsInventoryActive => inventoryPanel != null && inventoryPanel.activeInHierarchy;
     public bool IsSkillActive => skillPanel != null && skillPanel.activeInHierarchy;
 
+    private CanvasGroup _parentCanvasGroup;
+
     private void Awake()
     {
         if (Instance != null && Instance != this)
@@ -29,6 +33,7 @@ public class InventoryOrSkillPanelToggleManager : MonoBehaviour
             return;
         }
         Instance = this;
+        _parentCanvasGroup = GetComponentInParent<CanvasGroup>();
 
         // Register any attached Button component
         Button selfButton = GetComponent<Button>();
@@ -52,6 +57,21 @@ public class InventoryOrSkillPanelToggleManager : MonoBehaviour
     {
         // Initial state sync
         UpdateButtonIcon();
+    }
+
+    private void Update()
+    {
+        if (Keyboard.current == null || !Keyboard.current.tabKey.wasPressedThisFrame) return;
+        if (_parentCanvasGroup != null && !_parentCanvasGroup.interactable) return;
+        if (PlayerController.LocalInstance != null && PlayerController.LocalInstance.IsInputLocked) return;
+
+        if (EventSystem.current != null && EventSystem.current.currentSelectedGameObject != null
+            && EventSystem.current.currentSelectedGameObject.GetComponent<TMPro.TMP_InputField>() != null)
+        {
+            return;
+        }
+
+        OnToggleClicked();
     }
 
     public void OnToggleClicked()

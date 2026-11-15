@@ -1000,10 +1000,21 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
             // 테스트용 캐릭터 스왑 (숫자키 1~4)
             if (Keyboard.current != null)
             {
-                if (Keyboard.current.digit1Key.wasPressedThisFrame) CharacterStateManager.Instance.ChangeCharacter(_netSquadCharIds.Value.char1);
-                if (Keyboard.current.digit2Key.wasPressedThisFrame) CharacterStateManager.Instance.ChangeCharacter(_netSquadCharIds.Value.char2);
-                if (Keyboard.current.digit3Key.wasPressedThisFrame) CharacterStateManager.Instance.ChangeCharacter(_netSquadCharIds.Value.char3);
-                if (Keyboard.current.digit4Key.wasPressedThisFrame) CharacterStateManager.Instance.ChangeCharacter(_netSquadCharIds.Value.char4);
+                bool ctrlHeld = Keyboard.current.leftCtrlKey.isPressed || Keyboard.current.rightCtrlKey.isPressed;
+                if (ctrlHeld)
+                {
+                    if (Keyboard.current.digit1Key.wasPressedThisFrame) PlayerInventory.Instance?.UseItem(0);
+                    if (Keyboard.current.digit2Key.wasPressedThisFrame) PlayerInventory.Instance?.UseItem(1);
+                    if (Keyboard.current.digit3Key.wasPressedThisFrame) PlayerInventory.Instance?.UseItem(2);
+                    if (Keyboard.current.digit4Key.wasPressedThisFrame) PlayerInventory.Instance?.UseItem(3);
+                }
+                else
+                {
+                    if (Keyboard.current.digit1Key.wasPressedThisFrame) CharacterStateManager.Instance.ChangeCharacter(_netSquadCharIds.Value.char1);
+                    if (Keyboard.current.digit2Key.wasPressedThisFrame) CharacterStateManager.Instance.ChangeCharacter(_netSquadCharIds.Value.char2);
+                    if (Keyboard.current.digit3Key.wasPressedThisFrame) CharacterStateManager.Instance.ChangeCharacter(_netSquadCharIds.Value.char3);
+                    if (Keyboard.current.digit4Key.wasPressedThisFrame) CharacterStateManager.Instance.ChangeCharacter(_netSquadCharIds.Value.char4);
+                }
             }
         }
 
