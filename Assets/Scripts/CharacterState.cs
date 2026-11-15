@@ -62,7 +62,7 @@ public class CharacterState : INetworkSerializable
         normalSkills = new SkillInstance[4];
     }
 
-    public bool UpdateSurvivalStats(float deltaTime)
+    public bool UpdateSurvivalStats(float deltaTime, float thirstDrainMultiplier = 1f)
     {
         if (currentHealth <= 0f) return false;
         bool changed = false;
@@ -77,7 +77,7 @@ public class CharacterState : INetworkSerializable
         // 목마름이 90이상이면 1초에 목마름을 0.1씩 깎는다.
         if (thirstPercentage >= 90f)
         {
-            currentThirst -= 0.1f * deltaTime;
+            currentThirst -= 0.1f * deltaTime * Mathf.Clamp01(thirstDrainMultiplier);
         }
 
         // 배고픔이 90이상이면 1초에 배고픔을 0.1씩 깎는다.
@@ -123,9 +123,9 @@ public class CharacterState : INetworkSerializable
         return changed;
     }
 
-    public void UpdateAllCooldowns(float deltaTime)
+    public void UpdateAllCooldowns(float deltaTime, float speedMultiplier = 1f)
     {
-        float cooldownValue = deltaTime;
+        float cooldownValue = deltaTime * Mathf.Max(0f, speedMultiplier);
         float thirstPercentage = maxThirst > 0 ? (currentThirst / maxThirst) * 100f : 0f;
 
         if (thirstPercentage <= 0f)

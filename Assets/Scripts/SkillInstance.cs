@@ -167,12 +167,7 @@ public class SkillInstance
                 break;
         }
 
-        if (state != null)
-        {
-            var player = shooter != null ? shooter.GetComponent<PlayerController>() : null;
-            if (player != null) player.ModifyCharacterSurvivalStats(state.charId, 0f, -data.thirst);
-            else state.currentThirst -= data.thirst;
-        }
+        ConsumeThirst(state, shooter, data.thirst);
     }
 
     public void ReleaseUse(Shooter shooter)
@@ -205,8 +200,16 @@ public class SkillInstance
         if (data == null) return;
         ReduceRemain(shooter);
         currentCooldown = data.cooltime;
-        if (state != null)
-            shooter.GetComponent<PlayerController>()?.ModifyCharacterSurvivalStats(state.charId, 0f, -data.thirst);
+        ConsumeThirst(state, shooter, data.thirst);
+    }
+
+    private static void ConsumeThirst(CharacterState state, Shooter shooter, float thirstCost)
+    {
+        if (state == null) return;
+        var player = shooter != null ? shooter.GetComponent<PlayerController>() : null;
+        if (player != null) player.ModifyCharacterSurvivalStats(state.charId, 0f, -thirstCost);
+        else if (CharacterStateManager.Instance != null) CharacterStateManager.Instance.ModifyThirst(state.charId, -thirstCost);
+        else state.currentThirst = Mathf.Clamp(state.currentThirst - thirstCost, 0f, state.maxThirst);
     }
 
     /// <summary>Abandons pending effects without firing release/completion logic or refunding costs.</summary>

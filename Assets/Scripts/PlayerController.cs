@@ -58,6 +58,7 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
     public bool CanChangeCharacter => !IsInputLocked && !(GetActiveUltimateSkill()?.IsPresentationPlaying ?? false)
         && !IsControlOverrideBlockingCharacterSwitch();
     private Health _health;
+    private BuffController _buffController;
     private SectorIndicator _sectorIndicator;
     private readonly List<ICharacterControlOverride> _controlOverrideBuffer = new List<ICharacterControlOverride>(4);
     private float _footstepNoiseMultiplier = 1f;
@@ -346,6 +347,7 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         if (shooter != null) shooter.Target = BulletTarget.Enemy;
         _rb = GetComponent<Rigidbody>();
         _health = GetComponent<Health>();
+        _buffController = GetComponent<BuffController>();
         // Awake에서는 InputSystem을 미리 생성해둡니다.
         _inputActions = new PlayerInputActions();
     }
@@ -807,7 +809,12 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         float minActiveHp = activeBefore != null ? activeBefore.currentHealth : 0f;
         if (IsMatchReadyForGameplay)
         {
-            foreach (var state in _characterStates) state?.UpdateSurvivalStats(deltaTime);
+            BuffController buffs = ResolveBuffController();
+            for (int slot = 0; slot < _characterStates.Length; slot++)
+            {
+                float thirstMult = buffs != null ? buffs.GetThirstDrainMultiplier(slot) : 1f;
+                _characterStates[slot]?.UpdateSurvivalStats(deltaTime, thirstMult);
+            }
         }
         var active = _characterStates[ActiveSlotIndex];
         if (active == null) return;
@@ -879,10 +886,16 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
             if (IsOwner && IsSpawned) ModifySurvivalStatsServerRpc(charId, hungerDelta, thirstDelta);
             return;
         }
-        var state = GetCharacterState(charId);
+        int slot = System.Array.FindIndex(_characterStates, s => s != null && s.charId == charId);
+        var state = slot >= 0 ? _characterStates[slot] : null;
         if (state == null || state.currentHealth <= 0f || HasCleared
             || float.IsNaN(hungerDelta) || float.IsInfinity(hungerDelta)
             || float.IsNaN(thirstDelta) || float.IsInfinity(thirstDelta)) return;
+        if (thirstDelta < 0f)
+        {
+            BuffController buffs = ResolveBuffController();
+            if (buffs != null) thirstDelta *= buffs.GetThirstDrainMultiplier(slot);
+        }
         state.currentHunger = Mathf.Clamp(state.currentHunger + hungerDelta, 0f, state.maxHunger);
         state.currentThirst = Mathf.Clamp(state.currentThirst + thirstDelta, 0f, state.maxThirst);
         RefreshLocalParty();
@@ -1109,6 +1122,18 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         return closestEnemy != null ? closestEnemy : closestObstacle;
     }
 
+    private BuffController ResolveBuffController()
+        => _buffController != null ? _buffController : (_buffController = GetComponent<BuffController>());
+
+    private float GetEffectiveMoveSpeed()
+    {
+        BuffController buffs = ResolveBuffController();
+        float multiplier = buffs != null
+            ? Mathf.Max(0f, buffs.GetTotalMoveSpeedMultiplier(ActiveSlotIndex))
+            : 1f;
+        return moveSpeed * multiplier;
+    }
+
     private void FixedUpdate()
     {
         if (!IsOwner) return; // 위치 이동과 물리 연산, 입력 처리는 로컬 오너만 수행합니다.
@@ -1128,6 +1153,7 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
             combinedInput.Normalize();
         }
 
+        float effectiveMoveSpeed = GetEffectiveMoveSpeed();
         Vector3 moveDir;
         Vector2 animInput;
         bool movementOverridden = false;
@@ -1136,7 +1162,7 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         {
             var ov = _controlOverrideBuffer[i];
             if (ov.IsControlOverrideActive
-                && ov.TryOverrideMovement(this, _rb, combinedInput, moveSpeed, Time.fixedDeltaTime, out moveDir, out animInput))
+                && ov.TryOverrideMovement(this, _rb, combinedInput, effectiveMoveSpeed, Time.fixedDeltaTime, out moveDir, out animInput))
             {
                 movementOverridden = true;
                 _netAnimInput.Value = animInput;
@@ -1147,7 +1173,7 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         if (!movementOverridden)
         {
             moveDir = new Vector3(combinedInput.x, 0f, combinedInput.y);
-            _rb.MovePosition(_rb.position + moveDir * (moveSpeed * Time.fixedDeltaTime));
+            _rb.MovePosition(_rb.position + moveDir * (effectiveMoveSpeed * Time.fixedDeltaTime));
 
             // 애니메이션 동기화 변수 업데이트 (로컬 이동 방향 기준)
             Vector3 localMoveDir = transform.InverseTransformDirection(moveDir);

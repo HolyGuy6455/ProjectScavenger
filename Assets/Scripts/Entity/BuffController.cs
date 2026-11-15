@@ -127,30 +127,59 @@ public class BuffController : NetworkBehaviour
         ApplySharedBuffInternal(syncData);
     }
 
+    /// <summary>특정 캐릭터 슬롯에 버프를 부여합니다. 같은 효과는 중첩 없이 갱신합니다.</summary>
+    public void AddSlotBuff(int slotIndex, int buffId, float durationOverride = -1f)
+    {
+        if (!IsServer || slotIndex < 0 || slotIndex >= 4 || DataManager.Instance == null) return;
+
+        BuffData tableData = DataManager.Instance.GetData<BuffData>("Buff", buffId);
+        if (tableData == null) return;
+
+        BuffData applyData = new BuffData
+        {
+            id = tableData.id,
+            name = tableData.name,
+            resourceIcon = tableData.resourceIcon,
+            buffType = tableData.buffType,
+            duration = durationOverride > 0f ? durationOverride : tableData.duration,
+            value = tableData.value,
+            tickInterval = tableData.tickInterval
+        };
+
+        ApplySlotBuffInternal(slotIndex, applyData);
+        if (IsSpawned)
+        {
+            SyncSlotBuffClientRpc(slotIndex, applyData.id, applyData.duration, applyData.name ?? string.Empty, applyData.resourceIcon ?? string.Empty);
+        }
+    }
+
+    private void ApplySlotBuffInternal(int slotIndex, BuffData data)
+    {
+        if (slotIndex < 0 || slotIndex >= 4 || data == null) return;
+
+        Buff existing = squadBuffs[slotIndex].Find(buff => buff.id == data.id);
+        if (existing != null)
+        {
+            existing.Refresh(data);
+            OnBuffsChanged?.Invoke();
+            return;
+        }
+
+        Buff newBuff = BuffFactory.CreateBuff(data);
+        if (newBuff != null)
+        {
+            squadBuffs[slotIndex].Add(newBuff);
+            OnBuffsChanged?.Invoke();
+        }
+    }
+
     /// <summary>
     /// 버프를 추가합니다. (서버에서만 호출 가능)
     /// </summary>
     [ServerRpc(RequireOwnership = false)]
     public void AddBuffServerRpc(int slotIndex, int buffId)
     {
-        if (slotIndex < 0 || slotIndex >= 4) return;
-        if (DataManager.Instance == null) return;
-
-        BuffData data = DataManager.Instance.GetData<BuffData>("Buff", buffId);
-        if (data != null)
-        {
-            Buff newBuff = BuffFactory.CreateBuff(data);
-            if (newBuff != null)
-            {
-                squadBuffs[slotIndex].Add(newBuff);
-                OnBuffsChanged?.Invoke();
-
-                if (IsSpawned)
-                {
-                    SyncSlotBuffClientRpc(slotIndex, data.id, data.duration, data.name ?? string.Empty, data.resourceIcon ?? string.Empty);
-                }
-            }
-        }
+        AddSlotBuff(slotIndex, buffId);
     }
 
     [ClientRpc]
@@ -173,12 +202,7 @@ public class BuffController : NetworkBehaviour
             tickInterval = data != null ? data.tickInterval : 0f
         };
 
-        Buff newBuff = BuffFactory.CreateBuff(syncData);
-        if (newBuff != null)
-        {
-            squadBuffs[slotIndex].Add(newBuff);
-            OnBuffsChanged?.Invoke();
-        }
+        ApplySlotBuffInternal(slotIndex, syncData);
     }
 
     /// <summary>
@@ -265,5 +289,55 @@ public class BuffController : NetworkBehaviour
             total += buff.GetAdditionalHealMultiplier();
         }
         return total;
+    }
+
+    private bool ShouldIncludeSharedBuffs(int slotIndex)
+    {
+        PlayerController player = GetComponent<PlayerController>();
+        return player == null || slotIndex == player.ActiveSlotIndex;
+    }
+
+    /// <summary>
+    /// 스킬 쿨타임 회복 속도 배율을 계산하여 반환합니다. (기본 1)
+    /// </summary>
+    public float GetTotalCooldownSpeedMultiplier(int slotIndex)
+    {
+        if (slotIndex < 0 || slotIndex >= 4) return 1f;
+
+        float bonus = 0f;
+        foreach (var buff in squadBuffs[slotIndex])
+        {
+            bonus += buff.GetAdditionalCooldownSpeedMultiplier();
+        }
+        if (ShouldIncludeSharedBuffs(slotIndex))
+        {
+            foreach (var buff in sharedBuffs)
+            {
+                bonus += buff.GetAdditionalCooldownSpeedMultiplier();
+            }
+        }
+        return Mathf.Max(0f, 1f + bonus);
+    }
+
+    /// <summary>
+    /// 목마름 감소량 배율(1 - 경감 비율)을 계산하여 반환합니다. (기본 1, 최소 0)
+    /// </summary>
+    public float GetThirstDrainMultiplier(int slotIndex)
+    {
+        if (slotIndex < 0 || slotIndex >= 4) return 1f;
+
+        float reduction = 0f;
+        foreach (var buff in squadBuffs[slotIndex])
+        {
+            reduction += buff.GetThirstDrainReduction();
+        }
+        if (ShouldIncludeSharedBuffs(slotIndex))
+        {
+            foreach (var buff in sharedBuffs)
+            {
+                reduction += buff.GetThirstDrainReduction();
+            }
+        }
+        return Mathf.Clamp01(1f - reduction);
     }
 }

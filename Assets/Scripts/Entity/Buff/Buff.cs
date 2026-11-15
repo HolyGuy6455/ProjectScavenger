@@ -104,6 +104,24 @@ public class Buff
     }
 
     /// <summary>
+    /// 추가 쿨타임 회복 속도 배율을 반환합니다. (기본 0)
+    /// 예: 1을 리턴하면 쿨타임 회복 속도가 2배(1 + 1)가 됨.
+    /// </summary>
+    public virtual float GetAdditionalCooldownSpeedMultiplier()
+    {
+        return 0f;
+    }
+
+    /// <summary>
+    /// 목마름 감소량 경감 비율을 반환합니다. (기본 0, 최대 1)
+    /// 예: 0.3을 리턴하면 목마름 감소량이 30% 줄어듦.
+    /// </summary>
+    public virtual float GetThirstDrainReduction()
+    {
+        return 0f;
+    }
+
+    /// <summary>
     /// 매 프레임(또는 지정된 틱 주기마다) 호출되는 로직입니다.
     /// 도트 힐이나 독 데미지 등 지속성 효과를 구현할 때 오버라이드합니다.
     /// </summary>

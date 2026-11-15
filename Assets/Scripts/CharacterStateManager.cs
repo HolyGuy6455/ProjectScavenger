@@ -281,14 +281,33 @@ public class CharacterStateManager : MonoBehaviour
         return null;
     }
 
+    private BuffController ResolveBuffController()
+    {
+        if (PlayerController.LocalInstance != null)
+            return PlayerController.LocalInstance.GetComponent<BuffController>();
+        return playerHealth != null ? playerHealth.GetComponent<BuffController>() : null;
+    }
+
+    private int GetSlotIndex(int charId)
+    {
+        for (int i = 0; i < charStates.Length; i++)
+        {
+            if (charStates[i] != null && charStates[i].charId == charId) return i;
+        }
+        return -1;
+    }
+
     private void Update()
     {
         float dt = Time.deltaTime;
-        foreach (var state in charStates)
+        BuffController buffs = ResolveBuffController();
+        for (int slot = 0; slot < charStates.Length; slot++)
         {
+            var state = charStates[slot];
             if (state != null)
             {
-                state.UpdateAllCooldowns(dt);
+                float cooldownMult = buffs != null ? buffs.GetTotalCooldownSpeedMultiplier(slot) : 1f;
+                state.UpdateAllCooldowns(dt, cooldownMult);
                 // The server advances every player's party, including reserves.
                 // Clients use the replicated snapshot for HP and survival UI.
                 if (PlayerController.LocalInstance != null) continue;
@@ -299,7 +318,8 @@ public class CharacterStateManager : MonoBehaviour
                 // 생존 스탯(배고픔, 체력) 업데이트
                 bool protectActiveHealth = state.charId == currentCharId && playerHealth != null && playerHealth.IsInvincible;
                 float minActiveHp = protectActiveHealth ? state.currentHealth : 0f;
-                bool statsChanged = state.UpdateSurvivalStats(dt);
+                float thirstMult = buffs != null ? buffs.GetThirstDrainMultiplier(slot) : 1f;
+                bool statsChanged = state.UpdateSurvivalStats(dt, thirstMult);
                 if (protectActiveHealth && state.currentHealth < minActiveHp)
                 {
                     state.currentHealth = minActiveHp;
@@ -350,6 +370,12 @@ public class CharacterStateManager : MonoBehaviour
         CharacterState state = GetState(charId);
         if (state != null)
         {
+            if (amount < 0f)
+            {
+                BuffController buffs = ResolveBuffController();
+                int slot = GetSlotIndex(charId);
+                if (buffs != null && slot >= 0) amount *= buffs.GetThirstDrainMultiplier(slot);
+            }
             state.currentThirst = Mathf.Clamp(state.currentThirst + amount, 0, state.maxThirst);
             OnCharacterThirstChanged?.Invoke(charId, state.currentThirst, state.maxThirst);
         }
