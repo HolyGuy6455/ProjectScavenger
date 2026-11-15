@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using Unity.Netcode;
@@ -6,10 +7,32 @@ namespace Scavenger.UI
 {
     public class UI_SystemActions : MonoBehaviour
     {
+        private const string QuitConfirmKey = "UI_COMMON_QUIT_CONFIRM";
+        private const string DefaultQuitConfirmMessage = "정말 종료하시겠어요?";
+        private const string ReturnLobbyConfirmKey = "UI_COMMON_RETURN_LOBBY_CONFIRM";
+        private const string DefaultReturnLobbyConfirmMessage = "로비로 돌아가시겠어요?";
+        private const string ConfirmPopupResourcePath = "UIPrefabs/Popups/DefaultConfirmPopup";
+
+        private static DefaultConfirmPopup _ingameConfirmPopup;
+
+        public static bool TryCancelConfirmPopup()
+        {
+            if (_ingameConfirmPopup == null || !_ingameConfirmPopup.isActiveAndEnabled)
+                return false;
+
+            _ingameConfirmPopup.Cancel();
+            return true;
+        }
+
         /// <summary>
         /// 메인 메뉴(OutgameScene)로 복귀하는 버튼 클릭 시 호출
         /// </summary>
         public void ReturnToMainMenu()
+        {
+            ShowConfirmPopup(ReturnLobbyConfirmKey, DefaultReturnLobbyConfirmMessage, ConfirmReturnToMainMenu);
+        }
+
+        private void ConfirmReturnToMainMenu()
         {
             // 클리어 연출 대기 중인 경우도 매니저가 먼저 취소한 뒤 이탈하도록 넘깁니다.
             if (Scavenger.Manager.GameFlowManager.Instance != null && 
@@ -43,37 +66,27 @@ namespace Scavenger.UI
             }
         }
 
-        private const string QuitConfirmKey = "UI_COMMON_QUIT_CONFIRM";
-        private const string DefaultQuitConfirmMessage = "정말 종료하시겠어요?";
-        private const string ConfirmPopupResourcePath = "UIPrefabs/Popups/DefaultConfirmPopup";
-
-        private static DefaultConfirmPopup _ingameQuitPopup;
-
-        public static bool TryCancelQuitPopup()
-        {
-            if (_ingameQuitPopup == null || !_ingameQuitPopup.isActiveAndEnabled)
-                return false;
-
-            _ingameQuitPopup.Cancel();
-            return true;
-        }
-
         /// <summary>
         /// 게임 종료 버튼 클릭 시 호출
         /// </summary>
         public void QuitGame()
         {
-            string message = LocalizationManager.HasKey(QuitConfirmKey)
-                ? LocalizationManager.Get(QuitConfirmKey)
-                : DefaultQuitConfirmMessage;
+            ShowConfirmPopup(QuitConfirmKey, DefaultQuitConfirmMessage, DoQuitGame);
+        }
+
+        private void ShowConfirmPopup(string localizationKey, string fallbackMessage, Action onConfirm)
+        {
+            string message = LocalizationManager.HasKey(localizationKey)
+                ? LocalizationManager.Get(localizationKey)
+                : fallbackMessage;
 
             if (OutGameUIManager.Instance != null)
             {
-                OutGameUIManager.Instance.ShowDefaultConfirmPopup(message, DoQuitGame);
+                OutGameUIManager.Instance.ShowDefaultConfirmPopup(message, onConfirm);
                 return;
             }
 
-            if (_ingameQuitPopup == null)
+            if (_ingameConfirmPopup == null)
             {
                 Canvas canvas = GetComponentInParent<Canvas>();
                 if (canvas == null) canvas = FindFirstObjectByType<Canvas>();
@@ -87,18 +100,18 @@ namespace Scavenger.UI
                         rect.anchoredPosition = Vector2.zero;
                         rect.localScale = Vector3.one;
                     }
-                    _ingameQuitPopup = popupObj.GetComponent<DefaultConfirmPopup>();
+                    _ingameConfirmPopup = popupObj.GetComponent<DefaultConfirmPopup>();
                 }
             }
 
-            if (_ingameQuitPopup != null)
+            if (_ingameConfirmPopup != null)
             {
-                _ingameQuitPopup.Open(message, DoQuitGame);
-                _ingameQuitPopup.transform.SetAsLastSibling();
+                _ingameConfirmPopup.Open(message, onConfirm);
+                _ingameConfirmPopup.transform.SetAsLastSibling();
                 return;
             }
 
-            DoQuitGame();
+            onConfirm?.Invoke();
         }
 
         private void DoQuitGame()
