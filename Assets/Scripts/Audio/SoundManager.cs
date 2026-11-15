@@ -28,6 +28,7 @@ namespace Scavenger.Audio
     {
         // Music is optional; public distributions omit the licensed BGM bank.
         private static readonly string[] RequiredBanks = { "Master.strings", "Master", "SFX" };
+        private static readonly Dictionary<SoundBus, float> desiredVolumes = new Dictionary<SoundBus, float>();
         private static SoundManager current;
         private static bool quitting;
         private static bool dedicatedServer;
@@ -69,6 +70,7 @@ namespace Scavenger.Audio
             current = null;
             quitting = false;
             sceneTransition = false;
+            desiredVolumes.Clear();
 #if UNITY_SERVER && !UNITY_EDITOR
             dedicatedServer = true;
 #else
@@ -269,21 +271,44 @@ namespace Scavenger.Audio
         {
             if (float.IsNaN(volume) || float.IsInfinity(volume))
                 return false;
-            string path;
+            if (!TryGetBusPath(bus, out string path))
+                return false;
+
+            float clamped = Mathf.Clamp01(volume);
+            desiredVolumes[bus] = clamped;
+
+            if (!IsInitialized)
+                return IsAudioEnabled;
+
+            return current.ApplyBusVolume(path, clamped);
+        }
+
+        private static bool TryGetBusPath(SoundBus bus, out string path)
+        {
             switch (bus)
             {
-                case SoundBus.Master: path = "bus:/"; break;
-                case SoundBus.UI: path = "bus:/UI"; break;
-                case SoundBus.SFX: path = "bus:/SFX"; break;
-                case SoundBus.Music: path = "bus:/Music"; break;
-                default: return false;
+                case SoundBus.Master: path = "bus:/"; return true;
+                case SoundBus.UI: path = "bus:/UI"; return true;
+                case SoundBus.SFX: path = "bus:/SFX"; return true;
+                case SoundBus.Music: path = "bus:/Music"; return true;
+                default: path = null; return false;
             }
-            SoundManager manager = GetManager();
-            if (manager == null || !manager.EnsureInitialized())
-                return false;
+        }
+
+        private bool ApplyBusVolume(string path, float clampedVolume)
+        {
             FMOD.RESULT result = RuntimeManager.StudioSystem.getBus(path, out Bus target);
-            return manager.Check(result, $"Find {path}")
-                && manager.Check(target.setVolume(Mathf.Clamp01(volume)), $"Set volume: {path}");
+            return Check(result, $"Find {path}")
+                && Check(target.setVolume(clampedVolume), $"Set volume: {path}");
+        }
+
+        private void ApplyDesiredVolumes()
+        {
+            foreach (KeyValuePair<SoundBus, float> pair in desiredVolumes)
+            {
+                if (TryGetBusPath(pair.Key, out string path))
+                    ApplyBusVolume(path, pair.Value);
+            }
         }
 
         private static SoundManager GetManager()
@@ -349,6 +374,7 @@ namespace Scavenger.Audio
                         return false;
                 }
                 initialized = true;
+                ApplyDesiredVolumes();
                 return true;
             }
             catch (Exception exception)

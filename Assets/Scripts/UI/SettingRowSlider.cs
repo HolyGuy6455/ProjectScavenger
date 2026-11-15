@@ -9,7 +9,7 @@ namespace Scavenger.UI
     /// <summary>
     /// 슬라이더 형태의 설정 행 컴포넌트 (예: 카메라 감도, 밝기, 볼륨 등).
     /// </summary>
-    public class SettingRowSlider : SettingRow, IPointerDownHandler, IDragHandler
+    public class SettingRowSlider : SettingRow, IPointerDownHandler, IDragHandler, IPointerUpHandler
     {
         private static readonly Color ActiveAccentColor = new Color(0.329f, 0.455f, 0.361f, 1f);
         private static readonly Color ActiveHandleFillColor = new Color(1.000f, 0.992f, 0.973f, 1f);
@@ -37,6 +37,7 @@ namespace Scavenger.UI
 
         private float _savedValue = 65f;
         private bool _initialized;
+        private bool _isDragging;
 
         public event Action<float> OnSliderValueChanged;
 
@@ -125,16 +126,34 @@ namespace Scavenger.UI
             SetValue(_savedValue, true);
         }
 
+        private void OnDisable()
+        {
+            _isDragging = false;
+        }
+
         public void OnPointerDown(PointerEventData eventData)
         {
             if (!interactable) return;
+            if (touchAreaRect != null && !RectTransformUtility.RectangleContainsScreenPoint(
+                    touchAreaRect, eventData.position, eventData.pressEventCamera))
+            {
+                _isDragging = false;
+                return;
+            }
+
+            _isDragging = true;
             UpdateValueFromPointer(eventData);
         }
 
         public void OnDrag(PointerEventData eventData)
         {
-            if (!interactable) return;
+            if (!interactable || !_isDragging) return;
             UpdateValueFromPointer(eventData);
+        }
+
+        public void OnPointerUp(PointerEventData eventData)
+        {
+            _isDragging = false;
         }
 
         private void UpdateValueFromPointer(PointerEventData eventData)
