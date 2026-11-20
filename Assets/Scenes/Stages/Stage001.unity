@@ -14,19 +14,19 @@ OcclusionCullingSettings:
 RenderSettings:
   m_ObjectHideFlags: 0
   serializedVersion: 10
-  m_Fog: 0
-  m_FogColor: {r: 0.5, g: 0.5, b: 0.5, a: 1}
-  m_FogMode: 3
+  m_Fog: 1
+  m_FogColor: {r: 0.89, g: 0.93, b: 0.96, a: 1}
+  m_FogMode: 1
   m_FogDensity: 0.01
-  m_LinearFogStart: 0
-  m_LinearFogEnd: 300
-  m_AmbientSkyColor: {r: 0.212, g: 0.227, b: 0.259, a: 1}
-  m_AmbientEquatorColor: {r: 0.114, g: 0.125, b: 0.133, a: 1}
-  m_AmbientGroundColor: {r: 0.047, g: 0.043, b: 0.035, a: 1}
+  m_LinearFogStart: 55
+  m_LinearFogEnd: 165
+  m_AmbientSkyColor: {r: 0.68, g: 0.76, b: 0.88, a: 1}
+  m_AmbientEquatorColor: {r: 0.82, g: 0.84, b: 0.88, a: 1}
+  m_AmbientGroundColor: {r: 0.52, g: 0.54, b: 0.58, a: 1}
   m_AmbientIntensity: 1
-  m_AmbientMode: 0
+  m_AmbientMode: 1
   m_SubtractiveShadowColor: {r: 0.42, g: 0.478, b: 0.627, a: 1}
-  m_SkyboxMaterial: {fileID: 10304, guid: 0000000000000000f000000000000000, type: 0}
+  m_SkyboxMaterial: {fileID: 2100000, guid: 9071b1dedecd0a84d99f1ad594fc6a84, type: 2}
   m_HaloStrength: 0.5
   m_FlareStrength: 1
   m_FlareFadeSpeed: 3
@@ -165,6 +165,71 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Scavenger.Network.NetworkSpawnPoint
   spawnType: 1
   prefabName: CoverObstacle
+--- !u!1 &301875771
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 301875773}
+  - component: {fileID: 301875772}
+  m_Layer: 0
+  m_Name: StageVisualEnvironment
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &301875772
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 301875771}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f418daf38da05324da6c521c0a91fab6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::StageVisualEnvironment
+  enableInkOutline: 1
+  enableCloudShadows: 1
+  animateClouds: 1
+  animateInEditMode: 0
+  cloudScale: 10.5
+  cloudCoverage: 0.536
+  cloudSoftness: 0.281
+  cloudStrength: 1
+  cloudWindSpeed: {x: 0.91, y: 0.4}
+  cloudPhaseOffset: {x: 3.95, y: 2.25}
+  sunlitTint: {r: 1.07, g: 1.03, b: 0.92, a: 1}
+  shadowTint: {r: 0.2735849, g: 0.24610986, b: 0.2026077, a: 1}
+  applyRenderSettings: 1
+  skyboxMaterial: {fileID: 2100000, guid: 9071b1dedecd0a84d99f1ad594fc6a84, type: 2}
+  ambientSkyColor: {r: 0.68, g: 0.76, b: 0.88, a: 1}
+  ambientEquatorColor: {r: 0.82, g: 0.84, b: 0.88, a: 1}
+  ambientGroundColor: {r: 0.52, g: 0.54, b: 0.58, a: 1}
+  enableFog: 1
+  fogColor: {r: 0.89, g: 0.93, b: 0.96, a: 1}
+  fogStartDistance: 55
+  fogEndDistance: 165
+--- !u!4 &301875773
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 301875771}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &685727797
 GameObject:
   m_ObjectHideFlags: 0
@@ -651,19 +716,19 @@ Light:
   m_Enabled: 1
   serializedVersion: 12
   m_Type: 1
-  m_Color: {r: 1, g: 1, b: 1, a: 1}
-  m_Intensity: 1
+  m_Color: {r: 1, g: 0.97, b: 0.9, a: 1}
+  m_Intensity: 1.2
   m_Range: 10
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
   m_CookieSize2D: {x: 0.5, y: 0.5}
   m_Shadows:
-    m_Type: 0
+    m_Type: 2
     m_Resolution: -1
     m_CustomResolution: -1
     m_Strength: 1
-    m_Bias: 0.05
-    m_NormalBias: 0.4
+    m_Bias: 0.02
+    m_NormalBias: 0.08
     m_NearPlane: 0.2
     m_CullingMatrixOverride:
       e00: 1
@@ -714,7 +779,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1961475156}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.40821788, y: -0.23456968, z: 0.10938163, w: 0.8754261}
+  m_LocalRotation: {x: -0.29742134, y: 0.384577, z: -0.13242048, w: -0.86377424}
   m_LocalPosition: {x: 23.32229, y: -21.33285, z: -2.6817}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -2186,3 +2251,4 @@ SceneRoots:
   - {fileID: 1961475159}
   - {fileID: 1909631400}
   - {fileID: 7822115690888671730}
+  - {fileID: 301875773}

@@ -55,6 +55,26 @@ MonoBehaviour:
       restoreCamera: 1
       offset: {x: 0, y: 0, z: 0, w: 0}
       cameraFieldOfView: 60
+--- !u!114 &-3114220302222838114
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b00045f12942b46c698459096c89274e, type: 3}
+  m_Name: InkOutline
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.FullScreenPassRendererFeature
+  m_Active: 1
+  injectionPoint: 450
+  fetchColorBuffer: 0
+  requirements: 3
+  passMaterial: {fileID: 2100000, guid: df2edce858ead7145a12c2f945a1a230, type: 2}
+  passIndex: 0
+  bindDepthStencilAttachment: 0
+  m_Version: 1
 --- !u!114 &11400000
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -85,7 +105,8 @@ MonoBehaviour:
   - {fileID: 3850959291248712887}
   - {fileID: 7318872721658764346}
   - {fileID: -8814909889050614494}
-  m_RendererFeatureMap: ad6b866f10d7b46ccdbd3f57d0cb14c0b79c5e77125b71353a5cc49af6db916522650fc82826ab85
+  - {fileID: -3114220302222838114}
+  m_RendererFeatureMap: ad6b866f10d7b46ccdbd3f57d0cb14c0b79c5e77125b71353a5cc49af6db916522650fc82826ab859eb6b28d2211c8d4
   m_UseNativeRenderPass: 1
   xrSystemData: {fileID: 0}
   postProcessData: {fileID: 11400000, guid: 41439944d30ece34e96484bdb6645b55, type: 2}
@@ -189,16 +210,16 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f62c9c65cf3354c93be831c8bc075510, type: 3}
   m_Name: ScreenSpaceAmbientOcclusion
   m_EditorClassIdentifier: 
-  m_Active: 0
+  m_Active: 1
   m_Settings:
     AOMethod: 0
     Downsample: 0
     AfterOpaque: 0
     Source: 1
     NormalSamples: 1
-    Intensity: 0.4
+    Intensity: 0.42
     DirectLightingStrength: 0.25
-    Radius: 0.3
+    Radius: 0.24
     Samples: 1
     BlurQuality: 0
     Falloff: 100
