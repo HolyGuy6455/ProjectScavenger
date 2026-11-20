@@ -14,6 +14,9 @@ namespace Scavenger.UI
         [SerializeField] private ScrollRect scrollRect;
         [SerializeField] private TextMeshProUGUI stageCountText;
 
+        private const string LockedStageToastKey = "UI_TOAST_STAGE_LOCKED";
+        private const string DefaultLockedStageToastMessage = "아직 개방되지 않은 구역입니다.";
+
         private readonly List<SelectStageCard> _spawnedCards = new List<SelectStageCard>();
         private StageType _currentStageType = StageType.Normal;
 
@@ -76,7 +79,9 @@ namespace Scavenger.UI
 
                 if (i < stages.Count)
                 {
-                    card.Setup(stages[i], i + 1, OnStageCardSelected);
+                    int displayIndex = i + 1;
+                    bool isLocked = IsStageLocked(stages[i], displayIndex);
+                    card.Setup(stages[i], displayIndex, isLocked, OnStageCardSelected, OnLockedStageCardSelected);
                 }
                 else
                 {
@@ -124,6 +129,12 @@ namespace Scavenger.UI
             }
         }
 
+        private static bool IsStageLocked(StageData stageData, int displayIndex)
+        {
+            // TODO: 추후 실제 스테이지 해금 조건 연동 (현재는 하드코딩으로 1번 스테이지 외 모두 잠금)
+            return displayIndex != 1;
+        }
+
         private void OnStageCardSelected(StageData stageData)
         {
             if (stageData == null) return;
@@ -131,6 +142,22 @@ namespace Scavenger.UI
             if (OutGameUIManager.Instance != null)
             {
                 OutGameUIManager.Instance.OpenStageInfo(stageData.id);
+            }
+        }
+
+        private void OnLockedStageCardSelected(StageData stageData)
+        {
+            string message = LocalizationManager.HasKey(LockedStageToastKey)
+                ? LocalizationManager.Get(LockedStageToastKey)
+                : DefaultLockedStageToastMessage;
+
+            if (OutGameUIManager.Instance != null)
+            {
+                OutGameUIManager.Instance.ShowToast(message);
+            }
+            else
+            {
+                Scavenger.Network.NetworkRequestManager.Instance?.ShowToast(message);
             }
         }
     }

@@ -2,6 +2,7 @@ using System;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityFigmaBridge.Runtime.UI;
 
 namespace Scavenger.UI
 {
@@ -10,6 +11,11 @@ namespace Scavenger.UI
     {
         public const float DEFAULT_CARD_ASPECT_RATIO = 0.48f;
         public const float DEFAULT_CARD_WIDTH = 309.1f;
+
+        private static readonly Color UnlockedCardFillColor = new Color(1.000f, 0.992f, 0.973f, 1f);
+        private static readonly Color UnlockedCardStrokeColor = new Color(0.345f, 0.471f, 0.380f, 1f);
+        private static readonly Color LockedCardFillColor = new Color(0.937f, 0.922f, 0.886f, 1f);
+        private static readonly Color LockedCardStrokeColor = new Color(0.745f, 0.710f, 0.655f, 1f);
 
         [Header("UI References")]
         [SerializeField] private Button cardButton;
@@ -23,8 +29,18 @@ namespace Scavenger.UI
         [SerializeField] private bool lockCardWidth = true;
         [SerializeField] private float fixedCardWidth = DEFAULT_CARD_WIDTH;
 
+        [Header("Lock State UI")]
+        [SerializeField] private FigmaImage cardFrameImage;
+        [SerializeField] private GameObject lockOverlayObject;
+        [SerializeField] private CanvasGroup infoCanvasGroup;
+        [SerializeField] private GameObject enterArrowObject;
+
         private StageData _stageData;
+        private bool _isLocked;
         private Action<StageData> _onClickCallback;
+        private Action<StageData> _onLockedClickCallback;
+
+        public bool IsLocked => _isLocked;
 
         private void Awake()
         {
@@ -33,6 +49,11 @@ namespace Scavenger.UI
                 layoutElement = GetComponent<LayoutElement>();
             }
 
+            BindButtonIfNeeded();
+        }
+
+        private void BindButtonIfNeeded()
+        {
             if (!Application.isPlaying) return;
 
             if (cardButton == null)
@@ -100,8 +121,19 @@ namespace Scavenger.UI
 
         public void Setup(StageData stageData, int displayIndex, Action<StageData> onClickCallback)
         {
+            Setup(stageData, displayIndex, false, onClickCallback, null);
+        }
+
+        public void Setup(
+            StageData stageData,
+            int displayIndex,
+            bool isLocked,
+            Action<StageData> onClickCallback,
+            Action<StageData> onLockedClickCallback = null)
+        {
             _stageData = stageData;
             _onClickCallback = onClickCallback;
+            _onLockedClickCallback = onLockedClickCallback;
 
             if (stageData == null)
             {
@@ -110,6 +142,7 @@ namespace Scavenger.UI
             }
 
             gameObject.SetActive(true);
+            BindButtonIfNeeded();
 
             if (recordNumberText != null)
             {
@@ -150,15 +183,58 @@ namespace Scavenger.UI
                 }
             }
 
+            SetLocked(isLocked);
             UpdatePreferredWidthFromHeight();
+        }
+
+        public void SetLocked(bool isLocked)
+        {
+            _isLocked = isLocked;
+
+            if (lockOverlayObject != null)
+            {
+                lockOverlayObject.SetActive(isLocked);
+            }
+
+            if (cardFrameImage == null)
+            {
+                cardFrameImage = GetComponent<FigmaImage>();
+            }
+
+            if (cardFrameImage != null)
+            {
+                cardFrameImage.FillColor = isLocked ? LockedCardFillColor : UnlockedCardFillColor;
+                cardFrameImage.StrokeColor = isLocked ? LockedCardStrokeColor : UnlockedCardStrokeColor;
+                cardFrameImage.SetAllDirty();
+            }
+
+            if (infoCanvasGroup != null)
+            {
+                infoCanvasGroup.alpha = isLocked ? 0.55f : 1f;
+            }
+
+            if (enterArrowObject != null)
+            {
+                enterArrowObject.SetActive(!isLocked);
+            }
+
+            if (isLocked && recommendBadgeObject != null)
+            {
+                recommendBadgeObject.SetActive(false);
+            }
         }
 
         private void HandleClick()
         {
-            if (_stageData != null)
+            if (_stageData == null) return;
+
+            if (_isLocked)
             {
-                _onClickCallback?.Invoke(_stageData);
+                _onLockedClickCallback?.Invoke(_stageData);
+                return;
             }
+
+            _onClickCallback?.Invoke(_stageData);
         }
     }
 }
