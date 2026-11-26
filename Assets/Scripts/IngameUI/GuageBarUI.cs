@@ -113,7 +113,7 @@ public class GuageBarUI : MonoBehaviour
         }
     }
 
-    public void SetColor(Color color)
+    public virtual void SetColor(Color color)
     {
         if (hpBarImage != null)
         {

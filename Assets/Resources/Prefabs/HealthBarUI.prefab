@@ -35,7 +35,7 @@ RectTransform:
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
   m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 200, y: 30}
+  m_SizeDelta: {x: 128, y: 22}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!222 &197269149319667700
 CanvasRenderer:
@@ -57,16 +57,16 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fe87c0e1cc204ed48ad3b37840f39efc, type: 3}
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
-  m_Material: {fileID: 0}
+  m_Material: {fileID: 2100000, guid: 989ca793fbaf96f40b28c1c40f7af789, type: 2}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
-  m_RaycastTarget: 1
+  m_RaycastTarget: 0
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 21300000, guid: ec6e4eda71c3af04f833e58afa14e862, type: 3}
-  m_Type: 3
+  m_Sprite: {fileID: 0}
+  m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1
   m_FillMethod: 0
@@ -85,6 +85,7 @@ GameObject:
   m_Component:
   - component: {fileID: 3152241025629513658}
   - component: {fileID: 174479909675815984}
+  - component: {fileID: 6554335499885957411}
   m_Layer: 0
   m_Name: HealthBarUI
   m_TagString: Untagged
@@ -131,6 +132,34 @@ MonoBehaviour:
   useFillAmount: 1
   maxBarWidth: 100
   targetHealth: {fileID: 0}
+  visual: {fileID: 6554335499885957411}
+--- !u!114 &6554335499885957411
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4891483080001246480}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d6ef8a4c5caea654e8c99dc9d71bbf42, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WorldHealthBarVisual
+  barImage: {fileID: 8266708795174930125}
+  shakeTarget: {fileID: 1669980426638722605}
+  canvasGroup: {fileID: 2180434115758127447}
+  hpPerSegment: 25
+  maxVisibleSegments: 10
+  trailDelay: 0.16
+  trailCatchupSpeed: 7.5
+  hitFlashDuration: 0.08
+  minShakeAmplitude: 1.5
+  maxShakeAmplitude: 3.8
+  shakeDuration: 0.11
+  lowHpThreshold: 0.25
+  lowHpPulseSpeed: 3.8
+  hideWhenFull: 0
+  fadeInDuration: 0.12
 --- !u!1 &8460381005173474322
 GameObject:
   m_ObjectHideFlags: 0
@@ -141,7 +170,7 @@ GameObject:
   m_Component:
   - component: {fileID: 6315465109825840376}
   - component: {fileID: 4729096560719269686}
-  - component: {fileID: 6753996483348891247}
+  - component: {fileID: 2180434115758127447}
   m_Layer: 5
   m_Name: HPGuageBack
   m_TagString: Untagged
@@ -167,7 +196,7 @@ RectTransform:
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
   m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 200, y: 30}
+  m_SizeDelta: {x: 128, y: 22}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!222 &4729096560719269686
 CanvasRenderer:
@@ -177,33 +206,15 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 8460381005173474322}
   m_CullTransparentMesh: 1
---- !u!114 &6753996483348891247
-MonoBehaviour:
+--- !u!225 &2180434115758127447
+CanvasGroup:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 8460381005173474322}
   m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: fe87c0e1cc204ed48ad3b37840f39efc, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
-  m_Material: {fileID: 0}
-  m_Color: {r: 1, g: 1, b: 1, a: 1}
-  m_RaycastTarget: 1
-  m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
-  m_Maskable: 1
-  m_OnCullStateChanged:
-    m_PersistentCalls:
-      m_Calls: []
-  m_Sprite: {fileID: 21300000, guid: 46e9b5dd7c7074b43ba68cf97db2913c, type: 3}
-  m_Type: 0
-  m_PreserveAspect: 0
-  m_FillCenter: 1
-  m_FillMethod: 4
-  m_FillAmount: 1
-  m_FillClockwise: 1
-  m_FillOrigin: 0
-  m_UseSpriteMesh: 0
-  m_PixelsPerUnitMultiplier: 1
+  m_Alpha: 1
+  m_Interactable: 0
+  m_BlocksRaycasts: 0
+  m_IgnoreParentGroups: 0
