@@ -86,6 +86,11 @@ namespace Scavenger.Network
         // 유저가 원할 때 기기 키를 초기화하는 디버그/테스트용 함수
         public void ResetGuestAccount()
         {
+            NetworkPartyManager.Instance?.LeavePartyAndDestroy();
+            AuthToken = null;
+            UserId = 0;
+            Username = null;
+
             PlayerPrefs.DeleteKey(PREFS_DEVICE_ID);
             PlayerPrefs.Save();
             Debug.Log("[Auth] 기기 계정 키가 초기화되었습니다.");

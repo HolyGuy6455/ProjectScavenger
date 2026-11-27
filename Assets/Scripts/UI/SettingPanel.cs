@@ -1,6 +1,8 @@
 using Scavenger.Manager;
+using Scavenger.Network;
 using TMPro;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using UnityFigmaBridge.Runtime.UI;
 
@@ -15,7 +17,8 @@ namespace Scavenger.UI
         public enum SettingTab
         {
             Gameplay = 0,
-            Sound = 1
+            Sound = 1,
+            Account = 2
         }
 
         private static readonly Color ApplyActiveFillColor = new Color(0.329f, 0.455f, 0.361f, 1f);
@@ -47,6 +50,12 @@ namespace Scavenger.UI
         [SerializeField] private GameObject soundTabUnderline;
         [SerializeField] private GameObject soundTabContent;
 
+        [SerializeField] private Button accountTabButton;
+        [SerializeField] private FigmaImage accountTabImage;
+        [SerializeField] private TMP_Text accountTabText;
+        [SerializeField] private GameObject accountTabUnderline;
+        [SerializeField] private GameObject accountTabContent;
+
         [Header("Setting Rows - Gameplay")]
         [SerializeField] private SettingRowSelector languageRow;
         [SerializeField] private SettingRowRadioButton ultimatePlaybackRow;
@@ -55,6 +64,9 @@ namespace Scavenger.UI
         [SerializeField] private SettingRowSlider masterVolumeRow;
         [SerializeField] private SettingRowSlider bgmVolumeRow;
         [SerializeField] private SettingRowSlider sfxVolumeRow;
+
+        [Header("Account Actions")]
+        [SerializeField] private Button deleteAccountButton;
 
         [Header("Bottom Actions")]
         [SerializeField] private Button resetDefaultButton;
@@ -112,6 +124,16 @@ namespace Scavenger.UI
                 soundTabButton.onClick.AddListener(() => SelectTab(SettingTab.Sound));
             }
 
+            if (accountTabButton != null)
+            {
+                accountTabButton.onClick.AddListener(() => SelectTab(SettingTab.Account));
+            }
+
+            if (deleteAccountButton != null)
+            {
+                deleteAccountButton.onClick.AddListener(OnClickDeleteAccount);
+            }
+
             if (resetDefaultButton != null)
             {
                 resetDefaultButton.onClick.AddListener(OnClickResetDefault);
@@ -141,6 +163,12 @@ namespace Scavenger.UI
             _currentTab = tab;
             ApplyTabVisual(gameplayTabImage, gameplayTabText, gameplayTabUnderline, gameplayTabContent, tab == SettingTab.Gameplay);
             ApplyTabVisual(soundTabImage, soundTabText, soundTabUnderline, soundTabContent, tab == SettingTab.Sound);
+            ApplyTabVisual(accountTabImage, accountTabText, accountTabUnderline, accountTabContent, tab == SettingTab.Account);
+
+            if (resetDefaultButton != null)
+            {
+                resetDefaultButton.gameObject.SetActive(tab != SettingTab.Account);
+            }
         }
 
         private static void ApplyTabVisual(FigmaImage tabImage, TMP_Text tabText, GameObject underline, GameObject content, bool selected)
@@ -223,6 +251,11 @@ namespace Scavenger.UI
 
         public void OnClickResetDefault()
         {
+            if (_currentTab == SettingTab.Account)
+            {
+                return;
+            }
+
             if (_currentTab == SettingTab.Gameplay)
             {
                 if (languageRow != null)
@@ -281,6 +314,46 @@ namespace Scavenger.UI
             {
                 OutGameUIManager.Instance.GoBack();
             }
+        }
+
+        public void OnClickDeleteAccount()
+        {
+            if (OutGameUIManager.Instance == null)
+            {
+                Debug.LogWarning("[SettingPanel] OutGameUIManager 인스턴스를 찾을 수 없습니다.");
+                return;
+            }
+
+            string message = ResolveLocalized("UI_SETTING_DELETE_ACCOUNT_CONFIRM_TITLE", "정말 삭제하시겠습니까?");
+            string description = ResolveLocalized("UI_SETTING_DELETE_ACCOUNT_CONFIRM_DESC", "현재 기기의 게스트 ID가 초기화되고 로그인 화면으로 이동합니다.");
+            string confirmLabel = ResolveLocalized("UI_SETTING_BTN_DELETE_ACCOUNT", "계정 삭제");
+
+            OutGameUIManager.Instance.ShowDefaultConfirmPopup(
+                message,
+                ExecuteDeleteGuestAccount,
+                description: description,
+                confirmLabel: confirmLabel,
+                cancelLabel: "취소");
+        }
+
+        private static void ExecuteDeleteGuestAccount()
+        {
+            if (NetworkAuthManager.Instance != null)
+            {
+                NetworkAuthManager.Instance.ResetGuestAccount();
+            }
+            else
+            {
+                PlayerPrefs.DeleteKey("Guest_DeviceId");
+                PlayerPrefs.Save();
+            }
+
+            SceneManager.LoadScene("LoginScene");
+        }
+
+        private static string ResolveLocalized(string key, string fallback)
+        {
+            return LocalizationManager.HasKey(key) ? LocalizationManager.Get(key) : fallback;
         }
 
         private void RefreshActionButtonsState()
