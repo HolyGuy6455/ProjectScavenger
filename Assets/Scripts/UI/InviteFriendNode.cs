@@ -15,6 +15,7 @@ namespace Scavenger.UI
         [SerializeField] private TextMeshProUGUI friendLevelText;
         [SerializeField] private Image[] deckMemberImages;
         [SerializeField] private Button selectButton;
+        [SerializeField] private Button profileButton;
 
         private Action<InviteFriendNode> _onSelectedCallback;
         private int _level;
@@ -34,13 +35,27 @@ namespace Scavenger.UI
         {
             if (selectButton == null)
             {
-                selectButton = GetComponentInChildren<Button>(true);
+                var buttons = GetComponentsInChildren<Button>(true);
+                for (int i = 0; i < buttons.Length; i++)
+                {
+                    if (buttons[i] != null && buttons[i] != profileButton)
+                    {
+                        selectButton = buttons[i];
+                        break;
+                    }
+                }
             }
 
             if (selectButton != null)
             {
                 selectButton.onClick.RemoveListener(OnClickNode);
                 selectButton.onClick.AddListener(OnClickNode);
+            }
+
+            if (profileButton != null)
+            {
+                profileButton.onClick.RemoveListener(OnClickProfile);
+                profileButton.onClick.AddListener(OnClickProfile);
             }
         }
 
@@ -108,10 +123,18 @@ namespace Scavenger.UI
                 }
             }
 
-            if (profileImage != null && firstValidSprite != null)
+            if (profileImage != null)
             {
-                profileImage.sprite = firstValidSprite;
-                profileImage.enabled = true;
+                Sprite profileSprite = user != null && user.profileIconId > 0
+                    ? ProfileIconHelper.LoadProfileIconSprite(user.profileIconId)
+                    : null;
+
+                Sprite resolved = profileSprite != null ? profileSprite : firstValidSprite;
+                if (resolved != null)
+                {
+                    profileImage.sprite = resolved;
+                    profileImage.enabled = true;
+                }
             }
 
             RefreshLocalizedTexts();
@@ -193,6 +216,14 @@ namespace Scavenger.UI
         private void OnClickNode()
         {
             _onSelectedCallback?.Invoke(this);
+        }
+
+        private void OnClickProfile()
+        {
+            if (TargetUser != null && TargetUser.id > 0 && OutGameUIManager.Instance != null)
+            {
+                OutGameUIManager.Instance.OpenUserProfile(TargetUser.id);
+            }
         }
     }
 }

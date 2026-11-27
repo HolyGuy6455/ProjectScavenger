@@ -31,7 +31,9 @@ namespace Scavenger.UI
         DefaultConfirm,
         SelectCharacter,
         InviteFriend,
-        DefaultInput
+        Profile,
+        DefaultInput,
+        ProfileIcon
     }
 
     public class OutGameUIManager : MonoBehaviour
@@ -179,7 +181,9 @@ namespace Scavenger.UI
         [SerializeField] private GameObject itemInfoPopupPrefab;
         [SerializeField] private GameObject defaultConfirmPopupPrefab;
         [SerializeField] private GameObject inviteFriendPopupPrefab;
+        [SerializeField] private GameObject profilePopupPrefab;
         [SerializeField] private GameObject defaultInputPopupPrefab;
+        [SerializeField] private GameObject profileIconPopupPrefab;
 
         // [Header("Persistent UI")]
         // [SerializeField] private GameObject persistentPartyListUI; // 파티 리스트 패널
@@ -885,10 +889,18 @@ namespace Scavenger.UI
                 case OutGamePopupType.DefaultConfirm: return defaultConfirmPopupPrefab;
                 case OutGamePopupType.SelectCharacter: return selectCharacterPopupPrefab;
                 case OutGamePopupType.InviteFriend: return inviteFriendPopupPrefab;
+                case OutGamePopupType.Profile:
+                    if (profilePopupPrefab == null)
+                        profilePopupPrefab = Resources.Load<GameObject>("UIPrefabs/Popups/ProfilePopup");
+                    return profilePopupPrefab;
                 case OutGamePopupType.DefaultInput:
                     if (defaultInputPopupPrefab == null)
                         defaultInputPopupPrefab = Resources.Load<GameObject>("UIPrefabs/Popups/DefaultInputPopup");
                     return defaultInputPopupPrefab;
+                case OutGamePopupType.ProfileIcon:
+                    if (profileIconPopupPrefab == null)
+                        profileIconPopupPrefab = Resources.Load<GameObject>("UIPrefabs/Popups/ProfileIconPopup");
+                    return profileIconPopupPrefab;
             }
             return null;
         }
@@ -926,6 +938,12 @@ namespace Scavenger.UI
         public void OnClickGoToLobby() => ShowPanel(OutGamePanelType.MainLobby);
         public void OnClickGoToReadyToBattle() => ShowPanel(OutGamePanelType.ReadyToBattle);
         public void OnClickGoToParty() => ShowPopup<InviteFriendPopup>(OutGamePopupType.InviteFriend);
+        public void OpenMyProfile() => ShowPopup<ProfilePopup>(OutGamePopupType.Profile, p => p.ConfigureForSelf());
+        public void OpenUserProfile(int userId)
+        {
+            if (userId <= 0) return;
+            ShowPopup<ProfilePopup>(OutGamePopupType.Profile, p => p.ConfigureForUser(userId));
+        }
         public void OnClickGoToCharacterDeck() => ShowPanel(OutGamePanelType.CharacterDeck);
         public void OnClickGoToSelectOperation() => ShowPanel(OutGamePanelType.SelectOperation);
         public void OnClickGoToSelectStage() => OpenStageSelect(SelectedStageType);
