@@ -1,7 +1,7 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using TMPro;
 using UnityEngine;
 using UnityEngine.AddressableAssets;
@@ -16,6 +16,8 @@ public static class LocalizationManager
     private static LanguageCode _currentLanguage = LanguageCode.KO;
     private static bool _languageInitialized;
     private static LocalizationFontConfig _fontConfig;
+    private static CancellationTokenSource _loadCts;
+    private static int _loadVersion;
 
     public static bool IsLoaded { get; private set; }
 
@@ -84,9 +86,9 @@ public static class LocalizationManager
         PlayerPrefs.SetInt(PlayerPrefsLanguageKey, (int)language);
         PlayerPrefs.Save();
 
-        if (Application.isPlaying && DataManager.Instance != null)
+        if (Application.isPlaying)
         {
-            DataManager.Instance.StartCoroutine(LoadLanguageAsync(language));
+            LaunchLoadLanguage(language);
         }
         else
         {
@@ -98,37 +100,82 @@ public static class LocalizationManager
         }
     }
 
-    public static IEnumerator LoadLanguageAsync(LanguageCode language)
+    private static async void LaunchLoadLanguage(LanguageCode language)
+    {
+        try
+        {
+            await LoadLanguageAsync(language);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            Debug.LogException(ex);
+        }
+    }
+
+    public static async Awaitable LoadLanguageAsync(LanguageCode language, CancellationToken ct = default)
     {
         EnsureLanguageInitialized();
         _currentLanguage = language;
 
+        int version = ++_loadVersion;
+        CancelAndDisposeCts(ref _loadCts);
+        _loadCts = ct.CanBeCanceled
+            ? CancellationTokenSource.CreateLinkedTokenSource(ct)
+            : new CancellationTokenSource();
+        CancellationToken loadCt = _loadCts.Token;
+
         string address = GetAddressForLanguage(language);
         var handle = Addressables.LoadAssetAsync<TextAsset>(address);
-        yield return handle;
+        try
+        {
+            while (!handle.IsDone)
+            {
+                await Awaitable.NextFrameAsync(loadCt);
+            }
+            loadCt.ThrowIfCancellationRequested();
 
-        if (handle.Status == AsyncOperationStatus.Succeeded && handle.Result != null)
-        {
-            ParseEncryptedLocalizationData(handle.Result.bytes);
-            IsLoaded = true;
-            Debug.Log($"[LocalizationManager] Loaded '{address}' ({_table.Count} keys).");
-        }
-        else
-        {
-            Debug.LogWarning($"[LocalizationManager] Failed to load '{address}' via Addressables. Falling back if available.");
+            if (version != _loadVersion)
+            {
+                return;
+            }
+
+            if (handle.Status == AsyncOperationStatus.Succeeded && handle.Result != null)
+            {
+                ParseEncryptedLocalizationData(handle.Result.bytes);
+                IsLoaded = true;
+                Debug.Log($"[LocalizationManager] Loaded '{address}' ({_table.Count} keys).");
+            }
+            else
+            {
+                Debug.LogWarning($"[LocalizationManager] Failed to load '{address}' via Addressables. Falling back if available.");
 #if UNITY_EDITOR
-            ReloadEditorTsvCache();
-            ApplyEditorCacheToRuntimeTable(language);
-            IsLoaded = true;
+                ReloadEditorTsvCache();
+                ApplyEditorCacheToRuntimeTable(language);
+                IsLoaded = true;
 #endif
-        }
+            }
 
-        if (handle.IsValid())
+            OnLanguageChanged?.Invoke();
+        }
+        finally
         {
-            Addressables.Release(handle);
+            if (handle.IsValid())
+            {
+                Addressables.Release(handle);
+            }
         }
+    }
 
-        OnLanguageChanged?.Invoke();
+    private static void CancelAndDisposeCts(ref CancellationTokenSource cts)
+    {
+        var old = cts;
+        cts = null;
+        if (old == null) return;
+        old.Cancel();
+        old.Dispose();
     }
 
     public static void ParseEncryptedLocalizationData(byte[] encryptedBytes)

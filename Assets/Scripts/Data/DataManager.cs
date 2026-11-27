@@ -1,15 +1,19 @@
-using UnityEngine;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Collections;
+using System.Threading;
+using Scavenger.Story;
+using UnityEngine;
 using UnityEngine.AddressableAssets;
 using UnityEngine.ResourceManagement.AsyncOperations;
+
 public class DataManager : MonoBehaviour
 {
     public static DataManager Instance { get; private set; }
     [SerializeField] private bool loadOnAwake = true;
     private bool initialLoadStarted;
+    private CancellationTokenSource _loadCts;
 
     // 카테고리별로 데이터를 분리하여 저장하는 이중 딕셔너리
     // 구조: <Category, <ID, IData>>
@@ -34,37 +38,61 @@ public class DataManager : MonoBehaviour
         if (loadOnAwake) BeginInitialDataLoad();
     }
 
+    private void OnDestroy()
+    {
+        CancelAndDisposeCts(ref _loadCts);
+    }
+
     public void BeginInitialDataLoad()
     {
         if (initialLoadStarted || IsDataLoaded) return;
         initialLoadStarted = true;
-        StartCoroutine(LoadAllInitialDataAsync());
+        CancelAndDisposeCts(ref _loadCts);
+        _loadCts = CancellationTokenSource.CreateLinkedTokenSource(destroyCancellationToken);
+        RunInitialDataLoadAsync(_loadCts.Token);
+    }
+
+    private async void RunInitialDataLoadAsync(CancellationToken ct)
+    {
+        try
+        {
+            await LoadAllInitialDataAsync(ct);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            Debug.LogException(ex);
+        }
     }
 
     /// <summary>
     /// 게임 시작에 필요한 초기 데이터들을 일괄 비동기 로드하는 매서드입니다.
     /// </summary>
-    public IEnumerator LoadAllInitialDataAsync()
+    public async Awaitable LoadAllInitialDataAsync(CancellationToken ct = default)
     {
+        using var linkedCts = LinkDestroyToken(ct, out CancellationToken effectiveCt);
         IsDataLoaded = false;
 
         // 어드레서블 주소(Address)는 에디터에서 세팅한 주소(보통 확장자가 빠진 이름)를 사용합니다.
-        yield return StartCoroutine(LocalizationManager.LoadLanguageAsync(LocalizationManager.CurrentLanguage));
-        yield return StartCoroutine(LoadDataAsync<AmmoDataList, AmmoData>("Ammo", "AmmoData"));
-        yield return StartCoroutine(LoadDataAsync<BuffDataList, BuffData>("Buff", "BuffData"));
-        yield return StartCoroutine(LoadDataAsync<ItemDataList, ItemData>("Item", "ItemData"));
-        yield return StartCoroutine(LoadDataAsync<UserCurrencyDataList, UserCurrencyData>("UserCurrency", "UserCurrencyData"));
-        yield return StartCoroutine(LoadDataAsync<CharDataList, CharData>("Char", "CharData"));
-        yield return StartCoroutine(LoadDataAsync<SkillDataList, SkillData>("Skill", "SkillData"));
-        yield return StartCoroutine(LoadDataAsync<LootDataList, LootData>("Loot", "LootData"));
-        yield return StartCoroutine(LoadDataAsync<EnemyDataList, EnemyData>("Enemy", "EnemyData"));
-        yield return StartCoroutine(LoadDataAsync<ObstacleDataList, ObstacleData>("Obstacle", "ObstacleData"));
-        yield return StartCoroutine(LoadDataAsync<LevelDataList, LevelData>("Level", "LevelData"));
-        yield return StartCoroutine(LoadDataAsync<QuestDataList, QuestData>("Quest", "QuestData"));
-        yield return StartCoroutine(LoadDataAsync<StageDataList, StageData>("Stage", "StageData"));
+        await LocalizationManager.LoadLanguageAsync(LocalizationManager.CurrentLanguage, effectiveCt);
+        await LoadDataAsync<AmmoDataList, AmmoData>("Ammo", "AmmoData", effectiveCt);
+        await LoadDataAsync<BuffDataList, BuffData>("Buff", "BuffData", effectiveCt);
+        await LoadDataAsync<ItemDataList, ItemData>("Item", "ItemData", effectiveCt);
+        await LoadDataAsync<UserCurrencyDataList, UserCurrencyData>("UserCurrency", "UserCurrencyData", effectiveCt);
+        await LoadDataAsync<CharDataList, CharData>("Char", "CharData", effectiveCt);
+        await LoadDataAsync<SkillDataList, SkillData>("Skill", "SkillData", effectiveCt);
+        await LoadDataAsync<LootDataList, LootData>("Loot", "LootData", effectiveCt);
+        await LoadDataAsync<EnemyDataList, EnemyData>("Enemy", "EnemyData", effectiveCt);
+        await LoadDataAsync<ObstacleDataList, ObstacleData>("Obstacle", "ObstacleData", effectiveCt);
+        await LoadDataAsync<LevelDataList, LevelData>("Level", "LevelData", effectiveCt);
+        await LoadDataAsync<QuestDataList, QuestData>("Quest", "QuestData", effectiveCt);
+        await LoadDataAsync<StageDataList, StageData>("Stage", "StageData", effectiveCt);
+        await LoadDataAsync<StoryDataList, StoryData>("Story", "StoryData", effectiveCt);
 
         // 몹 그룹 데이터 로드 (하나로 합쳐진 어드레서블 'MobGroupData' 파일 사용)
-        yield return StartCoroutine(LoadMobGroupsAsync());
+        await LoadMobGroupsAsync(effectiveCt);
 
         InjectDataRelations();
 
@@ -94,37 +122,46 @@ public class DataManager : MonoBehaviour
     /// <summary>
     /// 어드레서블 "MobGroupData" 파일을 비동기로 로드하고 복호화하여 파싱합니다.
     /// </summary>
-    public IEnumerator LoadMobGroupsAsync()
+    public async Awaitable LoadMobGroupsAsync(CancellationToken ct = default)
     {
         allMobGroups.Clear();
-        
-        var handle = Addressables.LoadAssetAsync<TextAsset>("MobGroupData");
-        yield return handle;
+        using var linkedCts = LinkDestroyToken(ct, out CancellationToken effectiveCt);
 
-        if (handle.Status == AsyncOperationStatus.Succeeded && handle.Result != null)
+        var handle = Addressables.LoadAssetAsync<TextAsset>("MobGroupData");
+        try
         {
-            try
+            await WaitForHandleAsync(handle, effectiveCt);
+
+            if (handle.Status == AsyncOperationStatus.Succeeded && handle.Result != null)
             {
-                string decryptedJson = CryptoUtility.Decrypt(handle.Result.bytes);
-                MobGroupDataList dataList = JsonUtility.FromJson<MobGroupDataList>(decryptedJson);
-                
-                if (dataList != null && dataList.Groups != null)
+                try
                 {
-                    allMobGroups = dataList.Groups;
-                    Debug.Log($"[DataManager] Successfully loaded {allMobGroups.Count} Mob Groups from Addressables.");
+                    string decryptedJson = CryptoUtility.Decrypt(handle.Result.bytes);
+                    MobGroupDataList dataList = JsonUtility.FromJson<MobGroupDataList>(decryptedJson);
+
+                    if (dataList != null && dataList.Groups != null)
+                    {
+                        allMobGroups = dataList.Groups;
+                        Debug.Log($"[DataManager] Successfully loaded {allMobGroups.Count} Mob Groups from Addressables.");
+                    }
+                }
+                catch (Exception e)
+                {
+                    Debug.LogError($"[DataManager] Failed to parse MobGroupData: {e.Message}");
                 }
             }
-            catch (System.Exception e)
+            else
             {
-                Debug.LogError($"[DataManager] Failed to parse MobGroupData: {e.Message}");
+                Debug.LogWarning("[DataManager] Failed to load MobGroupData via Addressables.");
             }
         }
-        else
+        finally
         {
-            Debug.LogWarning($"[DataManager] Failed to load MobGroupData via Addressables.");
+            if (handle.IsValid())
+            {
+                Addressables.Release(handle);
+            }
         }
-
-        Addressables.Release(handle);
     }
 
     /// <summary>
@@ -150,30 +187,119 @@ public class DataManager : MonoBehaviour
             return null;
         }
 
-        int randomIndex = Random.Range(0, validGroups.Count);
+        int randomIndex = UnityEngine.Random.Range(0, validGroups.Count);
         return validGroups[randomIndex];
     }
 
     /// <summary>
     /// 어드레서블을 이용해 데이터를 비동기 로드합니다.
     /// </summary>
-    public IEnumerator LoadDataAsync<TList, TData>(string category, string address) 
-        where TList : IDataList<TData> 
+    public async Awaitable LoadDataAsync<TList, TData>(string category, string address, CancellationToken ct = default)
+        where TList : IDataList<TData>
         where TData : class, IData
     {
+        using var linkedCts = LinkDestroyToken(ct, out CancellationToken effectiveCt);
+
         var handle = Addressables.LoadAssetAsync<TextAsset>(address);
-        yield return handle;
-
-        if (handle.Status == AsyncOperationStatus.Succeeded && handle.Result != null)
+        try
         {
-            ParseEncryptedData<TList, TData>(category, handle.Result.bytes);
+            await WaitForHandleAsync(handle, effectiveCt);
+
+            if (handle.Status == AsyncOperationStatus.Succeeded && handle.Result != null)
+            {
+                ParseEncryptedData<TList, TData>(category, handle.Result.bytes);
+            }
+            else
+            {
+                Debug.LogError($"[DataManager] Addressable load failed for address: {address}");
+            }
         }
-        else
+        finally
         {
-            Debug.LogError($"[DataManager] Addressable load failed for address: {address}");
+            if (handle.IsValid())
+            {
+                Addressables.Release(handle);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 어드레서블에서 개별 스토리 스크립트("StoryScript_{scriptId}")를 비동기로 로드 및 복호화합니다.
+    /// </summary>
+    public async Awaitable<StoryScriptData> LoadStoryScriptAsync(string scriptId, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(scriptId))
+        {
+            Debug.LogWarning("[DataManager] LoadStoryScriptAsync called with empty scriptId.");
+            return null;
         }
 
-        Addressables.Release(handle);
+        using var linkedCts = LinkDestroyToken(ct, out CancellationToken effectiveCt);
+
+        string address = $"StoryScript_{scriptId}";
+        var handle = Addressables.LoadAssetAsync<TextAsset>(address);
+        try
+        {
+            await WaitForHandleAsync(handle, effectiveCt);
+
+            StoryScriptData script = null;
+            if (handle.Status == AsyncOperationStatus.Succeeded && handle.Result != null)
+            {
+                try
+                {
+                    string decryptedJson = CryptoUtility.Decrypt(handle.Result.bytes);
+                    script = JsonUtility.FromJson<StoryScriptData>(decryptedJson);
+                }
+                catch (Exception e)
+                {
+                    Debug.LogError($"[DataManager] Failed to parse story script '{address}': {e.Message}");
+                }
+            }
+            else
+            {
+                Debug.LogError($"[DataManager] Addressable load failed for story script: {address}");
+            }
+
+            return script;
+        }
+        finally
+        {
+            if (handle.IsValid())
+            {
+                Addressables.Release(handle);
+            }
+        }
+    }
+
+    private CancellationTokenSource LinkDestroyToken(CancellationToken ct, out CancellationToken effectiveCt)
+    {
+        if (!ct.CanBeCanceled)
+        {
+            effectiveCt = destroyCancellationToken;
+            return null;
+        }
+
+        var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, destroyCancellationToken);
+        effectiveCt = linked.Token;
+        return linked;
+    }
+
+    private static async Awaitable WaitForHandleAsync(AsyncOperationHandle<TextAsset> handle, CancellationToken ct)
+    {
+        while (!handle.IsDone)
+        {
+            await Awaitable.NextFrameAsync(ct);
+        }
+        ct.ThrowIfCancellationRequested();
+    }
+
+    private static void CancelAndDisposeCts(ref CancellationTokenSource cts)
+    {
+        var old = cts;
+        cts = null;
+        if (old == null) return;
+        old.Cancel();
+        old.Dispose();
     }
 
     private void ParseEncryptedData<TList, TData>(string category, byte[] encryptedBytes)

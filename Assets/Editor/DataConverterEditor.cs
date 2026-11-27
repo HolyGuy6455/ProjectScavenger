@@ -176,6 +176,7 @@ public class DataConverterEditor : EditorWindow
             System.IO.File.Copy(clientJsonPath + "CharLvl.json", serverResourcesPath + "CharLvl.json", true);
             System.IO.File.Copy(clientJsonPath + "Level.json", serverResourcesPath + "Level.json", true);
             System.IO.File.Copy(clientJsonPath + "Quest.json", serverResourcesPath + "Quest.json", true);
+            System.IO.File.Copy(clientJsonPath + "Story.json", serverResourcesPath + "Story.json", true);
 
             Debug.Log($"[DataConverter] Master data successfully copied to server: {serverResourcesPath}");
         }
@@ -452,6 +453,8 @@ public class DataConverterEditor : EditorWindow
             ("UserCurrency Data", () => ConvertData<UserCurrencyDataList, UserCurrencyData>("UserCurrency", "Scavenger - UserCurrency.tsv")),
             ("Quest Data", ConvertQuestDataStatic),
             ("Stage Data", () => ConvertData<StageDataList, StageData>("Stage", "Scavenger - Stage.tsv")),
+            ("Story Data", ConvertStoryDataStatic),
+            ("Story Scripts (JSON → Bytes)", ConvertStoryScriptsStatic),
             ("Localization (KO/EN/JA)", LocalizationEditorUtility.ConvertLocalizationTsvToBytes),
             ("MobGroup (JSON → Bytes)", ConvertMobGroupDataStatic)
         };
@@ -646,6 +649,8 @@ public class DataConverterEditor : EditorWindow
         ConvertData<SkillDataList, SkillData>("Skill", "Scavenger - Skill.tsv");
         ConvertQuestDataStatic();
         ConvertData<StageDataList, StageData>("Stage", "Scavenger - Stage.tsv");
+        ConvertStoryDataStatic();
+        ConvertStoryScriptsStatic();
 
         ConvertData<LootDataList, LootData>("Loot", "Scavenger - Loot.tsv");
         ConvertData<EnemyDataList, EnemyData>("Enemy", "Scavenger - Enemy.tsv");
@@ -707,96 +712,291 @@ public class DataConverterEditor : EditorWindow
         ConvertData<QuestDataList, QuestData>("Quest", "Scavenger - Quest.tsv", ParseQuestTsv, ExportQuestJson);
     }
 
-    private static List<QuestData> ParseQuestTsv(string tsvContent)
+    private static void ConvertStoryDataStatic()
     {
-        var quests = new List<QuestData>();
-        string[] lines = tsvContent.Split(new[] { '\r', '\n' }, System.StringSplitOptions.RemoveEmptyEntries);
-        if (lines.Length < 2) return quests;
+        ConvertData<StoryDataList, StoryData>("Story", "Scavenger - Story.tsv", ParseStoryTsv);
+    }
 
-        string[] headers = lines[0].Split('\t');
+    public static void ConvertStoryScriptsStatic()
+    {
+        string folderPath = Path.Combine(Application.dataPath, "GameData", "Stories");
+        if (!Directory.Exists(folderPath))
+        {
+            Debug.Log($"[DataConverter] Story scripts folder not found, skipping: {folderPath}");
+            return;
+        }
+
+        string[] files = Directory.GetFiles(folderPath, "*.json");
+        if (files.Length == 0)
+        {
+            Debug.Log($"[DataConverter] No story script JSON files found in: {folderPath}");
+            return;
+        }
+
+        string outDir = Path.Combine(Application.dataPath, "Resources_moved", "Data", "Stories");
+        if (!Directory.Exists(outDir))
+        {
+            Directory.CreateDirectory(outDir);
+        }
+
+        var convertedAssets = new List<(string assetPath, string address)>();
+        foreach (string file in files)
+        {
+            string json = File.ReadAllText(file);
+            var script = JsonUtility.FromJson<Scavenger.Story.StoryScriptData>(json);
+            if (script == null)
+            {
+                throw new System.FormatException($"Failed to parse story script JSON: {file}");
+            }
+
+            if (string.IsNullOrWhiteSpace(script.scriptId))
+            {
+                script.scriptId = Path.GetFileNameWithoutExtension(file);
+            }
+
+            string normalizedJson = JsonUtility.ToJson(script);
+            byte[] encryptedBytes = CryptoUtility.Encrypt(normalizedJson);
+            string fileName = $"StoryScript_{script.scriptId}.bytes";
+            string savePath = Path.Combine(outDir, fileName);
+            File.WriteAllBytes(savePath, encryptedBytes);
+
+            convertedAssets.Add(($"Assets/Resources_moved/Data/Stories/{fileName}", $"StoryScript_{script.scriptId}"));
+        }
+
+        AssetDatabase.Refresh();
+        foreach (var (assetPath, address) in convertedAssets)
+        {
+            RegisterDataAssetInAddressables(assetPath, address);
+        }
+        AssetDatabase.SaveAssets();
+
+        Debug.Log($"[DataConverter] Successfully converted {convertedAssets.Count} story scripts to: {outDir}");
+    }
+
+    private static void TryCollectSlotNumber(string header, string prefix, SortedSet<int> slots)
+    {
+        if (slots != null
+            && header.StartsWith(prefix, System.StringComparison.OrdinalIgnoreCase)
+            && int.TryParse(header.Substring(prefix.Length), out int slot) && slot > 0)
+        {
+            slots.Add(slot);
+        }
+    }
+
+    private static Dictionary<string, int> BuildTsvColumnMap(
+        string headerLine,
+        SortedSet<int> rewardSlots,
+        SortedSet<int> unlockCostSlots = null)
+    {
+        string[] headers = headerLine.Split('\t');
         var columns = new Dictionary<string, int>(System.StringComparer.OrdinalIgnoreCase);
-        var rewardSlots = new SortedSet<int>();
         for (int i = 0; i < headers.Length; i++)
         {
             string header = headers[i].Trim().TrimStart('\uFEFF');
             if (header.StartsWith("#")) continue;
             columns[header] = i;
-            if (header.StartsWith("rewardType_", System.StringComparison.OrdinalIgnoreCase)
-                && int.TryParse(header.Substring("rewardType_".Length), out int slot) && slot > 0)
-            {
-                rewardSlots.Add(slot);
-            }
+            TryCollectSlotNumber(header, "rewardType_", rewardSlots);
+            TryCollectSlotNumber(header, "unlockCostType_", unlockCostSlots);
         }
+        return columns;
+    }
 
-        foreach (string required in new[] { "id", "name", "desc", "cycleType", "targetType", "targetId", "targetCount" })
+    private static void ValidateTypedCountSlotColumns(
+        Dictionary<string, int> columns,
+        SortedSet<int> slots,
+        string tableName,
+        string slotLabel,
+        string idPrefix,
+        string countPrefix)
+    {
+        foreach (int slot in slots)
+        {
+            if (!columns.ContainsKey($"{idPrefix}{slot}") || !columns.ContainsKey($"{countPrefix}{slot}"))
+                throw new System.FormatException($"{tableName} TSV {slotLabel} slot {slot} is missing its ID or count column.");
+        }
+    }
+
+    private static string ReadTsvCell(Dictionary<string, int> columns, string[] values, string column)
+    {
+        return columns.TryGetValue(column, out int index) && index < values.Length
+            ? values[index].Trim() : string.Empty;
+    }
+
+    private static int ReadTsvInt(Dictionary<string, int> columns, string[] values, string column)
+    {
+        string value = ReadTsvCell(columns, values, column);
+        return string.IsNullOrEmpty(value) || value == "_" ? 0
+            : int.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private static T[] ReadTypedCountSlots<T>(
+        Dictionary<string, int> columns,
+        string[] values,
+        SortedSet<int> slots,
+        string slotLabel,
+        string typePrefix,
+        string idPrefix,
+        string countPrefix,
+        System.Func<string, int, int, T> factory)
+    {
+        var entries = new List<T>();
+        foreach (int slot in slots)
+        {
+            string type = ReadTsvCell(columns, values, $"{typePrefix}{slot}");
+            int entryId = ReadTsvInt(columns, values, $"{idPrefix}{slot}");
+            int count = ReadTsvInt(columns, values, $"{countPrefix}{slot}");
+            if ((string.IsNullOrEmpty(type) || type == "_") && entryId == 0 && count == 0) continue;
+            if (string.IsNullOrEmpty(type) || type == "_" || entryId <= 0 || count <= 0)
+                throw new System.FormatException($"Incomplete {slotLabel} in slot {slot}.");
+            if (type != "USER_ITEM" && type != "ITEM")
+                throw new System.FormatException($"Invalid {slotLabel} type '{type}' in slot {slot}.");
+            entries.Add(factory(type, entryId, count));
+        }
+        return entries.ToArray();
+    }
+
+    private static QuestReward[] ReadRewardSlots(Dictionary<string, int> columns, string[] values, SortedSet<int> rewardSlots)
+    {
+        return ReadTypedCountSlots(
+            columns,
+            values,
+            rewardSlots,
+            "reward",
+            "rewardType_",
+            "rewardId_",
+            "rewardItemCount_",
+            (type, id, count) => new QuestReward { Type = type, Id = id, Count = count });
+    }
+
+    private static StoryUnlockCost[] ReadUnlockCostSlots(Dictionary<string, int> columns, string[] values, SortedSet<int> costSlots)
+    {
+        return ReadTypedCountSlots(
+            columns,
+            values,
+            costSlots,
+            "unlockCost",
+            "unlockCostType_",
+            "unlockCostId_",
+            "unlockCostCount_",
+            (type, id, count) => new StoryUnlockCost { Type = type, Id = id, Count = count });
+    }
+
+    private static List<StoryData> ParseStoryTsv(string tsvContent)
+    {
+        var stories = new List<StoryData>();
+        string[] lines = tsvContent.Split(new[] { '\r', '\n' }, System.StringSplitOptions.RemoveEmptyEntries);
+        if (lines.Length < 2) return stories;
+
+        var rewardSlots = new SortedSet<int>();
+        var unlockCostSlots = new SortedSet<int>();
+        var columns = BuildTsvColumnMap(lines[0], rewardSlots, unlockCostSlots);
+
+        foreach (string required in new[] { "id", "chapterId", "episodeIndex", "scriptId", "title", "subtitle", "summary" })
         {
             if (!columns.ContainsKey(required))
-                throw new System.FormatException($"Quest TSV is missing required column '{required}'.");
+                throw new System.FormatException($"Story TSV is missing required column '{required}'.");
         }
-        foreach (int slot in rewardSlots)
-        {
-            if (!columns.ContainsKey($"rewardId_{slot}") || !columns.ContainsKey($"rewardItemCount_{slot}"))
-                throw new System.FormatException($"Quest TSV reward slot {slot} is missing its ID or count column.");
-        }
+        ValidateTypedCountSlotColumns(columns, rewardSlots, "Story", "reward", "rewardId_", "rewardItemCount_");
+        ValidateTypedCountSlotColumns(columns, unlockCostSlots, "Story", "unlockCost", "unlockCostId_", "unlockCostCount_");
 
         var ids = new HashSet<int>();
         for (int i = 1; i < lines.Length; i++)
         {
             if (string.IsNullOrWhiteSpace(lines[i])) continue;
             string[] values = lines[i].Split('\t');
-            string ReadCell(string column) => columns.TryGetValue(column, out int index) && index < values.Length
-                ? values[index].Trim() : string.Empty;
-            int ReadInt(string column)
+            try
             {
-                string value = ReadCell(column);
-                return string.IsNullOrEmpty(value) || value == "_" ? 0
-                    : int.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
+                int id = ReadTsvInt(columns, values, "id");
+                if (id <= 0 || !ids.Add(id))
+                    throw new System.FormatException($"Invalid or duplicate story ID {id}.");
+
+                int chapterId = ReadTsvInt(columns, values, "chapterId");
+                int episodeIndex = ReadTsvInt(columns, values, "episodeIndex");
+                string scriptId = ReadTsvCell(columns, values, "scriptId");
+                if (chapterId <= 0 || episodeIndex <= 0)
+                    throw new System.FormatException($"chapterId and episodeIndex must be positive (got {chapterId}, {episodeIndex}).");
+                if (string.IsNullOrEmpty(scriptId))
+                    throw new System.FormatException("scriptId cannot be empty.");
+
+                stories.Add(new StoryData
+                {
+                    id = id,
+                    chapterId = chapterId,
+                    episodeIndex = episodeIndex,
+                    scriptId = scriptId,
+                    title = ReadTsvCell(columns, values, "title"),
+                    subtitle = ReadTsvCell(columns, values, "subtitle"),
+                    summary = ReadTsvCell(columns, values, "summary"),
+                    excerpt = ReadTsvCell(columns, values, "excerpt"),
+                    excerptSource = ReadTsvCell(columns, values, "excerptSource"),
+                    preStoryId = ReadTsvInt(columns, values, "preStoryId"),
+                    requiredStageId = ReadTsvInt(columns, values, "requiredStageId"),
+                    unlockCosts = ReadUnlockCostSlots(columns, values, unlockCostSlots),
+                    rewards = ReadRewardSlots(columns, values, rewardSlots)
+                });
             }
+            catch (System.Exception e)
+            {
+                throw new System.FormatException($"Story TSV row {i + 1}: {e.Message}", e);
+            }
+        }
+        return stories;
+    }
+
+    private static List<QuestData> ParseQuestTsv(string tsvContent)
+    {
+        var quests = new List<QuestData>();
+        string[] lines = tsvContent.Split(new[] { '\r', '\n' }, System.StringSplitOptions.RemoveEmptyEntries);
+        if (lines.Length < 2) return quests;
+
+        var rewardSlots = new SortedSet<int>();
+        var columns = BuildTsvColumnMap(lines[0], rewardSlots);
+
+        foreach (string required in new[] { "id", "name", "desc", "cycleType", "targetType", "targetId", "targetCount" })
+        {
+            if (!columns.ContainsKey(required))
+                throw new System.FormatException($"Quest TSV is missing required column '{required}'.");
+        }
+        ValidateTypedCountSlotColumns(columns, rewardSlots, "Quest", "reward", "rewardId_", "rewardItemCount_");
+
+        var ids = new HashSet<int>();
+        for (int i = 1; i < lines.Length; i++)
+        {
+            if (string.IsNullOrWhiteSpace(lines[i])) continue;
+            string[] values = lines[i].Split('\t');
 
             try
             {
                 QuestCycleType cycle;
-                switch (ReadCell("cycleType").ToUpperInvariant())
+                switch (ReadTsvCell(columns, values, "cycleType").ToUpperInvariant())
                 {
                     // The client calls one-time quests MAIN; the TSV and server call them ONCE.
                     case "ONCE": cycle = QuestCycleType.MAIN; break;
                     case "DAILY": cycle = QuestCycleType.DAILY; break;
                     case "WEEKLY": cycle = QuestCycleType.WEEKLY; break;
-                    default: throw new System.FormatException($"Unknown quest cycle '{ReadCell("cycleType")}'.");
+                    default: throw new System.FormatException($"Unknown quest cycle '{ReadTsvCell(columns, values, "cycleType")}'.");
                 }
 
-                var rewards = new List<QuestReward>();
-                foreach (int slot in rewardSlots)
-                {
-                    string type = ReadCell($"rewardType_{slot}");
-                    int rewardId = ReadInt($"rewardId_{slot}");
-                    int count = ReadInt($"rewardItemCount_{slot}");
-                    if ((string.IsNullOrEmpty(type) || type == "_") && rewardId == 0 && count == 0) continue;
-                    if (string.IsNullOrEmpty(type) || type == "_" || rewardId <= 0 || count <= 0)
-                        throw new System.FormatException($"Incomplete reward in slot {slot}.");
-                    rewards.Add(new QuestReward { Type = type, Id = rewardId, Count = count });
-                }
-
-                int id = ReadInt("id");
+                int id = ReadTsvInt(columns, values, "id");
                 if (id <= 0 || !ids.Add(id))
                     throw new System.FormatException($"Invalid or duplicate quest ID {id}.");
 
                 quests.Add(new QuestData
                 {
                     id = id,
-                    isComplete = ReadCell("isComplete"),
-                    Name = ReadCell("name"),
-                    Desc = ReadCell("desc"),
+                    isComplete = ReadTsvCell(columns, values, "isComplete"),
+                    Name = ReadTsvCell(columns, values, "name"),
+                    Desc = ReadTsvCell(columns, values, "desc"),
                     CycleType = cycle,
-                    PreQuestId = ReadInt("preQuestId"),
-                    TargetType = ReadInt("targetType"),
-                    TargetId = ReadInt("targetId"),
-                    TargetCount = ReadInt("targetCount"),
-                    Rewards = rewards.ToArray(),
-                    Shortcut = ReadCell("shortcut"),
-                    ShortcutValue = ReadCell("shortcut_value"),
-                    StartDate = ReadCell("start_date"),
-                    EndDate = ReadCell("end_date")
+                    PreQuestId = ReadTsvInt(columns, values, "preQuestId"),
+                    TargetType = ReadTsvInt(columns, values, "targetType"),
+                    TargetId = ReadTsvInt(columns, values, "targetId"),
+                    TargetCount = ReadTsvInt(columns, values, "targetCount"),
+                    Rewards = ReadRewardSlots(columns, values, rewardSlots),
+                    Shortcut = ReadTsvCell(columns, values, "shortcut"),
+                    ShortcutValue = ReadTsvCell(columns, values, "shortcut_value"),
+                    StartDate = ReadTsvCell(columns, values, "start_date"),
+                    EndDate = ReadTsvCell(columns, values, "end_date")
                 });
             }
             catch (System.Exception e)
