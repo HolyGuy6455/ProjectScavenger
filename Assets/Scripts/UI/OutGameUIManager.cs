@@ -30,7 +30,8 @@ namespace Scavenger.UI
         ItemInfo,
         DefaultConfirm,
         SelectCharacter,
-        InviteFriend
+        InviteFriend,
+        DefaultInput
     }
 
     public class OutGameUIManager : MonoBehaviour
@@ -178,6 +179,7 @@ namespace Scavenger.UI
         [SerializeField] private GameObject itemInfoPopupPrefab;
         [SerializeField] private GameObject defaultConfirmPopupPrefab;
         [SerializeField] private GameObject inviteFriendPopupPrefab;
+        [SerializeField] private GameObject defaultInputPopupPrefab;
 
         // [Header("Persistent UI")]
         // [SerializeField] private GameObject persistentPartyListUI; // 파티 리스트 패널
@@ -657,6 +659,24 @@ namespace Scavenger.UI
                 popup => popup.Configure(message, onConfirm, onCancel, description, confirmLabel, cancelLabel));
         }
 
+        public DefaultInputPopup ShowDefaultInputPopup(
+            string title,
+            Action<string> onConfirm,
+            string initialText = "",
+            string placeholder = "",
+            int characterLimit = 20,
+            string description = null,
+            Func<string, string> validator = null,
+            Action onCancel = null,
+            string confirmLabel = "확인",
+            string cancelLabel = "취소",
+            InputCharacterFilter inputFilter = null,
+            bool closeOnConfirm = true)
+        {
+            return ShowPopup<DefaultInputPopup>(OutGamePopupType.DefaultInput,
+                popup => popup.Configure(title, onConfirm, initialText, placeholder, characterLimit, description, validator, onCancel, confirmLabel, cancelLabel, inputFilter, closeOnConfirm));
+        }
+
         // 공용 오버레이의 토스트 대기열을 사용해 로딩 중에도 메시지가 가려지지 않게 합니다.
         public ToastPopup ShowToast(string message, float? duration = null)
         {
@@ -865,6 +885,10 @@ namespace Scavenger.UI
                 case OutGamePopupType.DefaultConfirm: return defaultConfirmPopupPrefab;
                 case OutGamePopupType.SelectCharacter: return selectCharacterPopupPrefab;
                 case OutGamePopupType.InviteFriend: return inviteFriendPopupPrefab;
+                case OutGamePopupType.DefaultInput:
+                    if (defaultInputPopupPrefab == null)
+                        defaultInputPopupPrefab = Resources.Load<GameObject>("UIPrefabs/Popups/DefaultInputPopup");
+                    return defaultInputPopupPrefab;
             }
             return null;
         }
