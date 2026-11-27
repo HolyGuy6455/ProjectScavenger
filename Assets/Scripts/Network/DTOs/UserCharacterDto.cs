@@ -90,6 +90,7 @@ namespace Scavenger.Network.DTOs
     {
         public List<UserCurrencyDto> userCurrencys;
         public List<UserCurrencyDto> gameItems;
+        public List<int> clearedStageIds;
         public int stamina;
         public int maxStamina;
         public int nextStaminaRecoverySeconds;

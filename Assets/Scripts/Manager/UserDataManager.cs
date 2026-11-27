@@ -13,6 +13,7 @@ public class UserDataManager : MonoBehaviour
     public int[] SelectedDeck { get; private set; } = new int[4];
     public Dictionary<int, int> OwnedUserCurrencys { get; private set; } = new Dictionary<int, int>();
     public Dictionary<int, int> OwnedGameItems { get; private set; } = new Dictionary<int, int>();
+    private readonly HashSet<int> _clearedStageIds = new HashSet<int>();
     public bool HasLoadedCharacterData { get; private set; }
     public bool HasLoadedItemData { get; private set; }
     public bool IsInitialDataLoaded => HasLoadedCharacterData && HasLoadedItemData;
@@ -67,6 +68,7 @@ public class UserDataManager : MonoBehaviour
             HasLoadedItemData = false;
             InitialDataError = null;
             MyProfile = null;
+            _clearedStageIds.Clear();
             // 로그인 직후 최초 데이터 로딩은 로그인 화면에서 안내합니다.
             FetchCharacterList(showLoading: false);
             FetchItemList(showLoading: false);
@@ -302,6 +304,9 @@ public class UserDataManager : MonoBehaviour
             OwnedGameItems.Clear();
             if (response.gameItems != null)
                 foreach (var item in response.gameItems) OwnedGameItems[item.itemId] = item.amount;
+            _clearedStageIds.Clear();
+            if (response.clearedStageIds != null)
+                foreach (int stageId in response.clearedStageIds) _clearedStageIds.Add(stageId);
             SyncStamina(response.stamina, response.maxStamina, response.nextStaminaRecoverySeconds);
             HasLoadedItemData = true;
             if (IsInitialDataLoaded) InitialDataError = null;
@@ -332,6 +337,8 @@ public class UserDataManager : MonoBehaviour
         return 0;
     }
 
+    public bool IsStageCleared(int stageId) => _clearedStageIds.Contains(stageId);
+
     public void UpdateGameItems(List<UserCurrencyDto> updatedItems)
     {
         if (updatedItems == null || updatedItems.Count == 0) return;
@@ -345,17 +352,17 @@ public class UserDataManager : MonoBehaviour
         OnItemDataUpdated?.Invoke();
     }
 
-    public void ApplyQuestReward(QuestRewardResponse response)
+    /// <summary>
+    /// 서버가 돌려준 차감/지급 후 최종 보유 수량을 로컬 캐시에 반영하고 변경된 그룹 이벤트만 발생시킵니다.
+    /// </summary>
+    public void ApplyBalanceUpdates(List<UserCurrencyDto> updatedCurrencies, List<UserCurrencyDto> updatedGameItems)
     {
-        if (response == null) return;
-
         bool currencyUpdated = false;
         bool gameItemsUpdated = false;
 
-        // 보상 응답의 amount는 지급량이 아니라 지급 후 보유 수량입니다.
-        if (response.addedItems != null)
+        if (updatedCurrencies != null)
         {
-            foreach (var item in response.addedItems)
+            foreach (var item in updatedCurrencies)
             {
                 if (item == null) continue;
                 OwnedUserCurrencys[item.itemId] = item.amount;
@@ -363,9 +370,9 @@ public class UserDataManager : MonoBehaviour
             }
         }
 
-        if (response.addedGameItems != null)
+        if (updatedGameItems != null)
         {
-            foreach (var item in response.addedGameItems)
+            foreach (var item in updatedGameItems)
             {
                 if (item == null) continue;
                 OwnedGameItems[item.itemId] = item.amount;
@@ -376,6 +383,12 @@ public class UserDataManager : MonoBehaviour
         // 이벤트 구독자는 두 종류의 잔액이 모두 반영된 상태를 조회합니다.
         if (gameItemsUpdated) OnItemDataUpdated?.Invoke();
         if (currencyUpdated) OnCurrencyDataUpdated?.Invoke();
+    }
+
+    public void ApplyQuestReward(QuestRewardResponse response)
+    {
+        if (response == null) return;
+        ApplyBalanceUpdates(response.addedItems, response.addedGameItems);
     }
 
     public void SaveSelectedDeck(int[] newDeck, Action<bool> onComplete = null)
