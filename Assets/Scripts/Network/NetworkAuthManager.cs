@@ -28,7 +28,14 @@ namespace Scavenger.Network
 
         // 발급받은 JWT 토큰
         public string AuthToken { get; private set; }
+        public int UserId { get; private set; }
         public string Username { get; private set; }
+
+        public void SetUsername(string username)
+        {
+            if (!string.IsNullOrWhiteSpace(username))
+                Username = username;
+        }
         
         // 이벤트를 통해 로그인 성공 여부를 UI 쪽에 알려줄 수 있습니다.
         public Action<bool> OnLoginComplete;
@@ -93,6 +100,7 @@ namespace Scavenger.Network
             {
                 if (this == null || PlayerPrefs.GetString(PREFS_DEVICE_ID) != deviceId) return;
                 AuthToken = response.token;
+                UserId = response.userId;
                 Username = response.username;
                 OnLoginComplete?.Invoke(true);
             }, new NetworkRequestOptions
@@ -114,6 +122,7 @@ namespace Scavenger.Network
         [Serializable]
         private class GuestLoginResponse
         {
+            public int userId;
             public string token;
             public string username;
             public bool isNewUser;

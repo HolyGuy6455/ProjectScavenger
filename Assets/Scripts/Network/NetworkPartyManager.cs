@@ -9,9 +9,11 @@ namespace Scavenger.Network
     [Serializable]
     public class UserInfo
     {
+        public int id;
         public string connectionId;
         public string username;
         public int level = 1;
+        public int profileIconId = 1;
         public string partyId;
         public bool isReady;
         public List<int> selectedCharIds;

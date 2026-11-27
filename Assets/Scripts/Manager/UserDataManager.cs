@@ -17,11 +17,13 @@ public class UserDataManager : MonoBehaviour
     public bool HasLoadedItemData { get; private set; }
     public bool IsInitialDataLoaded => HasLoadedCharacterData && HasLoadedItemData;
     public string InitialDataError { get; private set; }
+    public ProfileResponse MyProfile { get; private set; }
     private NetworkAuthManager authManager;
 
     public event Action OnCharacterDataUpdated;
     public event Action OnItemDataUpdated;
     public event Action OnCurrencyDataUpdated;
+    public event Action OnProfileUpdated;
 
     private void Awake()
     {
@@ -64,14 +66,18 @@ public class UserDataManager : MonoBehaviour
             HasLoadedCharacterData = false;
             HasLoadedItemData = false;
             InitialDataError = null;
+            MyProfile = null;
             // 로그인 직후 최초 데이터 로딩은 로그인 화면에서 안내합니다.
             FetchCharacterList(showLoading: false);
             FetchItemList(showLoading: false);
+            FetchMyProfile(showLoading: false, showErrorToast: false);
         }
     }
 
     private int _characterRequestVersion;
     private int _itemRequestVersion;
+    private int _profileRequestVersion;
+    private int _showcaseRequestVersion;
 
     public void FetchCharacterList() => FetchCharacterList(true);
 
@@ -100,6 +106,182 @@ public class UserDataManager : MonoBehaviour
     public UserCharacterDto GetCharacter(int charId)
     {
         return OwnedCharacters.Find(c => c.charId == charId);
+    }
+
+    public void FetchMyProfile(bool showLoading = false, bool showErrorToast = true, Action<ProfileResponse> onComplete = null)
+    {
+        var auth = NetworkAuthManager.Instance;
+        if (auth == null) { onComplete?.Invoke(null); return; }
+        string token = auth.AuthToken;
+        int version = ++_profileRequestVersion;
+        var request = NetworkRequestManager.CreateJsonRequest(auth.ServerUrl + "/api/profile/me", "GET", authToken: token);
+        NetworkRequestManager.Instance.Send<ProfileResponse>(request, response =>
+        {
+            if (this == null || auth == null || auth.AuthToken != token || version != _profileRequestVersion) return;
+            MyProfile = response;
+            OnProfileUpdated?.Invoke();
+            onComplete?.Invoke(response);
+        }, new NetworkRequestOptions { Name = "MyProfile", ShowLoading = showLoading, ShowErrorToast = showErrorToast },
+            onFailure: _ =>
+            {
+                if (this != null && version == _profileRequestVersion) onComplete?.Invoke(null);
+            }, validateResponse: response => response != null && response.userId > 0);
+    }
+
+    public void FetchUserProfile(int userId, Action<ProfileResponse> onSuccess, Action<string> onFailure = null, bool showLoading = true)
+    {
+        var auth = NetworkAuthManager.Instance;
+        if (auth == null || userId <= 0) { onFailure?.Invoke("Invalid user"); return; }
+        string token = auth.AuthToken;
+        var request = NetworkRequestManager.CreateJsonRequest(auth.ServerUrl + "/api/profile/" + userId, "GET", authToken: token);
+        NetworkRequestManager.Instance.Send<ProfileResponse>(request, response =>
+        {
+            if (this == null || auth == null || auth.AuthToken != token) return;
+            if (userId == auth.UserId)
+            {
+                MyProfile = response;
+                OnProfileUpdated?.Invoke();
+            }
+            onSuccess?.Invoke(response);
+        }, new NetworkRequestOptions { Name = "UserProfile", ShowLoading = showLoading, ShowErrorToast = true },
+            onFailure: error =>
+            {
+                if (this != null) onFailure?.Invoke(error.DefaultMessage);
+            }, validateResponse: response => response != null && response.userId > 0);
+    }
+
+    public void UpdateNickname(string newNickname, Action<ProfileResponse> onSuccess = null, Action<string> onFailure = null)
+    {
+        var auth = NetworkAuthManager.Instance;
+        if (auth == null) { onFailure?.Invoke("Not authenticated"); return; }
+        string token = auth.AuthToken;
+        string body = JsonUtility.ToJson(new UpdateNicknameRequest { username = newNickname });
+        var request = NetworkRequestManager.CreateJsonRequest(auth.ServerUrl + "/api/profile/nickname", "POST", body, token);
+        NetworkRequestManager.Instance.Send<ProfileResponse>(request, response =>
+        {
+            if (this == null || auth == null || auth.AuthToken != token) return;
+            MyProfile = response;
+            auth.SetUsername(response.username);
+            OnProfileUpdated?.Invoke();
+            onSuccess?.Invoke(response);
+        }, new NetworkRequestOptions
+        {
+            Name = "UpdateNickname",
+            DuplicateKey = auth.UserId + ":UpdateNickname",
+            DuplicatePolicy = DuplicateRequestPolicy.Reject,
+            ShowLoading = true,
+            ShowErrorToast = false
+        }, onFailure: error =>
+        {
+            if (this == null) return;
+            string message = GetUpdateNicknameErrorMessage(error);
+            if (onFailure != null) onFailure.Invoke(message);
+            else NetworkRequestManager.Instance.ShowToast(message);
+        }, validateResponse: response => response != null && response.userId > 0);
+    }
+
+    private static string GetUpdateNicknameErrorMessage(NetworkError error)
+    {
+        if (error.Kind == NetworkErrorKind.Connection || error.Kind == NetworkErrorKind.Timeout
+            || error.HttpStatusCode == 401 || error.HttpStatusCode == 403) return error.DefaultMessage;
+        var errorCode = (NicknameErrorCode)(error.ServerCode ?? 0);
+
+        switch (errorCode)
+        {
+            case NicknameErrorCode.InvalidToken:
+                return LocalizationManager.Get("UI_NET_ERR_AUTH");
+            case NicknameErrorCode.InvalidLength:
+                return LocalizationManager.Get("UI_PROFILE_ERR_NICKNAME_LENGTH");
+            case NicknameErrorCode.InvalidCharacters:
+                return LocalizationManager.Get("UI_PROFILE_ERR_NICKNAME_CHARS");
+            case NicknameErrorCode.ContainsProfanity:
+                return LocalizationManager.Get("UI_PROFILE_ERR_NICKNAME_PROFANITY");
+            case NicknameErrorCode.UserNotFound:
+                return LocalizationManager.Get("UI_NET_ERR_DEFAULT");
+            default:
+                return error.DefaultMessage;
+        }
+    }
+
+    public void UpdateShowcase(int[] showcaseCharIds, Action<ProfileResponse> onSuccess = null, Action<string> onFailure = null, bool showLoading = false)
+    {
+        var auth = NetworkAuthManager.Instance;
+        if (auth == null || string.IsNullOrEmpty(auth.AuthToken) || showcaseCharIds == null || showcaseCharIds.Length != 4)
+        {
+            onFailure?.Invoke("Invalid showcase");
+            return;
+        }
+
+        string token = auth.AuthToken;
+        int version = ++_showcaseRequestVersion;
+        int[] payload = (int[])showcaseCharIds.Clone();
+        int[] previousShowcase = (MyProfile != null && MyProfile.showcaseCharIds != null)
+            ? (int[])MyProfile.showcaseCharIds.Clone()
+            : null;
+
+        if (MyProfile != null)
+        {
+            MyProfile.showcaseCharIds = (int[])payload.Clone();
+        }
+
+        string body = JsonUtility.ToJson(new UpdateShowcaseRequest { showcaseCharIds = payload });
+        var request = NetworkRequestManager.CreateJsonRequest(auth.ServerUrl + "/api/profile/showcase", "POST", body, token);
+        NetworkRequestManager.Instance.Send<ProfileResponse>(request, response =>
+        {
+            if (this == null || auth == null || auth.AuthToken != token || version != _showcaseRequestVersion) return;
+            _profileRequestVersion++;
+            MyProfile = response;
+            OnProfileUpdated?.Invoke();
+            onSuccess?.Invoke(response);
+        }, new NetworkRequestOptions
+        {
+            Name = "UpdateShowcase",
+            DuplicatePolicy = DuplicateRequestPolicy.Allow,
+            ShowLoading = showLoading,
+            ShowErrorToast = onFailure == null
+        }, onFailure: error =>
+        {
+            if (this == null || auth == null || auth.AuthToken != token) return;
+            if (version == _showcaseRequestVersion && MyProfile != null && previousShowcase != null)
+            {
+                MyProfile.showcaseCharIds = previousShowcase;
+                OnProfileUpdated?.Invoke();
+            }
+            onFailure?.Invoke(error.DefaultMessage);
+        }, validateResponse: response => response != null && response.userId > 0);
+    }
+
+    public void UpdateProfileIcon(int profileIconId, Action<ProfileResponse> onSuccess = null, Action<string> onFailure = null)
+    {
+        var auth = NetworkAuthManager.Instance;
+        if (auth == null || string.IsNullOrEmpty(auth.AuthToken) || profileIconId <= 0)
+        {
+            onFailure?.Invoke("Invalid profile icon");
+            return;
+        }
+
+        string token = auth.AuthToken;
+        string body = JsonUtility.ToJson(new UpdateProfileIconRequest { profileIconId = profileIconId });
+        var request = NetworkRequestManager.CreateJsonRequest(auth.ServerUrl + "/api/profile/icon", "POST", body, token);
+        NetworkRequestManager.Instance.Send<ProfileResponse>(request, response =>
+        {
+            if (this == null || auth == null || auth.AuthToken != token) return;
+            _profileRequestVersion++;
+            MyProfile = response;
+            OnProfileUpdated?.Invoke();
+            onSuccess?.Invoke(response);
+        }, new NetworkRequestOptions
+        {
+            Name = "UpdateProfileIcon",
+            DuplicateKey = auth.UserId + ":UpdateProfileIcon",
+            DuplicatePolicy = DuplicateRequestPolicy.Reject,
+            ShowLoading = true,
+            ShowErrorToast = onFailure == null
+        }, onFailure: error =>
+        {
+            if (this == null) return;
+            onFailure?.Invoke(error.DefaultMessage);
+        }, validateResponse: response => response != null && response.userId > 0);
     }
 
     public void FetchItemList() => FetchItemList(true);
