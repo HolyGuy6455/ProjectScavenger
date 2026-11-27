@@ -17,7 +17,8 @@ namespace Scavenger.UI
         StageInfo,
         Storage, // 계정 창고 패널 추가
         QuestBoard,
-        Setting
+        Setting,
+        StorySelect
     }
 
     public enum OutGamePopupType
@@ -33,7 +34,9 @@ namespace Scavenger.UI
         InviteFriend,
         Profile,
         DefaultInput,
-        ProfileIcon
+        ProfileIcon,
+        RewardClaim,
+        StoryUnlock
     }
 
     public class OutGameUIManager : MonoBehaviour
@@ -170,6 +173,7 @@ namespace Scavenger.UI
         [SerializeField] private GameObject storagePanelPrefab; // 계정 창고 프리팹
         [SerializeField] private GameObject questBoardPanelPrefab;
         [SerializeField] private GameObject settingPanelPrefab;
+        [SerializeField] private GameObject storySelectPanelPrefab;
 
         [Header("Popup Prefabs")]
         [SerializeField] private GameObject characterSelectPopupPrefab;
@@ -184,6 +188,8 @@ namespace Scavenger.UI
         [SerializeField] private GameObject profilePopupPrefab;
         [SerializeField] private GameObject defaultInputPopupPrefab;
         [SerializeField] private GameObject profileIconPopupPrefab;
+        [SerializeField] private GameObject rewardClaimPopupPrefab;
+        [SerializeField] private GameObject storyUnlockPopupPrefab;
 
         // [Header("Persistent UI")]
         // [SerializeField] private GameObject persistentPartyListUI; // 파티 리스트 패널
@@ -203,6 +209,8 @@ namespace Scavenger.UI
         private Transform _inactiveUIRoot;
         private CanvasGroup _sceneLobbyBackgroundCanvasGroup;
         private Action _activePanelTransitionCleanup;
+        private bool _hasClaimedLobbyPendingRewardsOnBoot;
+        private Scavenger.Network.DTOs.ClaimPendingRewardsResponse _deferredRewardClaimResponse;
 
         public StageType SelectedStageType { get; private set; } = StageType.Normal;
         public int SelectedStageId { get; private set; } = 1;
@@ -221,8 +229,12 @@ namespace Scavenger.UI
 
         private void OnDestroy()
         {
+            if (PendingRewardManager.HasInstance)
+                PendingRewardManager.Instance.OnRewardsClaimed -= HandlePendingRewardsClaimed;
+
             if (Instance == this) Instance = null;
             _activePanelTransitionCleanup = null;
+            _deferredRewardClaimResponse = null;
             _cachedPanels.Clear();
             _cachedPopups.Clear();
             _activePopups.Clear();
@@ -232,6 +244,7 @@ namespace Scavenger.UI
 
         private void Start()
         {
+            PendingRewardManager.Instance.OnRewardsClaimed += HandlePendingRewardsClaimed;
             ShowPanel(OutGamePanelType.MainLobby);
         }
 
@@ -295,6 +308,8 @@ namespace Scavenger.UI
                 {
                     _activePanelTransitionCleanup = null;
                     if (targetTrans != null) targetTrans.ShowImmediate(true);
+                    if (panelType == OutGamePanelType.MainLobby)
+                        TryClaimPendingRewardsOnLobbyReady();
                 };
                 targetTrans.PlayFadeIn(() => _activePanelTransitionCleanup?.Invoke());
                 return;
@@ -346,6 +361,7 @@ namespace Scavenger.UI
                         }
                     }
                     if (targetTrans != null) targetTrans.ShowImmediate(true);
+                    TryClaimPendingRewardsOnLobbyReady();
                 };
 
                 outgoingTrans.PlayFadeOut(() => _activePanelTransitionCleanup?.Invoke());
@@ -681,6 +697,39 @@ namespace Scavenger.UI
                 popup => popup.Configure(title, onConfirm, initialText, placeholder, characterLimit, description, validator, onCancel, confirmLabel, cancelLabel, inputFilter, closeOnConfirm));
         }
 
+        public RewardClaimPopup ShowRewardClaimPopup(Scavenger.Network.DTOs.ClaimPendingRewardsResponse response, Action onClose = null)
+        {
+            if (response == null || !response.hasClaimed) return null;
+
+            bool hasGranted = response.grantedRewards != null && response.grantedRewards.Exists(r => r != null && r.id > 0 && r.count > 0);
+            bool hasGrouped = !hasGranted && response.claimedGroups != null && response.claimedGroups.Exists(g =>
+                g != null && g.rewards != null && g.rewards.Exists(r => r != null && r.id > 0 && r.count > 0));
+            if (!hasGranted && !hasGrouped) return null;
+
+            return ShowPopup<RewardClaimPopup>(OutGamePopupType.RewardClaim,
+                popup => popup.Configure(response, onClose));
+        }
+
+        public RewardClaimPopup ShowRewardClaimPopup(IReadOnlyList<Scavenger.Network.DTOs.QuestRewardDto> rewards, string title = null, string subtitle = null, Action onClose = null)
+        {
+            if (rewards == null || rewards.Count == 0) return null;
+
+            bool hasValid = false;
+            for (int i = 0; i < rewards.Count; i++)
+            {
+                var r = rewards[i];
+                if (r != null && r.id > 0 && r.count > 0)
+                {
+                    hasValid = true;
+                    break;
+                }
+            }
+            if (!hasValid) return null;
+
+            return ShowPopup<RewardClaimPopup>(OutGamePopupType.RewardClaim,
+                popup => popup.Configure(rewards, title, subtitle, onClose));
+        }
+
         // 공용 오버레이의 토스트 대기열을 사용해 로딩 중에도 메시지가 가려지지 않게 합니다.
         public ToastPopup ShowToast(string message, float? duration = null)
         {
@@ -691,6 +740,7 @@ namespace Scavenger.UI
         public void GoBack()
         {
             if (Scavenger.Network.NetworkRequestManager.IsInputBlocked) return;
+            if (IsStoryPlaybackActive()) return;
 
             // 이미 꺼져 있거나 파괴된 팝업 참조를 먼저 정리합니다.
             while (_activePopups.Count > 0 && (_activePopups.Peek() == null || !_activePopups.Peek().activeSelf))
@@ -706,6 +756,16 @@ namespace Scavenger.UI
                     && confirmPopup.isActiveAndEnabled)
                 {
                     confirmPopup.Cancel();
+                }
+                else if (topPopup.TryGetComponent<RewardClaimPopup>(out var rewardPopup)
+                    && rewardPopup.isActiveAndEnabled)
+                {
+                    rewardPopup.Close();
+                }
+                else if (topPopup.TryGetComponent<StoryUnlockPopup>(out var storyUnlockPopup)
+                    && storyUnlockPopup.isActiveAndEnabled)
+                {
+                    storyUnlockPopup.CloseSelf();
                 }
                 else
                 {
@@ -787,6 +847,8 @@ namespace Scavenger.UI
                                     }
                                 }
                             }
+                            if (previousPanelType == OutGamePanelType.MainLobby)
+                                TryClaimPendingRewardsOnLobbyReady();
                         };
                         currentTrans.PlayFadeOut(() => _activePanelTransitionCleanup?.Invoke());
                     }
@@ -807,6 +869,8 @@ namespace Scavenger.UI
                                 }
                             }
                         }
+                        if (previousPanelType == OutGamePanelType.MainLobby)
+                            TryClaimPendingRewardsOnLobbyReady();
                     }
                 }
                 else if (currentPanel != null)
@@ -872,8 +936,67 @@ namespace Scavenger.UI
                 case OutGamePanelType.Storage: return storagePanelPrefab;
                 case OutGamePanelType.QuestBoard: return questBoardPanelPrefab;
                 case OutGamePanelType.Setting: return settingPanelPrefab;
+                case OutGamePanelType.StorySelect:
+                    if (storySelectPanelPrefab == null)
+                        storySelectPanelPrefab = Resources.Load<GameObject>("UIPrefabs/Panels/StorySelectPanel");
+                    return storySelectPanelPrefab;
             }
             return null;
+        }
+
+        private bool IsStoryPlaybackActive()
+        {
+            if (_cachedPanels.TryGetValue(OutGamePanelType.StorySelect, out GameObject storyPanelObj)
+                && storyPanelObj != null
+                && storyPanelObj.activeInHierarchy
+                && storyPanelObj.TryGetComponent<StorySelectPanel>(out var storyPanel))
+            {
+                return storyPanel.IsStoryPlaybackActive;
+            }
+            return false;
+        }
+
+        private void TryClaimPendingRewardsOnLobbyReady()
+        {
+            if (!Application.isPlaying) return;
+
+            var auth = Scavenger.Network.NetworkAuthManager.Instance;
+            if (auth == null || string.IsNullOrEmpty(auth.AuthToken)) return;
+
+            bool hasStoryPendingHint = Scavenger.Story.StoryProgressManager.HasInstance
+                && Scavenger.Story.StoryProgressManager.Instance.HasPendingRewardsHint;
+
+            if (_hasClaimedLobbyPendingRewardsOnBoot && !hasStoryPendingHint)
+                return;
+
+            PendingRewardManager.Instance.ClaimPendingRewards(
+                onSuccess: _ => _hasClaimedLobbyPendingRewardsOnBoot = true,
+                showLoading: false,
+                showErrorToast: false);
+        }
+
+        private void HandlePendingRewardsClaimed(Scavenger.Network.DTOs.ClaimPendingRewardsResponse response)
+        {
+            if (this == null || !isActiveAndEnabled || response == null || !response.hasClaimed)
+                return;
+
+            if (IsStoryPlaybackActive())
+            {
+                _deferredRewardClaimResponse = response;
+                return;
+            }
+
+            ShowRewardClaimPopup(response);
+        }
+
+        public void TryShowDeferredRewardClaimPopup()
+        {
+            if (_deferredRewardClaimResponse == null || IsStoryPlaybackActive())
+                return;
+
+            var pending = _deferredRewardClaimResponse;
+            _deferredRewardClaimResponse = null;
+            ShowRewardClaimPopup(pending);
         }
 
         private GameObject GetPopupPrefabByType(OutGamePopupType type)
@@ -901,6 +1024,14 @@ namespace Scavenger.UI
                     if (profileIconPopupPrefab == null)
                         profileIconPopupPrefab = Resources.Load<GameObject>("UIPrefabs/Popups/ProfileIconPopup");
                     return profileIconPopupPrefab;
+                case OutGamePopupType.RewardClaim:
+                    if (rewardClaimPopupPrefab == null)
+                        rewardClaimPopupPrefab = Resources.Load<GameObject>("UIPrefabs/Popups/RewardClaimPopup");
+                    return rewardClaimPopupPrefab;
+                case OutGamePopupType.StoryUnlock:
+                    if (storyUnlockPopupPrefab == null)
+                        storyUnlockPopupPrefab = Resources.Load<GameObject>("UIPrefabs/Popups/StoryUnlockPopup");
+                    return storyUnlockPopupPrefab;
             }
             return null;
         }
@@ -952,5 +1083,17 @@ namespace Scavenger.UI
         public void OnClickGoToStorage() => ShowPanel(OutGamePanelType.Storage);
         public void OnClickGoToQuestBoard() => ShowPanel(OutGamePanelType.QuestBoard);
         public void OnClickGoToSetting() => ShowPanel(OutGamePanelType.Setting);
+        public void OpenStorySelect(int chapterId = 1)
+        {
+            ShowPanel(OutGamePanelType.StorySelect, panel =>
+            {
+                var storyPanel = panel.GetComponent<StorySelectPanel>();
+                if (storyPanel != null)
+                {
+                    storyPanel.SetChapterForNextOpen(chapterId);
+                }
+            });
+        }
+        public void OnClickGoToStorySelect() => OpenStorySelect(1);
     }
 }
