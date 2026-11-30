@@ -1,5 +1,6 @@
 using System;
 using System.Threading;
+using Scavenger.UI;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -18,21 +19,33 @@ namespace Scavenger.Story
         [SerializeField] private RectTransform animPivot;
         [SerializeField] private CanvasGroup canvasGroup;
         [SerializeField] private Image portraitImage;
+        [SerializeField] private Image faceOverlayImage;
         [SerializeField] private GameObject emoteBadgeRoot;
         [SerializeField] private TMP_Text emoteText;
+        [SerializeField] private CharacterPortraitView portraitView;
 
         private CancellationTokenSource _motionCts;
         private CancellationTokenSource _focusCts;
         private CancellationTokenSource _animCts;
         private uint _motionVersion;
         private float _baseScale = 1f;
+        private Color _currentTint = Color.white;
 
-        public int CharId { get; private set; }
+        public string ActorId { get; private set; } = string.Empty;
         public bool IsVisible { get; private set; }
+
+        public bool MatchesActor(string actorId)
+        {
+            string normalized = CharacterExpressionDatabase.NormalizeProfileId(actorId);
+            return !string.IsNullOrEmpty(ActorId)
+                && !string.IsNullOrEmpty(normalized)
+                && string.Equals(ActorId, normalized, StringComparison.OrdinalIgnoreCase);
+        }
 
         private void OnDisable()
         {
             CancelAllMotions();
+            if (portraitView != null) portraitView.StopBlink();
         }
 
         private void OnDestroy()
@@ -46,14 +59,20 @@ namespace Scavenger.Story
             CanvasGroup group,
             Image portrait,
             GameObject emoteRoot,
-            TMP_Text emoteLabel)
+            TMP_Text emoteLabel,
+            Image faceOverlay = null,
+            CharacterPortraitView sharedPortraitView = null)
         {
             rootRect = root;
             animPivot = pivot;
             canvasGroup = group;
             portraitImage = portrait;
+            if (faceOverlay != null) faceOverlayImage = faceOverlay;
             emoteBadgeRoot = emoteRoot;
             emoteText = emoteLabel;
+            if (sharedPortraitView != null) portraitView = sharedPortraitView;
+
+            EnsurePortraitView();
         }
 
         public void ConfigureImmediate(
@@ -63,11 +82,33 @@ namespace Scavenger.Story
             float scale,
             bool flipX,
             bool focused,
-            StoryEmoteType emote)
+            StoryEmoteType emote,
+            string expressionId = null)
+        {
+            ConfigureImmediate(
+                CharacterExpressionDatabase.ToPlayableProfileId(charId),
+                sprite,
+                targetPos,
+                scale,
+                flipX,
+                focused,
+                emote,
+                expressionId);
+        }
+
+        public void ConfigureImmediate(
+            string actorId,
+            Sprite sprite,
+            Vector2 targetPos,
+            float scale,
+            bool flipX,
+            bool focused,
+            StoryEmoteType emote,
+            string expressionId = null)
         {
             CancelAllMotions();
 
-            CharId = charId;
+            ActorId = CharacterExpressionDatabase.NormalizeProfileId(actorId);
             _baseScale = scale > 0.01f ? scale : 1f;
             IsVisible = true;
 
@@ -86,12 +127,21 @@ namespace Scavenger.Story
                 animPivot.localRotation = Quaternion.identity;
             }
 
-            if (portraitImage != null)
+            Color targetTint = focused ? FocusedTint : DimmedTint;
+            _currentTint = targetTint;
+
+            var pv = EnsurePortraitView();
+            if (pv != null)
+            {
+                pv.SetTint(targetTint);
+                pv.SetPortrait(ActorId, sprite, expressionId, flipX);
+            }
+            else if (portraitImage != null)
             {
                 portraitImage.sprite = sprite;
                 portraitImage.enabled = sprite != null;
                 portraitImage.preserveAspect = true;
-                portraitImage.color = focused ? FocusedTint : DimmedTint;
+                portraitImage.color = targetTint;
                 portraitImage.rectTransform.localScale = new Vector3(flipX ? -1f : 1f, 1f, 1f);
             }
 
@@ -106,11 +156,18 @@ namespace Scavenger.Story
         public void HideImmediate()
         {
             CancelAllMotions();
-            CharId = 0;
+            if (portraitView != null) portraitView.StopBlink();
+            ActorId = string.Empty;
             IsVisible = false;
             SetEmote(StoryEmoteType.None);
             if (canvasGroup != null) canvasGroup.alpha = 0f;
             gameObject.SetActive(false);
+        }
+
+        public void SetExpression(string expressionId)
+        {
+            if (!IsVisible) return;
+            EnsurePortraitView()?.SetExpression(expressionId);
         }
 
         public void SetFocused(bool focused, bool immediate, float duration = 0.18f)
@@ -123,7 +180,7 @@ namespace Scavenger.Story
             if (immediate || !Application.isPlaying || duration <= 0.001f)
             {
                 CancelAndDisposeCts(ref _focusCts);
-                if (portraitImage != null) portraitImage.color = targetColor;
+                ApplyTint(targetColor);
                 if (rootRect != null) rootRect.localScale = targetScale;
                 return;
             }
@@ -137,7 +194,7 @@ namespace Scavenger.Story
         {
             try
             {
-                Color fromColor = portraitImage != null ? portraitImage.color : targetColor;
+                Color fromColor = _currentTint;
                 Vector3 fromScale = rootRect != null ? rootRect.localScale : targetScale;
 
                 float elapsed = 0f;
@@ -146,12 +203,12 @@ namespace Scavenger.Story
                     ct.ThrowIfCancellationRequested();
                     elapsed += Time.deltaTime;
                     float eased = StoryMotionUtility.EaseOutCubic(elapsed / duration);
-                    if (portraitImage != null) portraitImage.color = Color.Lerp(fromColor, targetColor, eased);
+                    ApplyTint(Color.Lerp(fromColor, targetColor, eased));
                     if (rootRect != null) rootRect.localScale = Vector3.LerpUnclamped(fromScale, targetScale, eased);
                     await Awaitable.NextFrameAsync(ct);
                 }
 
-                if (portraitImage != null) portraitImage.color = targetColor;
+                ApplyTint(targetColor);
                 if (rootRect != null) rootRect.localScale = targetScale;
             }
             catch (OperationCanceledException)
@@ -290,9 +347,16 @@ namespace Scavenger.Story
             StoryCharAnimPreset preset,
             StoryEmoteType emote,
             float duration,
-            CancellationToken externalCt)
+            CancellationToken externalCt,
+            string expressionId = null)
         {
             if (!IsVisible) return;
+
+            if (!string.IsNullOrWhiteSpace(expressionId))
+            {
+                SetExpression(expressionId);
+            }
+
             if (emote != StoryEmoteType.None)
             {
                 SetEmote(emote);
@@ -300,11 +364,27 @@ namespace Scavenger.Story
 
             CancelAndDisposeCts(ref _animCts);
             _animCts = CancellationTokenSource.CreateLinkedTokenSource(externalCt, destroyCancellationToken);
-            await StoryMotionUtility.PlayCharAnimPresetAsync(animPivot, preset, duration, _animCts.Token);
+
+            var pv = EnsurePortraitView();
+            if (pv != null)
+            {
+                await pv.PlayMotionAsync((CharacterMotionPreset)(int)preset, duration, _animCts.Token);
+            }
+            else
+            {
+                await StoryMotionUtility.PlayCharAnimPresetAsync(animPivot, preset, duration, _animCts.Token);
+            }
         }
 
         public void SetEmote(StoryEmoteType emote)
         {
+            var pv = EnsurePortraitView();
+            if (pv != null)
+            {
+                pv.SetEmote((CharacterEmoteType)(int)emote);
+                return;
+            }
+
             if (emoteBadgeRoot == null || emoteText == null) return;
 
             string symbol = emote switch
@@ -329,10 +409,49 @@ namespace Scavenger.Story
             CancelAndDisposeCts(ref _focusCts);
             CancelAndDisposeCts(ref _animCts);
 
-            if (animPivot != null)
+            if (portraitView != null)
+            {
+                portraitView.CancelMotions();
+            }
+            else if (animPivot != null)
             {
                 animPivot.anchoredPosition = Vector2.zero;
                 animPivot.localRotation = Quaternion.identity;
+            }
+        }
+
+        private CharacterPortraitView EnsurePortraitView()
+        {
+            if (portraitView == null)
+            {
+                portraitView = GetComponent<CharacterPortraitView>();
+                if (portraitView == null)
+                {
+                    portraitView = gameObject.AddComponent<CharacterPortraitView>();
+                }
+            }
+
+            if (faceOverlayImage == null && portraitImage != null)
+            {
+                Transform existing = portraitImage.transform.Find("FaceOverlay");
+                if (existing != null) faceOverlayImage = existing.GetComponent<Image>();
+            }
+
+            portraitView.BindReferences(animPivot, portraitImage, faceOverlayImage, emoteBadgeRoot, emoteText);
+            return portraitView;
+        }
+
+        private void ApplyTint(Color tint)
+        {
+            _currentTint = tint;
+            if (portraitView != null)
+            {
+                portraitView.SetTint(tint);
+            }
+            else
+            {
+                if (portraitImage != null) portraitImage.color = tint;
+                if (faceOverlayImage != null) faceOverlayImage.color = tint;
             }
         }
 

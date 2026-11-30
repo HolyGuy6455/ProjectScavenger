@@ -1,13 +1,16 @@
+using System;
 using System.Collections.Generic;
 using Scavenger.Audio;
+using Scavenger.UI;
 using UnityEngine;
 
 namespace Scavenger.Story
 {
     public class StoryCharSnapshot
     {
-        public int charId;
+        public string actorId = string.Empty;
         public string spritePath;
+        public string expression = CharacterExpressionIds.Default;
         public StorySlot slot;
         public float offsetX;
         public float offsetY;
@@ -22,7 +25,7 @@ namespace Scavenger.Story
         public Color fadeColor = Color.black;
         public float fadeAlpha;
         public SoundKey activeBgm = SoundKey.None;
-        public readonly Dictionary<int, StoryCharSnapshot> characters = new Dictionary<int, StoryCharSnapshot>();
+        public readonly Dictionary<string, StoryCharSnapshot> characters = new Dictionary<string, StoryCharSnapshot>(StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -74,12 +77,15 @@ namespace Scavenger.Story
                             break;
 
                         case StoryActionType.CharShow:
-                            if (action.charId > 0)
+                        {
+                            string actorId = action.ResolveActorId();
+                            if (!string.IsNullOrEmpty(actorId))
                             {
-                                snapshot.characters[action.charId] = new StoryCharSnapshot
+                                snapshot.characters[actorId] = new StoryCharSnapshot
                                 {
-                                    charId = action.charId,
+                                    actorId = actorId,
                                     spritePath = action.spritePath,
+                                    expression = CharacterExpressionIds.Normalize(action.expression),
                                     slot = action.slot,
                                     offsetX = action.offsetX,
                                     offsetY = action.offsetY,
@@ -89,36 +95,64 @@ namespace Scavenger.Story
                                 };
                             }
                             break;
+                        }
 
                         case StoryActionType.CharMove:
-                            if (action.charId > 0 && snapshot.characters.TryGetValue(action.charId, out var moved))
+                        {
+                            string actorId = action.ResolveActorId();
+                            if (!string.IsNullOrEmpty(actorId) && snapshot.characters.TryGetValue(actorId, out var moved))
                             {
                                 moved.slot = action.slot;
                                 moved.offsetX = action.offsetX;
                                 moved.offsetY = action.offsetY;
                             }
                             break;
+                        }
 
                         case StoryActionType.CharHide:
-                            if (action.charId <= 0)
+                        {
+                            string actorId = action.ResolveActorId();
+                            if (string.IsNullOrEmpty(actorId))
                             {
                                 snapshot.characters.Clear();
                             }
                             else
                             {
-                                snapshot.characters.Remove(action.charId);
+                                snapshot.characters.Remove(actorId);
                             }
                             break;
+                        }
 
                         case StoryActionType.CharAnim:
-                            if (action.charId > 0 && snapshot.characters.TryGetValue(action.charId, out var animated))
+                        {
+                            string actorId = action.ResolveActorId();
+                            if (!string.IsNullOrEmpty(actorId) && snapshot.characters.TryGetValue(actorId, out var animated))
                             {
+                                if (!string.IsNullOrWhiteSpace(action.expression))
+                                {
+                                    animated.expression = CharacterExpressionIds.Normalize(action.expression);
+                                }
                                 if (applyEmotes && action.emoteType != StoryEmoteType.None)
                                 {
                                     animated.emoteType = action.emoteType;
                                 }
                             }
                             break;
+                        }
+
+                        case StoryActionType.CharExpression:
+                        {
+                            string actorId = action.ResolveActorId();
+                            if (!string.IsNullOrEmpty(actorId) && snapshot.characters.TryGetValue(actorId, out var expressed))
+                            {
+                                expressed.expression = CharacterExpressionIds.Normalize(action.expression);
+                                if (applyEmotes && action.emoteType != StoryEmoteType.None)
+                                {
+                                    expressed.emoteType = action.emoteType;
+                                }
+                            }
+                            break;
+                        }
                     }
                 }
             }

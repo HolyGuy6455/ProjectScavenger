@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading;
+using Scavenger.UI;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -163,24 +164,30 @@ namespace Scavenger.Story
                 SetImageSpriteImmediate(bgImageA, bg, bg != null ? 1f : 0f);
             }
 
-            bool hasActiveSpeaker = activeStep != null && activeStep.autoFocusSpeaker && activeStep.speakerCharId > 0;
+            string speakerActorId = GetFocusedSpeakerActorId(activeStep);
+            bool hasActiveSpeaker = !string.IsNullOrEmpty(speakerActorId);
             foreach (var kvp in snapshot.characters)
             {
                 var ch = kvp.Value;
-                var slotView = GetOrAllocateSlot(ch.charId);
+                var slotView = GetOrAllocateSlot(ch.actorId);
                 if (slotView == null) continue;
 
                 Sprite sprite = LoadSpriteSafe(ch.spritePath);
-                bool focused = !hasActiveSpeaker || ch.charId == activeStep.speakerCharId;
+                if (sprite == null && CharacterExpressionDatabase.Instance != null)
+                {
+                    sprite = CharacterExpressionDatabase.Instance.ResolveDefaultStandSprite(ch.actorId);
+                }
+                bool focused = !hasActiveSpeaker || string.Equals(ch.actorId, speakerActorId, StringComparison.OrdinalIgnoreCase);
                 Vector2 targetPos = GetSlotBasePosition(ch.slot) + new Vector2(ch.offsetX, ch.offsetY);
                 slotView.ConfigureImmediate(
-                    ch.charId,
+                    ch.actorId,
                     sprite,
                     targetPos,
                     ch.scale,
                     ch.flipX,
                     focused,
-                    ch.emoteType);
+                    ch.emoteType,
+                    ch.expression);
             }
 
             if (fadeOverlay != null)
@@ -200,19 +207,16 @@ namespace Scavenger.Story
 
         public void ShowStepTextImmediate(StoryStep step)
         {
-            if (step == null || step.stepType == StoryStepType.DirectorCut)
+            TMP_Text body = PrepareStepTextBox(step);
+            if (body == null)
             {
                 HideTextBoxes();
                 return;
             }
 
-            TMP_Text body = PrepareStepTextBox(step);
-            if (body != null)
-            {
-                body.maxVisibleCharacters = int.MaxValue;
-                body.ForceMeshUpdate();
-            }
-            if (nextIndicator != null && step.stepType == StoryStepType.Dialogue)
+            body.maxVisibleCharacters = int.MaxValue;
+            body.ForceMeshUpdate();
+            if (nextIndicator != null)
             {
                 nextIndicator.SetActive(true);
             }
@@ -220,29 +224,29 @@ namespace Scavenger.Story
 
         public TMP_Text PrepareStepTextBox(StoryStep step)
         {
-            CacheOriginalFonts();
-            string content = step.GetLocalizedText();
+            if (narrationPanelRoot != null) narrationPanelRoot.SetActive(false);
 
-            if (step.stepType == StoryStepType.Narration)
+            if (step == null || step.stepType == StoryStepType.DirectorCut)
             {
-                if (dialoguePanelRoot != null) dialoguePanelRoot.SetActive(false);
-                if (narrationPanelRoot != null) narrationPanelRoot.SetActive(true);
-                if (narrationCanvasGroup != null) narrationCanvasGroup.alpha = 1f;
-                if (narrationBodyText != null)
-                {
-                    ApplyLocalizedFont(narrationBodyText, _narrationOrigFont);
-                    narrationBodyText.text = content;
-                    narrationBodyText.maxVisibleCharacters = 0;
-                }
-                return narrationBodyText;
+                HideTextBoxes();
+                return null;
             }
 
-            if (narrationPanelRoot != null) narrationPanelRoot.SetActive(false);
+            CacheOriginalFonts();
+            string content = step.GetLocalizedText();
+            if (string.IsNullOrWhiteSpace(content))
+            {
+                HideTextBoxes();
+                return null;
+            }
+
             if (dialoguePanelRoot != null) dialoguePanelRoot.SetActive(true);
             if (dialogueCanvasGroup != null) dialogueCanvasGroup.alpha = 1f;
             if (nextIndicator != null) nextIndicator.SetActive(false);
 
-            string speaker = ResolveSpeakerName(step);
+            string speaker = step.stepType == StoryStepType.Dialogue
+                ? ResolveSpeakerName(step)
+                : string.Empty;
             bool hasSpeaker = !string.IsNullOrEmpty(speaker);
             if (speakerTagRoot != null) speakerTagRoot.SetActive(hasSpeaker);
             if (speakerNameText != null && hasSpeaker)
@@ -269,13 +273,23 @@ namespace Scavenger.Story
         {
             if (characterSlots == null || step == null) return;
 
-            bool focusBySpeaker = step.autoFocusSpeaker && step.speakerCharId > 0;
+            string speakerActorId = GetFocusedSpeakerActorId(step);
+            bool focusBySpeaker = !string.IsNullOrEmpty(speakerActorId);
             foreach (var slot in characterSlots)
             {
                 if (slot == null || !slot.IsVisible) continue;
-                bool focused = !focusBySpeaker || slot.CharId == step.speakerCharId;
+                bool focused = !focusBySpeaker || slot.MatchesActor(speakerActorId);
                 slot.SetFocused(focused, immediate);
             }
+        }
+
+        private static string GetFocusedSpeakerActorId(StoryStep step)
+        {
+            if (step == null || !step.autoFocusSpeaker || step.stepType == StoryStepType.Narration)
+            {
+                return string.Empty;
+            }
+            return step.ResolveSpeakerActorId();
         }
 
         public void CancelAllSlotMotions()
@@ -345,10 +359,16 @@ namespace Scavenger.Story
 
         public StoryCharacterSlotView FindSlotByCharId(int charId)
         {
-            if (characterSlots == null || charId <= 0) return null;
+            return FindSlotByActorId(CharacterExpressionDatabase.ToPlayableProfileId(charId));
+        }
+
+        public StoryCharacterSlotView FindSlotByActorId(string actorId)
+        {
+            string normalized = CharacterExpressionDatabase.NormalizeProfileId(actorId);
+            if (characterSlots == null || string.IsNullOrEmpty(normalized)) return null;
             foreach (var slot in characterSlots)
             {
-                if (slot != null && slot.IsVisible && slot.CharId == charId)
+                if (slot != null && slot.IsVisible && slot.MatchesActor(normalized))
                 {
                     return slot;
                 }
@@ -358,7 +378,12 @@ namespace Scavenger.Story
 
         public StoryCharacterSlotView GetOrAllocateSlot(int charId)
         {
-            var existing = FindSlotByCharId(charId);
+            return GetOrAllocateSlot(CharacterExpressionDatabase.ToPlayableProfileId(charId));
+        }
+
+        public StoryCharacterSlotView GetOrAllocateSlot(string actorId)
+        {
+            var existing = FindSlotByActorId(actorId);
             if (existing != null) return existing;
 
             if (characterSlots == null) return null;
@@ -402,7 +427,23 @@ namespace Scavenger.Story
                 return $"Char {step.speakerCharId}";
             }
 
-            return step.GetLocalizedCustomSpeaker();
+            string customSpeaker = step.GetLocalizedCustomSpeaker();
+            if (!string.IsNullOrEmpty(customSpeaker))
+            {
+                return customSpeaker;
+            }
+
+            if (!string.IsNullOrWhiteSpace(step.speakerActorId) && CharacterExpressionDatabase.Instance != null)
+            {
+                var profile = CharacterExpressionDatabase.Instance.GetProfile(step.speakerActorId);
+                if (profile != null && !string.IsNullOrWhiteSpace(profile.displayName))
+                {
+                    return profile.displayName;
+                }
+                return step.speakerActorId.Trim();
+            }
+
+            return string.Empty;
         }
 
         private void CacheOriginalFonts()

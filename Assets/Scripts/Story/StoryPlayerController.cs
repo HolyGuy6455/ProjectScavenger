@@ -1,6 +1,7 @@
 using System;
 using System.Threading;
 using Scavenger.Audio;
+using Scavenger.UI;
 using TMPro;
 using UnityEngine;
 #if ENABLE_INPUT_SYSTEM
@@ -176,6 +177,8 @@ namespace Scavenger.Story
                 if (step.stepType == StoryStepType.DirectorCut)
                 {
                     view.HideTextBoxes();
+                    ClearNonStepEmotes(step);
+                    view.UpdateSpeakerFocus(step, immediate: false);
                 }
 
                 await ExecuteStepActionsAsync(step, stepCt);
@@ -186,6 +189,10 @@ namespace Scavenger.Story
                     {
                         await Awaitable.NextFrameAsync(stepCt);
                     }
+                    if (step.waitForAdvance)
+                    {
+                        await WaitForAdvanceInputAsync(playbackCt);
+                    }
                     CancelAndDisposeCts(ref _stepCts);
                     continue;
                 }
@@ -195,20 +202,13 @@ namespace Scavenger.Story
                 view.UpdateSpeakerFocus(step, immediate: false);
 
                 TMP_Text bodyText = view.PrepareStepTextBox(step);
-                await RunTypewriterAsync(bodyText, playbackCt);
-
-                if (step.stepType == StoryStepType.Dialogue)
+                if (bodyText != null)
                 {
+                    await RunTypewriterAsync(bodyText, playbackCt);
                     view.SetNextIndicatorVisible(true);
                 }
 
-                _waitingForAdvance = true;
-                _advanceRequested = false;
-                while (!_advanceRequested)
-                {
-                    await Awaitable.NextFrameAsync(playbackCt);
-                }
-                _waitingForAdvance = false;
+                await WaitForAdvanceInputAsync(playbackCt);
                 view.SetNextIndicatorVisible(false);
 
                 // Cancelling _stepCts lets any unfinished concurrent animations snap cleanly in their finally blocks.
@@ -216,6 +216,23 @@ namespace Scavenger.Story
             }
 
             FinishPlayback(wasSkipped: false);
+        }
+
+        private async Awaitable WaitForAdvanceInputAsync(CancellationToken playbackCt)
+        {
+            _waitingForAdvance = true;
+            _advanceRequested = false;
+            try
+            {
+                while (!_advanceRequested)
+                {
+                    await Awaitable.NextFrameAsync(playbackCt);
+                }
+            }
+            finally
+            {
+                _waitingForAdvance = false;
+            }
         }
 
         private async Awaitable ExecuteStepActionsAsync(StoryStep step, CancellationToken stepCt)
@@ -289,7 +306,7 @@ namespace Scavenger.Story
 
                 case StoryActionType.CharMove:
                 {
-                    var slot = view.FindSlotByCharId(action.charId);
+                    var slot = view.FindSlotByActorId(action.ResolveActorId());
                     if (slot != null)
                     {
                         Vector2 targetPos = StoryPlayerView.GetSlotBasePosition(action.slot) + new Vector2(action.offsetX, action.offsetY);
@@ -304,10 +321,24 @@ namespace Scavenger.Story
 
                 case StoryActionType.CharAnim:
                 {
-                    var slot = view.FindSlotByCharId(action.charId);
+                    var slot = view.FindSlotByActorId(action.ResolveActorId());
                     if (slot != null)
                     {
-                        await slot.PlayAnimAndEmoteAsync(action.animPreset, action.emoteType, action.duration, ct);
+                        await slot.PlayAnimAndEmoteAsync(action.animPreset, action.emoteType, action.duration, ct, action.expression);
+                    }
+                    break;
+                }
+
+                case StoryActionType.CharExpression:
+                {
+                    var slot = view.FindSlotByActorId(action.ResolveActorId());
+                    if (slot != null)
+                    {
+                        slot.SetExpression(action.expression);
+                        if (action.emoteType != StoryEmoteType.None)
+                        {
+                            slot.SetEmote(action.emoteType);
+                        }
                     }
                     break;
                 }
@@ -338,28 +369,35 @@ namespace Scavenger.Story
 
         private async Awaitable RunCharShowAsync(StoryAction action, CancellationToken ct)
         {
-            if (action.charId <= 0) return;
-            var slot = view.GetOrAllocateSlot(action.charId);
+            string actorId = action.ResolveActorId();
+            if (string.IsNullOrEmpty(actorId)) return;
+            var slot = view.GetOrAllocateSlot(actorId);
             if (slot == null) return;
 
             Sprite sprite = StoryPlayerView.LoadSpriteSafe(action.spritePath);
+            if (sprite == null && CharacterExpressionDatabase.Instance != null)
+            {
+                sprite = CharacterExpressionDatabase.Instance.ResolveDefaultStandSprite(actorId);
+            }
             Vector2 targetPos = StoryPlayerView.GetSlotBasePosition(action.slot) + new Vector2(action.offsetX, action.offsetY);
 
             slot.ConfigureImmediate(
-                action.charId,
+                actorId,
                 sprite,
                 targetPos,
                 action.scale,
                 action.flipX,
                 focused: true,
-                action.emoteType);
+                action.emoteType,
+                action.expression);
 
             await slot.PlayEnterTransitionAsync(action.charTransition, targetPos, action.duration, ct);
         }
 
         private async Awaitable RunCharHideAsync(StoryAction action, CancellationToken ct)
         {
-            if (action.charId <= 0)
+            string actorId = action.ResolveActorId();
+            if (string.IsNullOrEmpty(actorId))
             {
                 if (view.CharacterSlots == null) return;
                 int pending = 0;
@@ -378,7 +416,7 @@ namespace Scavenger.Story
             }
             else
             {
-                var slot = view.FindSlotByCharId(action.charId);
+                var slot = view.FindSlotByActorId(actorId);
                 if (slot != null)
                 {
                     await slot.PlayExitTransitionAsync(action.charTransition, action.duration, ct);
@@ -469,7 +507,7 @@ namespace Scavenger.Story
             {
                 if (slot == null || !slot.IsVisible) continue;
                 bool hasEmoteInStep = step.actions != null && step.actions.Exists(
-                    a => a != null && a.charId == slot.CharId && a.emoteType != StoryEmoteType.None);
+                    a => a != null && slot.MatchesActor(a.ResolveActorId()) && a.emoteType != StoryEmoteType.None);
                 if (!hasEmoteInStep)
                 {
                     slot.SetEmote(StoryEmoteType.None);

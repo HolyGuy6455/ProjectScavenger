@@ -18,6 +18,7 @@ namespace Scavenger.Story
         CharMove = 1,
         CharHide = 2,
         CharAnim = 3,
+        CharExpression = 4,
         BgChange = 10,
         ScreenFade = 20,
         ScreenEffect = 21,
@@ -91,11 +92,13 @@ namespace Scavenger.Story
         public string stepId;
         public StoryStepType stepType = StoryStepType.Dialogue;
         public int speakerCharId;
+        public string speakerActorId;
         public string customSpeakerLocKey;
         public string customSpeakerFallback;
         public string locKey;
         public string fallbackText;
         public bool autoFocusSpeaker = true;
+        public bool waitForAdvance;
         public List<StoryAction> actions = new List<StoryAction>();
 
         public string GetLocalizedText()
@@ -115,6 +118,13 @@ namespace Scavenger.Story
             }
             return customSpeakerFallback ?? string.Empty;
         }
+
+        public string ResolveSpeakerActorId()
+        {
+            return !string.IsNullOrWhiteSpace(speakerActorId)
+                ? speakerActorId.Trim()
+                : Scavenger.UI.CharacterExpressionDatabase.ToPlayableProfileId(speakerCharId);
+        }
     }
 
     [Serializable]
@@ -126,7 +136,16 @@ namespace Scavenger.Story
 
         // Character parameters
         public int charId;
+        public string actorId;
         public string spritePath;
+        public string expression;
+
+        public string ResolveActorId()
+        {
+            return !string.IsNullOrWhiteSpace(actorId)
+                ? actorId.Trim()
+                : Scavenger.UI.CharacterExpressionDatabase.ToPlayableProfileId(charId);
+        }
         public StorySlot slot = StorySlot.Center;
         public float offsetX;
         public float offsetY;

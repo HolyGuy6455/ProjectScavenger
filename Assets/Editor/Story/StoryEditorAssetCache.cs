@@ -1,12 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
+using Scavenger.UI;
 using UnityEditor;
 using UnityEngine;
 
 /// <summary>
-/// Caches character definitions, standing sprites, and background illustrations for StoryEditorWindow.
+/// Caches character/NPC definitions, standing sprites, and background illustrations for StoryEditorWindow.
 /// </summary>
 public sealed class StoryEditorAssetCache
 {
@@ -17,7 +17,17 @@ public sealed class StoryEditorAssetCache
         public string defaultStandPath;
     }
 
+    public struct ActorEntry
+    {
+        public string actorId;
+        public int playableCharId;
+        public string label;
+        public string defaultStandPath;
+        public bool isNpc;
+    }
+
     public readonly List<CharEntry> Characters = new List<CharEntry>();
+    public readonly List<ActorEntry> Actors = new List<ActorEntry>();
     public readonly List<string> StandingSpritePaths = new List<string>();
     public readonly List<string> BackgroundPaths = new List<string>();
     private readonly Dictionary<string, Texture2D> _previewCache = new Dictionary<string, Texture2D>();
@@ -25,11 +35,13 @@ public sealed class StoryEditorAssetCache
     public void Refresh()
     {
         Characters.Clear();
+        Actors.Clear();
         StandingSpritePaths.Clear();
         BackgroundPaths.Clear();
         _previewCache.Clear();
 
         LoadCharactersFromTsv();
+        LoadNpcActorsFromExpressionDatabase();
         ScanResourcesPngs("char", StandingSpritePaths, s => s.EndsWith("_stand", StringComparison.OrdinalIgnoreCase));
         ScanResourcesPngs("Illustration", BackgroundPaths, null);
     }
@@ -44,11 +56,41 @@ public sealed class StoryEditorAssetCache
         return $"{charId}: Char {charId}";
     }
 
+    public string GetActorLabel(string actorId)
+    {
+        string normalized = CharacterExpressionDatabase.NormalizeProfileId(actorId);
+        if (string.IsNullOrEmpty(normalized)) return "없음 / 커스텀 화자";
+
+        for (int i = 0; i < Actors.Count; i++)
+        {
+            if (string.Equals(Actors[i].actorId, normalized, StringComparison.OrdinalIgnoreCase))
+            {
+                return Actors[i].label;
+            }
+        }
+        return normalized;
+    }
+
     public string GetDefaultStandPath(int charId)
     {
         for (int i = 0; i < Characters.Count; i++)
         {
             if (Characters[i].id == charId) return Characters[i].defaultStandPath;
+        }
+        return string.Empty;
+    }
+
+    public string GetDefaultStandPath(string actorId)
+    {
+        string normalized = CharacterExpressionDatabase.NormalizeProfileId(actorId);
+        if (string.IsNullOrEmpty(normalized)) return string.Empty;
+
+        for (int i = 0; i < Actors.Count; i++)
+        {
+            if (string.Equals(Actors[i].actorId, normalized, StringComparison.OrdinalIgnoreCase))
+            {
+                return Actors[i].defaultStandPath;
+            }
         }
         return string.Empty;
     }
@@ -79,12 +121,71 @@ public sealed class StoryEditorAssetCache
             string locKey = cols[1].Trim();
             string localized = LocalizationManager.HasKey(locKey) ? LocalizationManager.Get(locKey) : cols[2].Trim();
             string standPath = cols[4].Trim();
+            string label = $"{id}: {localized}";
 
             Characters.Add(new CharEntry
             {
                 id = id,
-                label = $"{id}: {localized}",
+                label = label,
                 defaultStandPath = standPath
+            });
+
+            Actors.Add(new ActorEntry
+            {
+                actorId = CharacterExpressionDatabase.ToPlayableProfileId(id),
+                playableCharId = id,
+                label = label,
+                defaultStandPath = standPath,
+                isNpc = false
+            });
+        }
+    }
+
+    private void LoadNpcActorsFromExpressionDatabase()
+    {
+        var db = CharacterExpressionDatabase.Instance;
+        if (db == null || db.profiles == null) return;
+
+        for (int i = 0; i < db.profiles.Count; i++)
+        {
+            var profile = db.profiles[i];
+            if (profile == null) continue;
+            string id = CharacterExpressionDatabase.NormalizeProfileId(profile.profileId);
+            if (string.IsNullOrEmpty(id)) continue;
+
+            bool exists = false;
+            for (int j = 0; j < Actors.Count; j++)
+            {
+                if (string.Equals(Actors[j].actorId, id, StringComparison.OrdinalIgnoreCase))
+                {
+                    exists = true;
+                    break;
+                }
+            }
+            if (exists) continue;
+
+            string standPath = string.Empty;
+            if (profile.defaultStandSprite != null)
+            {
+                string assetPath = AssetDatabase.GetAssetPath(profile.defaultStandSprite);
+                const string resMarker = "Assets/Resources/";
+                if (!string.IsNullOrEmpty(assetPath) && assetPath.StartsWith(resMarker, StringComparison.OrdinalIgnoreCase))
+                {
+                    standPath = Path.ChangeExtension(assetPath.Substring(resMarker.Length), null).Replace('\\', '/');
+                }
+            }
+
+            string label = !string.IsNullOrWhiteSpace(profile.displayName)
+                ? $"[NPC] {id} ({profile.displayName})"
+                : $"[NPC] {id}";
+
+            Actors.Add(new ActorEntry
+            {
+                actorId = id,
+                playableCharId = 0,
+                label = label,
+                defaultStandPath = standPath,
+                isNpc = true
             });
         }
     }

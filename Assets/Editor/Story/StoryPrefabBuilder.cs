@@ -314,6 +314,14 @@ public static class StoryPrefabBuilder
         portraitImg.preserveAspect = true;
         portraitImg.raycastTarget = false;
 
+        GameObject faceOverlayGo = CreateUiObject("FaceOverlay", portraitRect);
+        RectTransform faceOverlayRect = faceOverlayGo.GetComponent<RectTransform>();
+        StretchFull(faceOverlayRect);
+        Image faceOverlayImg = faceOverlayGo.AddComponent<Image>();
+        faceOverlayImg.preserveAspect = false;
+        faceOverlayImg.raycastTarget = false;
+        faceOverlayImg.enabled = false;
+
         GameObject emoteGo = CreateUiObject("EmoteBadge", pivotRect);
         RectTransform emoteRect = emoteGo.GetComponent<RectTransform>();
         emoteRect.anchorMin = new Vector2(0.5f, 1f);
@@ -329,7 +337,9 @@ public static class StoryPrefabBuilder
         StretchFull(emoteLabel.rectTransform);
         emoteGo.SetActive(false);
 
-        slotView.BindReferences(rootRect, pivotRect, cg, portraitImg, emoteGo, emoteLabel);
+        Scavenger.UI.CharacterPortraitView portraitView = slotGo.AddComponent<Scavenger.UI.CharacterPortraitView>();
+        portraitView.BindReferences(pivotRect, portraitImg, faceOverlayImg, emoteGo, emoteLabel);
+        slotView.BindReferences(rootRect, pivotRect, cg, portraitImg, emoteGo, emoteLabel, faceOverlayImg, portraitView);
         slotGo.SetActive(false);
         return slotView;
     }

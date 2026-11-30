@@ -4,6 +4,7 @@ using System.IO;
 using System.Text;
 using Scavenger.Audio;
 using Scavenger.Story;
+using Scavenger.UI;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -198,12 +199,17 @@ public class StoryEditorWindow : EditorWindow
                 StoryStepType.Narration => "나레",
                 _ => "연출"
             };
-            string speaker = step.stepType == StoryStepType.Dialogue
-                ? (step.speakerCharId > 0 ? _assets.GetCharLabel(step.speakerCharId) : step.customSpeakerFallback)
-                : string.Empty;
+            string speaker = string.Empty;
+            if (step.stepType == StoryStepType.Dialogue || step.stepType == StoryStepType.DirectorCut)
+            {
+                string speakerActorId = step.ResolveSpeakerActorId();
+                speaker = !string.IsNullOrEmpty(speakerActorId)
+                    ? _assets.GetActorLabel(speakerActorId)
+                    : (step.stepType == StoryStepType.Dialogue ? step.customSpeakerFallback : string.Empty);
+            }
             string badges = BuildActionBadges(step);
             string preview = step.stepType == StoryStepType.DirectorCut
-                ? "(무대사 연출 컷)"
+                ? (step.waitForAdvance ? "(무대사 연출 · 클릭 대기)" : "(무대사 연출 컷)")
                 : TrimPreview(step.GetLocalizedText(), 26);
 
             string header = $"#{i + 1:D2} [{typeTag}] {speaker}  {badges}";
@@ -220,6 +226,7 @@ public class StoryEditorWindow : EditorWindow
         EditorGUILayout.BeginHorizontal();
         if (GUILayout.Button("+ 대사")) AddStep(StoryStepType.Dialogue);
         if (GUILayout.Button("+ 나레이션")) AddStep(StoryStepType.Narration);
+        if (GUILayout.Button("+ 감정컷")) AddSilentReactionStep();
         if (GUILayout.Button("+ 연출")) AddStep(StoryStepType.DirectorCut);
         EditorGUILayout.EndHorizontal();
 
@@ -269,10 +276,17 @@ public class StoryEditorWindow : EditorWindow
             DrawSpeakerDropdown(step);
             if (step.speakerCharId <= 0)
             {
+                step.speakerActorId = EditorGUILayout.TextField("NPC / 액터 ID", step.speakerActorId);
                 step.customSpeakerLocKey = EditorGUILayout.TextField("커스텀 화자 LocKey", step.customSpeakerLocKey);
                 step.customSpeakerFallback = EditorGUILayout.TextField("커스텀 화자 이름", step.customSpeakerFallback);
             }
             step.autoFocusSpeaker = EditorGUILayout.Toggle("화자 자동 강조 (비화자 Dim)", step.autoFocusSpeaker);
+        }
+        else if (step.stepType == StoryStepType.DirectorCut)
+        {
+            step.waitForAdvance = EditorGUILayout.Toggle("연출 후 클릭 대기 (대사창 없음)", step.waitForAdvance);
+            DrawSpeakerDropdown(step);
+            step.autoFocusSpeaker = EditorGUILayout.Toggle("강조 캐릭터만 밝게 (비대상 Dim)", step.autoFocusSpeaker);
         }
         EditorGUILayout.EndVertical();
 
@@ -311,18 +325,45 @@ public class StoryEditorWindow : EditorWindow
     private void DrawSpeakerDropdown(StoryStep step)
     {
         var options = new List<string> { "0: 없음 / 커스텀 화자" };
-        var ids = new List<int> { 0 };
+        var actorIds = new List<string> { string.Empty };
+        var playableIds = new List<int> { 0 };
+        var displayNames = new List<string> { string.Empty };
+
+        string currentActorId = step.ResolveSpeakerActorId();
         int currentIdx = 0;
 
-        foreach (var ch in _assets.Characters)
+        foreach (var actor in _assets.Actors)
         {
-            if (ch.id == step.speakerCharId) currentIdx = ids.Count;
-            options.Add(ch.label);
-            ids.Add(ch.id);
+            if (!string.IsNullOrEmpty(currentActorId)
+                && string.Equals(actor.actorId, currentActorId, StringComparison.OrdinalIgnoreCase))
+            {
+                currentIdx = actorIds.Count;
+            }
+            options.Add(actor.label);
+            actorIds.Add(actor.actorId);
+            playableIds.Add(actor.playableCharId);
+            displayNames.Add(actor.label);
         }
 
-        int nextIdx = EditorGUILayout.Popup("화자 (CharData)", currentIdx, options.ToArray());
-        step.speakerCharId = ids[nextIdx];
+        int nextIdx = EditorGUILayout.Popup("화자 (Char / NPC)", currentIdx, options.ToArray());
+        if (nextIdx != currentIdx)
+        {
+            if (nextIdx == 0)
+            {
+                step.speakerCharId = 0;
+                step.speakerActorId = string.Empty;
+            }
+            else if (playableIds[nextIdx] > 0)
+            {
+                step.speakerCharId = playableIds[nextIdx];
+                step.speakerActorId = string.Empty;
+            }
+            else
+            {
+                step.speakerCharId = 0;
+                step.speakerActorId = actorIds[nextIdx];
+            }
+        }
     }
 
     private void DrawLocalizationBlock(StoryStep step)
@@ -416,6 +457,7 @@ public class StoryEditorWindow : EditorWindow
             case StoryActionType.CharShow:
                 DrawCharActionPicker(action, allowZeroAll: false);
                 DrawSpriteDropdown("스탠딩 일러스트", ref action.spritePath, _assets.StandingSpritePaths, isSquareThumb: true);
+                DrawExpressionField(action.ResolveActorId(), ref action.expression, allowKeepCurrent: false);
                 action.slot = (StorySlot)EditorGUILayout.EnumPopup("슬롯 위치", action.slot);
                 action.offsetX = EditorGUILayout.FloatField("오프셋 X", action.offsetX);
                 action.offsetY = EditorGUILayout.FloatField("오프셋 Y", action.offsetY);
@@ -446,9 +488,16 @@ public class StoryEditorWindow : EditorWindow
             case StoryActionType.CharAnim:
                 DrawCharActionPicker(action, allowZeroAll: false);
                 action.animPreset = (StoryCharAnimPreset)EditorGUILayout.EnumPopup("모션 프리셋", action.animPreset);
+                DrawExpressionField(action.ResolveActorId(), ref action.expression, allowKeepCurrent: true);
                 action.emoteType = (StoryEmoteType)EditorGUILayout.EnumPopup("감정 아이콘", action.emoteType);
                 action.duration = EditorGUILayout.FloatField("재생 시간(초)", action.duration);
                 action.waitForCompletion = EditorGUILayout.Toggle("완료 대기", action.waitForCompletion);
+                break;
+
+            case StoryActionType.CharExpression:
+                DrawCharActionPicker(action, allowZeroAll: false);
+                DrawExpressionField(action.ResolveActorId(), ref action.expression, allowKeepCurrent: false);
+                action.emoteType = (StoryEmoteType)EditorGUILayout.EnumPopup("감정 아이콘 (선택)", action.emoteType);
                 break;
 
             case StoryActionType.BgChange:
@@ -491,36 +540,60 @@ public class StoryEditorWindow : EditorWindow
     private void DrawCharActionPicker(StoryAction action, bool allowZeroAll)
     {
         var labels = new List<string>();
-        var ids = new List<int>();
-        if (allowZeroAll)
-        {
-            labels.Add("0: 모든 캐릭터 퇴장");
-            ids.Add(0);
-        }
+        var actorIds = new List<string>();
+        var playableIds = new List<int>();
 
+        labels.Add(allowZeroAll ? "ALL: 모든 캐릭터 퇴장" : "(Actor ID 직접 입력)");
+        actorIds.Add(string.Empty);
+        playableIds.Add(0);
+
+        string currentActorId = action.ResolveActorId();
         int currentIdx = 0;
-        foreach (var ch in _assets.Characters)
-        {
-            if (ch.id == action.charId) currentIdx = ids.Count;
-            labels.Add(ch.label);
-            ids.Add(ch.id);
-        }
 
-        if (ids.Count == 0)
+        foreach (var actor in _assets.Actors)
         {
-            action.charId = EditorGUILayout.IntField("Char ID", action.charId);
-            return;
-        }
-
-        int nextIdx = EditorGUILayout.Popup("대상 캐릭터", currentIdx, labels.ToArray());
-        int pickedId = ids[nextIdx];
-        if (pickedId != action.charId)
-        {
-            action.charId = pickedId;
-            if (action.actionType == StoryActionType.CharShow && string.IsNullOrEmpty(action.spritePath))
+            if (!string.IsNullOrEmpty(currentActorId)
+                && string.Equals(actor.actorId, currentActorId, StringComparison.OrdinalIgnoreCase))
             {
-                action.spritePath = _assets.GetDefaultStandPath(pickedId);
+                currentIdx = actorIds.Count;
             }
+            labels.Add(actor.label);
+            actorIds.Add(actor.actorId);
+            playableIds.Add(actor.playableCharId);
+        }
+
+        int nextIdx = EditorGUILayout.Popup("대상 액터", currentIdx, labels.ToArray());
+        if (nextIdx != currentIdx)
+        {
+            if (nextIdx == 0)
+            {
+                action.charId = 0;
+                if (allowZeroAll) action.actorId = string.Empty;
+            }
+            else if (playableIds[nextIdx] > 0)
+            {
+                action.charId = playableIds[nextIdx];
+                action.actorId = string.Empty;
+            }
+            else
+            {
+                action.charId = 0;
+                action.actorId = actorIds[nextIdx];
+            }
+
+            if (action.actionType == StoryActionType.CharShow && nextIdx > 0)
+            {
+                string defaultStand = _assets.GetDefaultStandPath(action.ResolveActorId());
+                if (!string.IsNullOrEmpty(defaultStand))
+                {
+                    action.spritePath = defaultStand;
+                }
+            }
+        }
+
+        if (action.charId <= 0)
+        {
+            action.actorId = EditorGUILayout.TextField(allowZeroAll ? "대상 Actor ID (비우면 전체)" : "대상 Actor ID", action.actorId);
         }
     }
 
@@ -557,6 +630,101 @@ public class StoryEditorWindow : EditorWindow
         EditorGUILayout.EndHorizontal();
     }
 
+    private static void DrawExpressionField(string actorId, ref string expression, bool allowKeepCurrent)
+    {
+        var db = CharacterExpressionDatabase.Instance;
+        var ids = new List<string>();
+        var labels = new List<string>();
+
+        if (allowKeepCurrent)
+        {
+            ids.Add(string.Empty);
+            labels.Add("(기존 표정 유지)");
+        }
+
+        for (int i = 0; i < CharacterExpressionIds.StandardIds.Length; i++)
+        {
+            string stdId = CharacterExpressionIds.StandardIds[i];
+            ids.Add(stdId);
+            string memoText = string.Empty;
+            if (db != null && db.TryGetMemo(actorId, stdId, out string m) && !string.IsNullOrWhiteSpace(m))
+            {
+                memoText = $" - {m}";
+            }
+            labels.Add(stdId + memoText);
+        }
+
+        if (db != null)
+        {
+            var profile = db.GetProfile(actorId);
+            if (profile != null && profile.expressions != null)
+            {
+                for (int i = 0; i < profile.expressions.Count; i++)
+                {
+                    var entry = profile.expressions[i];
+                    if (entry == null || string.IsNullOrWhiteSpace(entry.expressionId)) continue;
+                    string customId = entry.expressionId.Trim();
+                    bool exists = false;
+                    for (int j = 0; j < ids.Count; j++)
+                    {
+                        if (string.Equals(ids[j], customId, StringComparison.OrdinalIgnoreCase))
+                        {
+                            exists = true;
+                            break;
+                        }
+                    }
+                    if (!exists)
+                    {
+                        ids.Add(customId);
+                        string memoText = !string.IsNullOrWhiteSpace(entry.memo) ? $" - {entry.memo}" : string.Empty;
+                        labels.Add($"[고유] {customId}{memoText}");
+                    }
+                }
+            }
+        }
+
+        int selectedIdx = allowKeepCurrent ? 0 : -1;
+        string trimmed = expression != null ? expression.Trim() : string.Empty;
+        for (int i = 0; i < ids.Count; i++)
+        {
+            if (string.Equals(ids[i], trimmed, StringComparison.OrdinalIgnoreCase))
+            {
+                selectedIdx = i;
+                break;
+            }
+        }
+
+        EditorGUILayout.BeginHorizontal();
+        expression = EditorGUILayout.TextField("표정 ID", expression);
+        if (ids.Count > 0)
+        {
+            int nextIdx = EditorGUILayout.Popup(selectedIdx >= 0 ? selectedIdx : 0, labels.ToArray(), GUILayout.Width(170f));
+            if (nextIdx >= 0 && nextIdx != selectedIdx && nextIdx < ids.Count)
+            {
+                expression = ids[nextIdx];
+            }
+        }
+        if (db != null && GUILayout.Button("미리보기", GUILayout.Width(64f)))
+        {
+            CharacterExpressionPreviewWindow.Open(db, actorId, expression);
+        }
+        if (db != null && GUILayout.Button("표정 DB 열기", GUILayout.Width(86f)))
+        {
+            EditorGUIUtility.PingObject(db);
+            Selection.activeObject = db;
+        }
+        EditorGUILayout.EndHorizontal();
+
+        string effectiveId = allowKeepCurrent && string.IsNullOrWhiteSpace(expression)
+            ? string.Empty
+            : CharacterExpressionIds.Normalize(expression);
+
+        if (!string.IsNullOrEmpty(effectiveId) && db != null && db.TryGetMemo(actorId, effectiveId, out string activeMemo) && !string.IsNullOrWhiteSpace(activeMemo))
+        {
+            EditorGUILayout.HelpBox($"[{effectiveId}] {activeMemo}", MessageType.None);
+        }
+    }
+
     private void ShowAddActionMenu(StoryStep step)
     {
         var menu = new GenericMenu();
@@ -564,6 +732,7 @@ public class StoryEditorWindow : EditorWindow
         menu.AddItem(new GUIContent("캐릭터/이동 (CharMove)"), false, () => AddAction(step, StoryActionType.CharMove));
         menu.AddItem(new GUIContent("캐릭터/퇴장 (CharHide)"), false, () => AddAction(step, StoryActionType.CharHide));
         menu.AddItem(new GUIContent("캐릭터/감정·모션 (CharAnim)"), false, () => AddAction(step, StoryActionType.CharAnim));
+        menu.AddItem(new GUIContent("캐릭터/표정 변경 (CharExpression)"), false, () => AddAction(step, StoryActionType.CharExpression));
         menu.AddSeparator("");
         menu.AddItem(new GUIContent("배경/배경 변경 (BgChange)"), false, () => AddAction(step, StoryActionType.BgChange));
         menu.AddItem(new GUIContent("화면/암전·밝아짐 (ScreenFade)"), false, () => AddAction(step, StoryActionType.ScreenFade));
@@ -587,8 +756,13 @@ public class StoryEditorWindow : EditorWindow
         }
         else if (type == StoryActionType.CharAnim)
         {
-            action.charId = step.speakerCharId > 0 ? step.speakerCharId : (_assets.Characters.Count > 0 ? _assets.Characters[0].id : 1);
+            AssignDefaultTargetActor(action, step);
             action.animPreset = StoryCharAnimPreset.Bounce;
+        }
+        else if (type == StoryActionType.CharExpression)
+        {
+            AssignDefaultTargetActor(action, step);
+            action.expression = CharacterExpressionIds.Default;
         }
         else if (type == StoryActionType.BgChange && _assets.BackgroundPaths.Count > 0)
         {
@@ -602,6 +776,29 @@ public class StoryEditorWindow : EditorWindow
         step.actions.Add(action);
         _isDirty = true;
         RefreshEditModePreview();
+    }
+
+    private void AssignDefaultTargetActor(StoryAction action, StoryStep step)
+    {
+        if (step.speakerCharId > 0)
+        {
+            action.charId = step.speakerCharId;
+            action.actorId = string.Empty;
+        }
+        else if (!string.IsNullOrWhiteSpace(step.speakerActorId))
+        {
+            action.charId = 0;
+            action.actorId = step.speakerActorId.Trim();
+        }
+        else if (_assets.Characters.Count > 0)
+        {
+            action.charId = _assets.Characters[0].id;
+            action.actorId = string.Empty;
+        }
+        else
+        {
+            action.charId = 1;
+        }
     }
 
     private void RefreshScriptFileList()
@@ -698,6 +895,65 @@ public class StoryEditorWindow : EditorWindow
         SelectStep(insertIndex);
     }
 
+    private void AddSilentReactionStep()
+    {
+        if (_currentScript == null) return;
+        int insertIndex = _selectedStepIndex >= 0 ? _selectedStepIndex + 1 : _currentScript.steps.Count;
+
+        int charId = 0;
+        string actorId = string.Empty;
+        if (_selectedStepIndex >= 0 && _selectedStepIndex < _currentScript.steps.Count)
+        {
+            var prevStep = _currentScript.steps[_selectedStepIndex];
+            if (prevStep != null)
+            {
+                charId = prevStep.speakerCharId;
+                actorId = prevStep.speakerActorId ?? string.Empty;
+            }
+            if (charId <= 0 && string.IsNullOrWhiteSpace(actorId))
+            {
+                var snap = StoryStateSimulator.BuildSnapshot(_currentScript, _selectedStepIndex);
+                foreach (var kvp in snap.characters)
+                {
+                    actorId = kvp.Key;
+                }
+            }
+        }
+        if (charId <= 0 && string.IsNullOrWhiteSpace(actorId))
+        {
+            if (_assets.Characters.Count > 0)
+            {
+                charId = _assets.Characters[0].id;
+            }
+            else if (_assets.Actors.Count > 0)
+            {
+                actorId = _assets.Actors[0].actorId;
+            }
+        }
+
+        var step = new StoryStep
+        {
+            stepId = $"step_{_currentScript.steps.Count + 1:D3}",
+            stepType = StoryStepType.DirectorCut,
+            speakerCharId = charId,
+            speakerActorId = charId > 0 ? string.Empty : actorId,
+            autoFocusSpeaker = true,
+            waitForAdvance = true
+        };
+        step.actions.Add(new StoryAction
+        {
+            actionType = StoryActionType.CharExpression,
+            charId = charId,
+            actorId = charId > 0 ? string.Empty : actorId,
+            expression = CharacterExpressionIds.Smile,
+            emoteType = StoryEmoteType.Exclamation
+        });
+
+        _currentScript.steps.Insert(insertIndex, step);
+        _isDirty = true;
+        SelectStep(insertIndex);
+    }
+
     private void MoveStep(int index, int delta)
     {
         int target = index + delta;
@@ -749,7 +1005,9 @@ public class StoryEditorWindow : EditorWindow
     private void UpsertStepLocalization(StoryStep step, int index, string ko, string en, string ja)
     {
         if (step == null || string.IsNullOrWhiteSpace(step.locKey)) return;
-        string speaker = step.stepType == StoryStepType.Narration ? "나레이션" : _assets.GetCharLabel(step.speakerCharId);
+        string speaker = step.stepType == StoryStepType.Narration
+            ? "나레이션"
+            : _assets.GetActorLabel(step.ResolveSpeakerActorId());
         LocalizationEditorUtility.UpsertEntry(
             step.locKey,
             "Story",
@@ -809,8 +1067,16 @@ public class StoryEditorWindow : EditorWindow
 
             foreach (var action in step.actions)
             {
-                if (action.actionType == StoryActionType.CharShow && Resources.Load<Sprite>(action.spritePath) == null)
-                    issues.Add($"{prefix}: 스탠딩 스프라이트 없음 '{action.spritePath}'");
+                if (action.actionType == StoryActionType.CharShow)
+                {
+                    bool hasPathSprite = !string.IsNullOrWhiteSpace(action.spritePath) && Resources.Load<Sprite>(action.spritePath) != null;
+                    bool hasDbSprite = CharacterExpressionDatabase.Instance != null
+                        && CharacterExpressionDatabase.Instance.ResolveDefaultStandSprite(action.ResolveActorId()) != null;
+                    if (!hasPathSprite && !hasDbSprite)
+                    {
+                        issues.Add($"{prefix}: 스탠딩 스프라이트 없음 (actor='{action.ResolveActorId()}', path='{action.spritePath}')");
+                    }
+                }
                 if (action.actionType == StoryActionType.BgChange && !string.IsNullOrEmpty(action.bgPath) && Resources.Load<Sprite>(action.bgPath) == null)
                     issues.Add($"{prefix}: 배경 스프라이트 없음 '{action.bgPath}'");
             }
@@ -886,7 +1152,8 @@ public class StoryEditorWindow : EditorWindow
                 case StoryActionType.CharShow:
                 case StoryActionType.CharMove:
                 case StoryActionType.CharHide:
-                case StoryActionType.CharAnim: tags.Add("[인물]"); break;
+                case StoryActionType.CharAnim:
+                case StoryActionType.CharExpression: tags.Add("[인물]"); break;
                 case StoryActionType.ScreenFade: tags.Add("[암전]"); break;
                 case StoryActionType.ScreenEffect: tags.Add("[효과]"); break;
                 case StoryActionType.PlayBgm:
@@ -904,6 +1171,7 @@ public class StoryEditorWindow : EditorWindow
         StoryActionType.CharMove => "캐릭터 이동 (CharMove)",
         StoryActionType.CharHide => "캐릭터 퇴장 (CharHide)",
         StoryActionType.CharAnim => "캐릭터 모션/감정 (CharAnim)",
+        StoryActionType.CharExpression => "캐릭터 표정 변경 (CharExpression)",
         StoryActionType.BgChange => "배경 변경 (BgChange)",
         StoryActionType.ScreenFade => "화면 암전/밝아짐 (ScreenFade)",
         StoryActionType.ScreenEffect => "화면 효과 (ScreenEffect)",
