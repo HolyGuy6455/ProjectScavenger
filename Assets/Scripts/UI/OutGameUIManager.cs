@@ -215,6 +215,8 @@ namespace Scavenger.UI
         public StageType SelectedStageType { get; private set; } = StageType.Normal;
         public int SelectedStageId { get; private set; } = 1;
 
+        public event Action OnOutGameRefreshed;
+
         private bool IsPartyScope(OutGamePanelType type)
         {
             return type == OutGamePanelType.StageInfo || 
@@ -245,6 +247,12 @@ namespace Scavenger.UI
         private void Start()
         {
             PendingRewardManager.Instance.OnRewardsClaimed += HandlePendingRewardsClaimed;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (GetComponent<OutGameCheatController>() == null)
+            {
+                gameObject.AddComponent<OutGameCheatController>();
+            }
+#endif
             ShowPanel(OutGamePanelType.MainLobby);
         }
 
@@ -309,7 +317,7 @@ namespace Scavenger.UI
                     _activePanelTransitionCleanup = null;
                     if (targetTrans != null) targetTrans.ShowImmediate(true);
                     if (panelType == OutGamePanelType.MainLobby)
-                        TryClaimPendingRewardsOnLobbyReady();
+                        HandleMainLobbyReady(isReturnFromOtherPanel: false);
                 };
                 targetTrans.PlayFadeIn(() => _activePanelTransitionCleanup?.Invoke());
                 return;
@@ -361,7 +369,7 @@ namespace Scavenger.UI
                         }
                     }
                     if (targetTrans != null) targetTrans.ShowImmediate(true);
-                    TryClaimPendingRewardsOnLobbyReady();
+                    HandleMainLobbyReady(isReturnFromOtherPanel: true);
                 };
 
                 outgoingTrans.PlayFadeOut(() => _activePanelTransitionCleanup?.Invoke());
@@ -740,6 +748,9 @@ namespace Scavenger.UI
         public void GoBack()
         {
             if (Scavenger.Network.NetworkRequestManager.IsInputBlocked) return;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (OutGameCheatController.TryCloseIfOpen()) return;
+#endif
             if (IsStoryPlaybackActive()) return;
 
             // 이미 꺼져 있거나 파괴된 팝업 참조를 먼저 정리합니다.
@@ -848,7 +859,7 @@ namespace Scavenger.UI
                                 }
                             }
                             if (previousPanelType == OutGamePanelType.MainLobby)
-                                TryClaimPendingRewardsOnLobbyReady();
+                                HandleMainLobbyReady(isReturnFromOtherPanel: true);
                         };
                         currentTrans.PlayFadeOut(() => _activePanelTransitionCleanup?.Invoke());
                     }
@@ -870,7 +881,7 @@ namespace Scavenger.UI
                             }
                         }
                         if (previousPanelType == OutGamePanelType.MainLobby)
-                            TryClaimPendingRewardsOnLobbyReady();
+                            HandleMainLobbyReady(isReturnFromOtherPanel: true);
                     }
                 }
                 else if (currentPanel != null)
@@ -954,6 +965,62 @@ namespace Scavenger.UI
                 return storyPanel.IsStoryPlaybackActive;
             }
             return false;
+        }
+
+        public void RefreshActiveUI()
+        {
+            var refreshed = new HashSet<IOutGameRefreshable>();
+            foreach (var panel in _cachedPanels.Values)
+            {
+                if (panel == null || !panel.activeInHierarchy) continue;
+                var targets = panel.GetComponentsInChildren<IOutGameRefreshable>(false);
+                for (int i = 0; i < targets.Length; i++)
+                {
+                    if (targets[i] != null && refreshed.Add(targets[i]))
+                        targets[i].RefreshOutGameUI();
+                }
+            }
+
+            foreach (var popup in _activePopups)
+            {
+                if (popup == null || !popup.activeInHierarchy) continue;
+                var targets = popup.GetComponentsInChildren<IOutGameRefreshable>(false);
+                for (int i = 0; i < targets.Length; i++)
+                {
+                    if (targets[i] != null && refreshed.Add(targets[i]))
+                        targets[i].RefreshOutGameUI();
+                }
+            }
+
+            OnOutGameRefreshed?.Invoke();
+        }
+
+        public void RefreshOutGameDataAndUI(bool showLoading = false, bool showErrorToast = false, Action<bool> onComplete = null)
+        {
+            if (UserDataManager.Instance == null)
+            {
+                RefreshActiveUI();
+                onComplete?.Invoke(false);
+                return;
+            }
+
+            UserDataManager.Instance.RefreshAllOutGameData(showLoading, showErrorToast, success =>
+            {
+                if (this == null) return;
+                RefreshActiveUI();
+                onComplete?.Invoke(success);
+            });
+        }
+
+        private void HandleMainLobbyReady(bool isReturnFromOtherPanel)
+        {
+            TryClaimPendingRewardsOnLobbyReady();
+
+            if (isReturnFromOtherPanel
+                || (UserDataManager.Instance != null && UserDataManager.Instance.IsInitialDataLoaded))
+            {
+                RefreshOutGameDataAndUI(showLoading: false, showErrorToast: false);
+            }
         }
 
         private void TryClaimPendingRewardsOnLobbyReady()

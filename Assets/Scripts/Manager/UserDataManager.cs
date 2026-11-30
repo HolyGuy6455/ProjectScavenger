@@ -25,6 +25,7 @@ public class UserDataManager : MonoBehaviour
     public event Action OnItemDataUpdated;
     public event Action OnCurrencyDataUpdated;
     public event Action OnProfileUpdated;
+    public event Action OnAllOutGameDataRefreshed;
 
     private void Awake()
     {
@@ -80,13 +81,14 @@ public class UserDataManager : MonoBehaviour
     private int _itemRequestVersion;
     private int _profileRequestVersion;
     private int _showcaseRequestVersion;
+    private int _refreshAllVersion;
 
     public void FetchCharacterList() => FetchCharacterList(true);
 
-    public void FetchCharacterList(bool showLoading, bool showErrorToast = true)
+    public void FetchCharacterList(bool showLoading, bool showErrorToast = true, Action<bool> onComplete = null)
     {
         var auth = NetworkAuthManager.Instance;
-        if (auth == null) return;
+        if (auth == null) { onComplete?.Invoke(false); return; }
         string token = auth.AuthToken;
         int version = ++_characterRequestVersion;
         var request = NetworkRequestManager.CreateJsonRequest(auth.ServerUrl + "/api/game/character/list", "GET", authToken: token);
@@ -98,10 +100,15 @@ public class UserDataManager : MonoBehaviour
             HasLoadedCharacterData = true;
             if (IsInitialDataLoaded) InitialDataError = null;
             OnCharacterDataUpdated?.Invoke();
+            onComplete?.Invoke(true);
         }, new NetworkRequestOptions { Name = "CharacterList", ShowLoading = showLoading, ShowErrorToast = showErrorToast },
             onFailure: error =>
             {
-                if (this != null && version == _characterRequestVersion) InitialDataError = error.DefaultMessage;
+                if (this != null && version == _characterRequestVersion)
+                {
+                    InitialDataError = error.DefaultMessage;
+                    onComplete?.Invoke(false);
+                }
             }, validateResponse: response => response.characters != null);
     }
 
@@ -288,10 +295,10 @@ public class UserDataManager : MonoBehaviour
 
     public void FetchItemList() => FetchItemList(true);
 
-    public void FetchItemList(bool showLoading, bool showErrorToast = true)
+    public void FetchItemList(bool showLoading, bool showErrorToast = true, Action<bool> onComplete = null)
     {
         var auth = NetworkAuthManager.Instance;
-        if (auth == null) return;
+        if (auth == null) { onComplete?.Invoke(false); return; }
         string token = auth.AuthToken;
         int version = ++_itemRequestVersion;
         var request = NetworkRequestManager.CreateJsonRequest(auth.ServerUrl + "/api/game/item/list", "GET", authToken: token);
@@ -312,11 +319,46 @@ public class UserDataManager : MonoBehaviour
             if (IsInitialDataLoaded) InitialDataError = null;
             OnItemDataUpdated?.Invoke();
             OnCurrencyDataUpdated?.Invoke();
+            onComplete?.Invoke(true);
         }, new NetworkRequestOptions { Name = "ItemList", ShowLoading = showLoading, ShowErrorToast = showErrorToast },
             onFailure: error =>
             {
-                if (this != null && version == _itemRequestVersion) InitialDataError = error.DefaultMessage;
+                if (this != null && version == _itemRequestVersion)
+                {
+                    InitialDataError = error.DefaultMessage;
+                    onComplete?.Invoke(false);
+                }
             }, validateResponse: response => response.userCurrencys != null || response.gameItems != null);
+    }
+
+    public void RefreshAllOutGameData(bool showLoading = false, bool showErrorToast = false, Action<bool> onComplete = null)
+    {
+        var auth = NetworkAuthManager.Instance;
+        if (auth == null || string.IsNullOrEmpty(auth.AuthToken))
+        {
+            onComplete?.Invoke(false);
+            return;
+        }
+
+        int version = ++_refreshAllVersion;
+        int remaining = 4;
+        bool allSucceeded = true;
+
+        void OnPartFinished(bool success)
+        {
+            if (this == null || version != _refreshAllVersion) return;
+            if (!success) allSucceeded = false;
+            remaining--;
+            if (remaining > 0) return;
+
+            OnAllOutGameDataRefreshed?.Invoke();
+            onComplete?.Invoke(allSucceeded);
+        }
+
+        FetchCharacterList(showLoading, showErrorToast, OnPartFinished);
+        FetchItemList(showLoading, showErrorToast, OnPartFinished);
+        FetchMyProfile(showLoading, showErrorToast, profile => OnPartFinished(profile != null));
+        Scavenger.Story.StoryProgressManager.Instance.FetchStoryList(OnPartFinished, showLoading, showErrorToast);
     }
 
     public int GetGameItemAmount(int itemId)

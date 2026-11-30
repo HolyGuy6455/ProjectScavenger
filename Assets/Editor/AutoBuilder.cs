@@ -20,53 +20,31 @@ namespace Scavenger.Editor
             "Assets/Scenes/IngameScene.unity"
         };
 
-        [MenuItem("Build/1. Build Windows Client")]
-        public static void BuildWindowsClient()
+        [MenuItem("Build/1. Build Windows Client (Dev)")]
+        public static void BuildWindowsClientDev()
         {
-            string buildPath = "Builds/Windows/ProjectScavenger.exe";
-            EnsureDirectoryExists(buildPath);
-
-            EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Standalone, BuildTarget.StandaloneWindows64);
-
-
-            var buildPlayerOptions = new BuildPlayerOptions
-            {
-                scenes = ClientScenes,
-                locationPathName = buildPath,
-                target = BuildTarget.StandaloneWindows64,
-                subtarget = (int)StandaloneBuildSubtarget.Player, // 일반 클라이언트로 명시
-                options = BuildOptions.Development
-            };
-
-            Debug.Log("[AutoBuilder] Windows 클라이언트 빌드를 시작합니다...");
-            BuildPipeline.BuildPlayer(buildPlayerOptions);
-            Debug.Log("[AutoBuilder] Windows 클라이언트 빌드 완료!");
+            BuildWindowsClient(isDevelopment: true);
         }
 
-        [MenuItem("Build/2. Build Android Client")]
-        public static void BuildAndroidClient()
+        [MenuItem("Build/2. Build Windows Client (Release)")]
+        public static void BuildWindowsClientRelease()
         {
-            string buildPath = "Builds/Android/ProjectScavenger.apk";
-            EnsureDirectoryExists(buildPath);
-
-            EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Android, BuildTarget.Android);
-
-
-            var buildPlayerOptions = new BuildPlayerOptions
-            {
-                scenes = ClientScenes,
-                locationPathName = buildPath,
-                target = BuildTarget.Android,
-                subtarget = (int)StandaloneBuildSubtarget.Player, // 일반 클라이언트로 명시
-                options = BuildOptions.AutoRunPlayer | BuildOptions.Development // 빌드 완료 후 연결된 기기에 자동 설치 및 실행 및 개발자 모드 켜기
-            };
-
-            Debug.Log("[AutoBuilder] Android 클라이언트 빌드를 시작합니다...");
-            BuildPipeline.BuildPlayer(buildPlayerOptions);
-            Debug.Log("[AutoBuilder] Android 클라이언트 빌드 완료!");
+            BuildWindowsClient(isDevelopment: false);
         }
 
-        [MenuItem("Build/3. Build Linux Dedicated Server")]
+        [MenuItem("Build/3. Build Android Client (Dev)")]
+        public static void BuildAndroidClientDev()
+        {
+            BuildAndroidClient(isDevelopment: true);
+        }
+
+        [MenuItem("Build/4. Build Android Client (Release)")]
+        public static void BuildAndroidClientRelease()
+        {
+            BuildAndroidClient(isDevelopment: false);
+        }
+
+        [MenuItem("Build/5. Build Linux Dedicated Server")]
         public static void BuildLinuxServer()
         {
             // 백엔드가 직접 실행할 수 있도록 상위 폴더의 ScavengerServer 안으로 바로 빌드합니다. (윈도우/맥 공통 호환을 위해 상대 경로 사용)
@@ -74,7 +52,6 @@ namespace Scavenger.Editor
             EnsureDirectoryExists(buildPath);
 
             EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Standalone, BuildTarget.StandaloneLinux64);
-
 
             var buildPlayerOptions = new BuildPlayerOptions
             {
@@ -90,14 +67,64 @@ namespace Scavenger.Editor
             Debug.Log("[AutoBuilder] Linux Dedicated Server 빌드 완료!");
         }
 
-        [MenuItem("Build/4. Build ALL (Windows, Android, Linux)")]
-        public static void BuildAll()
+        [MenuItem("Build/6. Build ALL (Dev)")]
+        public static void BuildAllDev()
         {
-            Debug.Log("[AutoBuilder] 전체 자동 빌드를 시작합니다...");
-            BuildWindowsClient();
-            BuildAndroidClient();
+            Debug.Log("[AutoBuilder] 전체 Dev 자동 빌드를 시작합니다...");
+            BuildWindowsClientDev();
+            BuildAndroidClientDev();
             BuildLinuxServer();
-            Debug.Log("[AutoBuilder] 전체 빌드가 성공적으로 끝났습니다!");
+            Debug.Log("[AutoBuilder] 전체 Dev 빌드가 성공적으로 끝났습니다!");
+        }
+
+        private static void BuildWindowsClient(bool isDevelopment)
+        {
+            string buildPath = isDevelopment
+                ? "Builds/Windows_Dev/ProjectScavenger.exe"
+                : "Builds/Windows/ProjectScavenger.exe";
+            EnsureDirectoryExists(buildPath);
+
+            EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Standalone, BuildTarget.StandaloneWindows64);
+
+            var buildPlayerOptions = new BuildPlayerOptions
+            {
+                scenes = ClientScenes,
+                locationPathName = buildPath,
+                target = BuildTarget.StandaloneWindows64,
+                subtarget = (int)StandaloneBuildSubtarget.Player,
+                options = isDevelopment ? BuildOptions.Development : BuildOptions.None
+            };
+
+            string modeLabel = isDevelopment ? "Dev" : "Release";
+            Debug.Log($"[AutoBuilder] Windows 클라이언트({modeLabel}) 빌드를 시작합니다...");
+            BuildPipeline.BuildPlayer(buildPlayerOptions);
+            Debug.Log($"[AutoBuilder] Windows 클라이언트({modeLabel}) 빌드 완료!");
+        }
+
+        private static void BuildAndroidClient(bool isDevelopment)
+        {
+            string buildPath = isDevelopment
+                ? "Builds/Android_Dev/ProjectScavenger.apk"
+                : "Builds/Android/ProjectScavenger.apk";
+            EnsureDirectoryExists(buildPath);
+
+            EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Android, BuildTarget.Android);
+
+            var buildPlayerOptions = new BuildPlayerOptions
+            {
+                scenes = ClientScenes,
+                locationPathName = buildPath,
+                target = BuildTarget.Android,
+                subtarget = (int)StandaloneBuildSubtarget.Player,
+                options = isDevelopment
+                    ? (BuildOptions.AutoRunPlayer | BuildOptions.Development)
+                    : BuildOptions.None
+            };
+
+            string modeLabel = isDevelopment ? "Dev" : "Release";
+            Debug.Log($"[AutoBuilder] Android 클라이언트({modeLabel}) 빌드를 시작합니다...");
+            BuildPipeline.BuildPlayer(buildPlayerOptions);
+            Debug.Log($"[AutoBuilder] Android 클라이언트({modeLabel}) 빌드 완료!");
         }
 
         // 경로의 폴더가 존재하지 않으면 생성해주는 유틸리티 함수
@@ -110,7 +137,7 @@ namespace Scavenger.Editor
             }
         }
 
-        [MenuItem("Build/5. Deploy to AWS Server")]
+        [MenuItem("Build/7. Deploy to AWS Server")]
         public static void DeployToAWS()
         {
             UnityEngine.Debug.Log("[AutoBuilder] WSL을 통해 AWS 서버 배포를 시작합니다. 팝업되는 콘솔 창을 확인해주세요.");
