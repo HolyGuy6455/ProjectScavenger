@@ -11,6 +11,9 @@ namespace Scavenger.UI
 {
     public class UI_QuestBoardPanel : MonoBehaviour
     {
+        private const string QuestRewardSubtitleKey = "UI_QUEST_REWARD_CLAIMED";
+        private const string QuestRewardSubtitleFallback = "퀘스트 보상을 수령했습니다.";
+
         [Header("UI References")]
         [SerializeField] private Button claimAllButton;
 
@@ -283,7 +286,17 @@ namespace Scavenger.UI
                 // 지급 결과는 화면 수명과 무관하게 반영합니다.
                 if (auth == null || auth.AuthToken != token) return;
                 if (userData != null) userData.ApplyQuestReward(response);
-                if (this != null && isActiveAndEnabled && version == _listRequestVersion) ApplyQuestList(response.quests);
+                if (this != null && isActiveAndEnabled && version == _listRequestVersion)
+                {
+                    ApplyQuestList(response.quests);
+                    if (response.grantedRewards != null && response.grantedRewards.Count > 0)
+                    {
+                        string subtitle = LocalizationManager.HasKey(QuestRewardSubtitleKey)
+                            ? QuestRewardSubtitleKey
+                            : QuestRewardSubtitleFallback;
+                        OutGameUIManager.Instance?.ShowRewardClaimPopup(response.grantedRewards, subtitle: subtitle);
+                    }
+                }
             }, new NetworkRequestOptions
             {
                 Name = "ClaimQuestRewards", DuplicateKey = auth.Username + ":ClaimQuestRewards",

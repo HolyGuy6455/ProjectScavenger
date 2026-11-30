@@ -63,6 +63,27 @@ public class ItemSlotWrapper : MonoBehaviour
         }
     }
 
+    public void SetRewardData(Sprite icon, string itemName, int amount, int itemId = 0)
+    {
+        SetRewardData(icon, amount, itemId);
+
+        if (itemAmountText != null)
+        {
+            itemAmountText.gameObject.SetActive(true);
+        }
+
+        if (itemNameText != null)
+        {
+            bool hasName = !string.IsNullOrEmpty(itemName);
+            itemNameText.gameObject.SetActive(hasName);
+            if (hasName)
+            {
+                LocalizedText.ApplyFont(itemNameText);
+                itemNameText.text = itemName;
+            }
+        }
+    }
+
     public void SetIconOnlyData(Sprite icon, int itemId = 0)
     {
         itemInfoButton?.SetItemId(itemId);
