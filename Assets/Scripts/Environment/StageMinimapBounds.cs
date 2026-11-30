@@ -19,8 +19,8 @@ public class StageMinimapBounds : MonoBehaviour
     [Tooltip("Fallback StageData ID used when testing a stage scene directly without going through OutGameUIManager.")]
     [SerializeField] private int defaultStageId = 1;
 
-    [Tooltip("Fallback Resources path (e.g. Minimap/stage002_minimap) when StageData is unavailable or minimapImage is empty.")]
-    [SerializeField] private string minimapResourceOverride = "Minimap/stage002_minimap";
+    [Tooltip("Fallback Resources path (e.g. Minimap/stage001_minimap) when StageData is unavailable or minimapImage is empty.")]
+    [SerializeField] private string minimapResourceOverride = "Minimap/stage001_minimap";
 
     [Tooltip("Optional fallback zone name or localization key shown outside all MapZoneVolumes. Empty uses StageData name.")]
     [SerializeField] private string defaultZoneNameKey = string.Empty;

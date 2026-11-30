@@ -27,7 +27,7 @@ public class AddressablesConfigurator
             return;
         }
 
-        string scenePath = "Assets/Scenes/Stage001.unity";
+        string scenePath = "Assets/Scenes/Stages/Stage001.unity";
         string guid = AssetDatabase.AssetPathToGUID(scenePath);
         
         if (string.IsNullOrEmpty(guid))

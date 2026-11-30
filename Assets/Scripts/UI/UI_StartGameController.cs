@@ -135,7 +135,7 @@ namespace Scavenger.UI
                     return stageData.sceneName.Trim();
                 }
             }
-            return "Stage002";
+            return "Stage001";
         }
     }
 }

@@ -106,6 +106,49 @@ namespace Scavenger.Core
                 }
             }
             Debug.Log($"[MapSpawner] Dynamically network-spawned {spawnedExtractionCount} scene-placed ExtractionZone(s).");
+
+            var barrierMarkers = Object.FindObjectsByType<Scavenger.Environment.DestructibleBarrierSpawnPoint>(FindObjectsSortMode.None);
+            int spawnedBarrierCount = 0;
+            foreach (var marker in barrierMarkers)
+            {
+                if (marker == null || !marker.gameObject.activeInHierarchy)
+                {
+                    continue;
+                }
+
+                GameObject barrierPrefab = FindNetworkPrefab(marker.prefabName);
+                if (barrierPrefab == null)
+                {
+                    Debug.LogError($"[MapSpawner] Could not find NetworkPrefab '{marker.prefabName}' for DestructibleBarrierSpawnPoint '{marker.name}'.");
+                    continue;
+                }
+
+                var go = Object.Instantiate(barrierPrefab, marker.transform.position, marker.transform.rotation);
+                if (marker.gameObject.scene.IsValid() && marker.gameObject.scene.isLoaded)
+                {
+                    UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(go, marker.gameObject.scene);
+                }
+
+                var barrier = go.GetComponent<Scavenger.Environment.DestructibleBarrier>();
+                if (barrier != null)
+                {
+                    barrier.ConfigureServer(marker.barrierSize, marker.maxHealthOverride);
+                }
+
+                var no = go.GetComponent<NetworkObject>();
+                if (no != null)
+                {
+                    no.Spawn();
+                    spawnedBarrierCount++;
+                }
+                else
+                {
+                    Debug.LogError($"[MapSpawner] Barrier prefab '{marker.prefabName}' is missing a NetworkObject component!");
+                }
+
+                marker.gameObject.SetActive(false);
+            }
+            Debug.Log($"[MapSpawner] Dynamically network-spawned {spawnedBarrierCount} DestructibleBarrier(s).");
         }
 
         private static GameObject FindNetworkPrefab(string prefabName)
