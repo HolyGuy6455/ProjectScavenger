@@ -90,6 +90,7 @@ public class DataManager : MonoBehaviour
         await LoadDataAsync<QuestDataList, QuestData>("Quest", "QuestData", effectiveCt);
         await LoadDataAsync<StageDataList, StageData>("Stage", "StageData", effectiveCt);
         await LoadDataAsync<StoryDataList, StoryData>("Story", "StoryData", effectiveCt);
+        await LoadDataAsync<ShopDialogueDataList, ShopDialogueData>("ShopDialogue", "ShopDialogueData", effectiveCt);
 
         // 몹 그룹 데이터 로드 (하나로 합쳐진 어드레서블 'MobGroupData' 파일 사용)
         await LoadMobGroupsAsync(effectiveCt);
@@ -189,6 +190,21 @@ public class DataManager : MonoBehaviour
 
         int randomIndex = UnityEngine.Random.Range(0, validGroups.Count);
         return validGroups[randomIndex];
+    }
+
+    /// <summary>
+    /// GroupID와 정확히 일치하는 몹 그룹 데이터를 반환합니다.
+    /// </summary>
+    public MobGroupData GetMobGroupById(string groupId)
+    {
+        if (string.IsNullOrWhiteSpace(groupId) || allMobGroups.Count == 0) return null;
+        for (int i = 0; i < allMobGroups.Count; i++)
+        {
+            if (allMobGroups[i] != null && allMobGroups[i].GroupID == groupId)
+                return allMobGroups[i];
+        }
+        Debug.LogWarning($"[DataManager] MobGroup not found for GroupID: {groupId}");
+        return null;
     }
 
     /// <summary>

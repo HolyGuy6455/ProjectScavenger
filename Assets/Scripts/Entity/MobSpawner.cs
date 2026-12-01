@@ -12,6 +12,9 @@ public class MobSpawner : MonoBehaviour
     
     public float SpawnRadius = 5f;
 
+    [Tooltip("지정하면 랜덤 카테고리 매칭 대신 해당 GroupID의 몹 그룹을 확정 소환합니다. (보스 스포너 등)")]
+    public string FixedGroupId = "";
+
     private readonly List<GameObject> _spawnedMobs = new List<GameObject>();
     public IReadOnlyList<GameObject> SpawnedMobs => _spawnedMobs;
 
@@ -45,6 +48,9 @@ public class MobSpawner : MonoBehaviour
 
         // 💡 실제 몬스터 스폰 로직은 중앙 집중화된 MobManager에게 위임합니다.
         _spawnedMobs.RemoveAll(mob => mob == null);
-        _spawnedMobs.AddRange(MobManager.Instance.SpawnMobGroup(AllowedCategories, MaxDangerLevel, SpawnRadius, transform.position));
+        List<GameObject> spawned = !string.IsNullOrWhiteSpace(FixedGroupId)
+            ? MobManager.Instance.SpawnMobGroupById(FixedGroupId.Trim(), transform.position)
+            : MobManager.Instance.SpawnMobGroup(AllowedCategories, MaxDangerLevel, SpawnRadius, transform.position);
+        _spawnedMobs.AddRange(spawned);
     }
 }

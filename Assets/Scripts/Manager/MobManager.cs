@@ -175,37 +175,54 @@ public class MobManager : NetworkBehaviour
     public List<GameObject> SpawnMobGroup(MobCategory allowedCategories, int maxDangerLevel, float spawnRadius, Vector3 centerPosition)
     {
         var spawnedMobs = new List<GameObject>();
+        if (!CanSpawnMobsOnServer()) return spawnedMobs;
 
-        // NGO 멀티플레이 환경: 몹 소환은 서버에서만 권한을 가짐
+        MobGroupData groupData = DataManager.Instance.GetRandomMatchingGroup(allowedCategories, maxDangerLevel, spawnRadius);
+        SpawnGroupInternal(groupData, centerPosition, spawnedMobs);
+        return spawnedMobs;
+    }
+
+    /// <summary>
+    /// 지정한 GroupID의 몹 그룹을 확정 소환합니다. (보스 스포너 등)
+    /// </summary>
+    public List<GameObject> SpawnMobGroupById(string groupId, Vector3 centerPosition)
+    {
+        var spawnedMobs = new List<GameObject>();
+        if (!CanSpawnMobsOnServer()) return spawnedMobs;
+
+        MobGroupData groupData = DataManager.Instance.GetMobGroupById(groupId);
+        SpawnGroupInternal(groupData, centerPosition, spawnedMobs);
+        return spawnedMobs;
+    }
+
+    private bool CanSpawnMobsOnServer()
+    {
         if (NetworkManager.Singleton != null && !NetworkManager.Singleton.IsServer)
         {
             Debug.LogWarning("[MobManager] 몹 스폰은 서버에서만 실행될 수 있습니다.");
-            return spawnedMobs;
+            return false;
         }
 
         if (DataManager.Instance == null)
         {
             Debug.LogError("[MobManager] 씬에 DataManager가 존재하지 않습니다!");
-            return spawnedMobs;
+            return false;
         }
 
-        // 1. 내 조건에 맞는 랜덤 몹 그룹 데이터 가져오기
-        MobGroupData groupData = DataManager.Instance.GetRandomMatchingGroup(allowedCategories, maxDangerLevel, spawnRadius);
-        
-        if (groupData == null)
-        {
-            return spawnedMobs;
-        }
+        return true;
+    }
 
-        // 2. 그룹 안의 몬스터 데이터(SpawnInfos)를 순회하며 개별 소환
+    private void SpawnGroupInternal(MobGroupData groupData, Vector3 centerPosition, List<GameObject> spawnedMobs)
+    {
+        if (groupData == null) return;
+
         foreach (var spawnInfo in groupData.SpawnInfos)
         {
             var spawnedMob = SpawnSingleMob(spawnInfo, centerPosition);
             if (spawnedMob != null) spawnedMobs.Add(spawnedMob);
         }
-        
+
         Debug.Log($"[MobManager] 성공적으로 '{groupData.GroupID}' 그룹을 소환했습니다.");
-        return spawnedMobs;
     }
 
     private GameObject SpawnSingleMob(MobSpawnInfo info, Vector3 centerPosition)
