@@ -8,6 +8,8 @@ public class BTActUseSkill : BTActionLogic, ISerializationCallbackReceiver
     public string targetObjectKey = "Player/GameObj"; // 스킬의 타겟 오브젝트 (없어도 무방함)
     public string targetPositionKey = "Target/Pos";   // 스킬의 타겟 좌표 (장판기 등에 사용, 없어도 무방함)
     public BTStringInput skillIdInput = new BTStringInput();
+    [Tooltip("체크하면 스킬 종료까지 RUNNING을 유지합니다. 해제하면 실행을 시작한 직후 SUCCESS(실패 시 FAILURE)를 반환합니다.")]
+    public bool waitForCompletion = true;
 
     // 기존 씬/프리팹의 설정을 공용 입력 타입으로 한 번만 옮긴다.
     [SerializeField, HideInInspector] private bool useDirectSkillId;
@@ -49,7 +51,10 @@ public class BTActUseSkill : BTActionLogic, ISerializationCallbackReceiver
         string source = skillIdInput.useDirectValue
             ? $"직접 입력한 스킬 ID [{skillIdInput.directValue}]"
             : $"Blackboard String {GetKeyValueString<BTSharedString>(brain, skillIdInput.blackboardKey)}에 저장된 스킬 ID";
-        return $"{source}로 스킬을 사용합니다.\n(스킬이 끝날 때까지 대기합니다)";
+        string completionStr = waitForCompletion
+            ? "(스킬이 끝날 때까지 대기합니다)"
+            : "(스킬을 시작시킨 직후 Success를 반환합니다)";
+        return $"{source}로 스킬을 사용합니다.\n{completionStr}";
     }
 
     public override NodeState Evaluate(AIBrain brain)
@@ -114,6 +119,11 @@ public class BTActUseSkill : BTActionLogic, ISerializationCallbackReceiver
         }
 
         _cachedSkill.ExecuteSkill(targetGo, targetPos);
+        if (!waitForCompletion)
+        {
+            return _cachedSkill.IsExecuting ? NodeState.SUCCESS : NodeState.FAILURE;
+        }
+
         _isSkillTriggered = true;
 
         // ExecuteSkill 내부에서 곧바로 끝났을 수도 있다.

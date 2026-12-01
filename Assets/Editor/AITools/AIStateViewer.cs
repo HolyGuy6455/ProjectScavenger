@@ -221,6 +221,8 @@ public class AIStateViewer : EditorWindow
                     BTNode p = FindParent(currentBrain.rootNode, selectedNode);
                     if (p is BTSequence seq) seq.children.Remove(selectedNode);
                     else if (p is BTSelector sel) sel.children.Remove(selectedNode);
+                    else if (p is BTRandomSelector rsel) rsel.children.Remove(selectedNode);
+                    else if (p is BTCooldown cd && cd.child == selectedNode) cd.child = null;
                 }
                 selectedNode = null;
                 EditorUtility.SetDirty(currentBrain);
@@ -931,6 +933,158 @@ public class AIStateViewer : EditorWindow
             childrenCountLabel.text = $"Children Count: {sel.children.Count}";
             logicDropdown.style.display = DisplayStyle.None;
         }
+        else if (selectedNode is BTRandomSelector rsel)
+        {
+            inspectorTitle.text = "Type: RANDOM SELECTOR";
+            childrenCountLabel.text = $"Children Count: {rsel.children.Count}";
+            logicDropdown.style.display = DisplayStyle.None;
+
+            var editedBrain = currentBrain;
+            var repeatRow = new VisualElement();
+            repeatRow.style.flexDirection = FlexDirection.Row;
+            repeatRow.style.marginTop = 8;
+            repeatRow.style.marginBottom = 5;
+
+            var repeatLabel = new Label("Avoid Immediate Repeat");
+            repeatLabel.style.width = 145;
+            repeatLabel.style.unityTextAlign = TextAnchor.MiddleLeft;
+
+            var repeatToggle = new Toggle();
+            repeatToggle.SetValueWithoutNotify(rsel.avoidImmediateRepeat);
+            repeatToggle.RegisterValueChangedCallback(evt =>
+            {
+                if (editedBrain == null || currentBrain != editedBrain || selectedNode != rsel) return;
+                Undo.RecordObject(editedBrain, "Edit Avoid Immediate Repeat");
+                rsel.avoidImmediateRepeat = evt.newValue;
+                EditorUtility.SetDirty(editedBrain);
+                if (PrefabUtility.IsPartOfPrefabInstance(editedBrain))
+                    PrefabUtility.RecordPrefabInstancePropertyModifications(editedBrain);
+            });
+
+            repeatRow.Add(repeatLabel);
+            repeatRow.Add(repeatToggle);
+            dynamicFieldsContainer.Add(repeatRow);
+        }
+        else if (selectedNode is BTCooldown cd)
+        {
+            inspectorTitle.text = "Type: COOLDOWN";
+            childrenCountLabel.text = cd.child != null ? "Child: 1 / 1" : "Child: 0 / 1";
+            logicDropdown.style.display = DisplayStyle.None;
+
+            var editedBrain = currentBrain;
+
+            var durationRow = new VisualElement();
+            durationRow.style.flexDirection = FlexDirection.Row;
+            durationRow.style.marginTop = 8;
+            durationRow.style.marginBottom = 5;
+
+            var durationLabel = new Label("Cooldown Seconds");
+            durationLabel.style.width = 145;
+            durationLabel.style.unityTextAlign = TextAnchor.MiddleLeft;
+
+            var durationField = new FloatField();
+            durationField.SetValueWithoutNotify(cd.cooldownSeconds);
+            durationField.style.flexGrow = 1;
+            durationField.RegisterValueChangedCallback(evt =>
+            {
+                if (editedBrain == null || currentBrain != editedBrain || selectedNode != cd) return;
+                float clamped = Mathf.Max(0f, evt.newValue);
+                if (!Mathf.Approximately(clamped, evt.newValue))
+                    durationField.SetValueWithoutNotify(clamped);
+                Undo.RecordObject(editedBrain, "Edit Cooldown Seconds");
+                cd.cooldownSeconds = clamped;
+                EditorUtility.SetDirty(editedBrain);
+                if (PrefabUtility.IsPartOfPrefabInstance(editedBrain))
+                    PrefabUtility.RecordPrefabInstancePropertyModifications(editedBrain);
+            });
+
+            durationRow.Add(durationLabel);
+            durationRow.Add(durationField);
+            dynamicFieldsContainer.Add(durationRow);
+
+            var successOnlyRow = new VisualElement();
+            successOnlyRow.style.flexDirection = FlexDirection.Row;
+            successOnlyRow.style.marginBottom = 5;
+
+            var successOnlyLabel = new Label("Start On Success Only");
+            successOnlyLabel.style.width = 145;
+            successOnlyLabel.style.unityTextAlign = TextAnchor.MiddleLeft;
+
+            var successOnlyToggle = new Toggle();
+            successOnlyToggle.SetValueWithoutNotify(cd.startOnSuccessOnly);
+            successOnlyToggle.RegisterValueChangedCallback(evt =>
+            {
+                if (editedBrain == null || currentBrain != editedBrain || selectedNode != cd) return;
+                Undo.RecordObject(editedBrain, "Edit Start On Success Only");
+                cd.startOnSuccessOnly = evt.newValue;
+                EditorUtility.SetDirty(editedBrain);
+                if (PrefabUtility.IsPartOfPrefabInstance(editedBrain))
+                    PrefabUtility.RecordPrefabInstancePropertyModifications(editedBrain);
+            });
+
+            successOnlyRow.Add(successOnlyLabel);
+            successOnlyRow.Add(successOnlyToggle);
+            dynamicFieldsContainer.Add(successOnlyRow);
+
+            var sharedKeyRow = new VisualElement();
+            sharedKeyRow.style.flexDirection = FlexDirection.Row;
+            sharedKeyRow.style.marginBottom = 5;
+
+            var sharedKeyLabel = new Label("Shared Cooldown Key");
+            sharedKeyLabel.style.width = 145;
+            sharedKeyLabel.style.unityTextAlign = TextAnchor.MiddleLeft;
+
+            var numericKeys = new List<string> { "" };
+            if (editedBrain != null && editedBrain.blackboard != null)
+            {
+                foreach (var prop in editedBrain.blackboard)
+                {
+                    if (prop is BTSharedNumeric && !string.IsNullOrEmpty(prop.key) && !numericKeys.Contains(prop.key))
+                        numericKeys.Add(prop.key);
+                }
+            }
+            if (!string.IsNullOrEmpty(cd.sharedCooldownKey) && !numericKeys.Contains(cd.sharedCooldownKey))
+                numericKeys.Add(cd.sharedCooldownKey);
+
+            var sharedKeyBtn = new Button();
+            sharedKeyBtn.text = string.IsNullOrEmpty(cd.sharedCooldownKey) ? "(None)" : cd.sharedCooldownKey;
+            sharedKeyBtn.tooltip = "선택적 BTSharedNumeric 키입니다. 지정하면 같은 키를 쓰는 BTCooldown들과 쿨타임을 공유합니다.";
+            sharedKeyBtn.style.flexGrow = 1;
+            sharedKeyBtn.style.unityTextAlign = TextAnchor.MiddleLeft;
+            sharedKeyBtn.clicked += () =>
+            {
+                GenericMenu menu = new GenericMenu();
+                foreach (string key in numericKeys)
+                {
+                    string menuPath = string.IsNullOrEmpty(key) ? "None" : key;
+                    menu.AddItem(new GUIContent(menuPath), key == cd.sharedCooldownKey, () =>
+                    {
+                        if (editedBrain == null || currentBrain != editedBrain || selectedNode != cd) return;
+                        Undo.RecordObject(editedBrain, "Edit Shared Cooldown Key");
+                        cd.sharedCooldownKey = key;
+                        sharedKeyBtn.text = string.IsNullOrEmpty(key) ? "(None)" : key;
+                        EditorUtility.SetDirty(editedBrain);
+                        if (PrefabUtility.IsPartOfPrefabInstance(editedBrain))
+                            PrefabUtility.RecordPrefabInstancePropertyModifications(editedBrain);
+                    });
+                }
+                menu.ShowAsContext();
+            };
+
+            sharedKeyRow.Add(sharedKeyLabel);
+            sharedKeyRow.Add(sharedKeyBtn);
+            dynamicFieldsContainer.Add(sharedKeyRow);
+
+            if (Application.isPlaying)
+            {
+                bool onCooldown = cd.IsOnCooldownFor(currentBrain);
+                float remaining = cd.GetRemainingCooldown(currentBrain);
+                var statusLabel = new Label(onCooldown ? $"Status: Cooldown ({remaining:F1}s)" : "Status: Ready");
+                statusLabel.style.marginTop = 4;
+                statusLabel.style.color = onCooldown ? new Color(1f, 0.7f, 0.3f) : new Color(0.5f, 0.9f, 0.5f);
+                dynamicFieldsContainer.Add(statusLabel);
+            }
+        }
     }
 
     private void DrawInputField(BTAction action, System.Reflection.FieldInfo field, BTInput input)
@@ -1145,6 +1299,8 @@ public class AIStateViewer : EditorWindow
         if (node is BTAction) typeLabel.text = "ACT";
         else if (node is BTSequence) typeLabel.text = "SEQ";
         else if (node is BTSelector) typeLabel.text = "SEL";
+        else if (node is BTRandomSelector) typeLabel.text = "RND";
+        else if (node is BTCooldown) typeLabel.text = "CD";
         nodeBox.Add(typeLabel);
 
         Label nameLabel = new Label(node.nodeName);
@@ -1177,6 +1333,8 @@ public class AIStateViewer : EditorWindow
                 {
                     if (parent is BTSequence seq) seq.children.RemoveAt(childIndex);
                     else if (parent is BTSelector sel) sel.children.RemoveAt(childIndex);
+                    else if (parent is BTRandomSelector rsel) rsel.children.RemoveAt(childIndex);
+                    else if (parent is BTCooldown cd) cd.child = null;
                     
                     if (selectedNode == node) SelectNode(null, null); 
                     
@@ -1211,6 +1369,11 @@ public class AIStateViewer : EditorWindow
             hasChildrenList = true;
             childrenList = selNode.children;
         }
+        else if (node is BTRandomSelector rselNode)
+        {
+            hasChildrenList = true;
+            childrenList = rselNode.children;
+        }
 
         if (hasChildrenList && childrenList != null)
         {
@@ -1224,35 +1387,28 @@ public class AIStateViewer : EditorWindow
 
             if (!Application.isPlaying)
             {
-                VisualElement plusHierarchy = new VisualElement();
-                plusHierarchy.style.flexDirection = FlexDirection.Row;
-                plusHierarchy.style.alignItems = Align.Center;
-                plusHierarchy.style.marginTop = 5;
-                plusHierarchy.style.marginBottom = 5;
-
-                Button plusBtn = new Button();
-                plusBtn.style.width = 30;
-                plusBtn.style.height = 30;
-                plusBtn.style.backgroundColor = new Color(0.2f, 0.4f, 0.2f);
-                plusBtn.style.alignItems = Align.Center;
-                plusBtn.style.justifyContent = Justify.Center;
-                plusBtn.text = "+";
-                plusBtn.style.fontSize = 16;
-                plusBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
-                
-                plusBtn.clicked += () => 
+                childrenContainer.Add(CreateAddChildButton(nodeBox, created =>
                 {
-                    GenericMenu menu = new GenericMenu();
-                    menu.AddItem(new GUIContent("Add Action (ACT)"), false, () => { childrenList.Add(new BTAction()); EditorUtility.SetDirty(brain); RebuildTreeUI(); });
-                    menu.AddItem(new GUIContent("Add Sequence (SEQ)"), false, () => { childrenList.Add(new BTSequence()); EditorUtility.SetDirty(brain); RebuildTreeUI(); });
-                    menu.AddItem(new GUIContent("Add Selector (SEL)"), false, () => { childrenList.Add(new BTSelector()); EditorUtility.SetDirty(brain); RebuildTreeUI(); });
-                    menu.ShowAsContext();
-                };
-
-                edges.Add(new Edge { parent = nodeBox, child = plusBtn });
-                
-                plusHierarchy.Add(plusBtn);
-                childrenContainer.Add(plusHierarchy);
+                    childrenList.Add(created);
+                    EditorUtility.SetDirty(brain);
+                    RebuildTreeUI();
+                }));
+            }
+        }
+        else if (node is BTCooldown cdNode)
+        {
+            if (cdNode.child != null)
+            {
+                childrenContainer.Add(DrawNode(cdNode.child, brain, node, 0, nodeBox));
+            }
+            else if (!Application.isPlaying)
+            {
+                childrenContainer.Add(CreateAddChildButton(nodeBox, created =>
+                {
+                    cdNode.child = created;
+                    EditorUtility.SetDirty(brain);
+                    RebuildTreeUI();
+                }));
             }
         }
 
@@ -1262,6 +1418,42 @@ public class AIStateViewer : EditorWindow
         }
 
         return nodeHierarchy;
+    }
+
+    private VisualElement CreateAddChildButton(VisualElement parentNodeBox, System.Action<BTNode> onCreate)
+    {
+        VisualElement plusHierarchy = new VisualElement();
+        plusHierarchy.style.flexDirection = FlexDirection.Row;
+        plusHierarchy.style.alignItems = Align.Center;
+        plusHierarchy.style.marginTop = 5;
+        plusHierarchy.style.marginBottom = 5;
+
+        Button plusBtn = new Button();
+        plusBtn.style.width = 30;
+        plusBtn.style.height = 30;
+        plusBtn.style.backgroundColor = new Color(0.2f, 0.4f, 0.2f);
+        plusBtn.style.alignItems = Align.Center;
+        plusBtn.style.justifyContent = Justify.Center;
+        plusBtn.text = "+";
+        plusBtn.style.fontSize = 16;
+        plusBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
+
+        plusBtn.clicked += () => ShowAddNodeMenu(onCreate);
+
+        edges.Add(new Edge { parent = parentNodeBox, child = plusBtn });
+        plusHierarchy.Add(plusBtn);
+        return plusHierarchy;
+    }
+
+    private void ShowAddNodeMenu(System.Action<BTNode> onCreate)
+    {
+        GenericMenu menu = new GenericMenu();
+        menu.AddItem(new GUIContent("Add Action (ACT)"), false, () => onCreate?.Invoke(new BTAction()));
+        menu.AddItem(new GUIContent("Add Sequence (SEQ)"), false, () => onCreate?.Invoke(new BTSequence()));
+        menu.AddItem(new GUIContent("Add Selector (SEL)"), false, () => onCreate?.Invoke(new BTSelector()));
+        menu.AddItem(new GUIContent("Add Random Selector (RND)"), false, () => onCreate?.Invoke(new BTRandomSelector()));
+        menu.AddItem(new GUIContent("Add Cooldown (CD)"), false, () => onCreate?.Invoke(new BTCooldown()));
+        menu.ShowAsContext();
     }
 
     private BTNode FindParent(BTNode current, BTNode target)
@@ -1277,6 +1469,16 @@ public class AIStateViewer : EditorWindow
             if (sel.children.Contains(target)) return current;
             foreach (var c in sel.children) { var p = FindParent(c, target); if (p != null) return p; }
         }
+        else if (current is BTRandomSelector rsel)
+        {
+            if (rsel.children.Contains(target)) return current;
+            foreach (var c in rsel.children) { var p = FindParent(c, target); if (p != null) return p; }
+        }
+        else if (current is BTCooldown cd)
+        {
+            if (cd.child == target) return current;
+            return FindParent(cd.child, target);
+        }
         return null;
     }
 
@@ -1289,6 +1491,7 @@ public class AIStateViewer : EditorWindow
         List<BTNode> childrenList = null;
         if (parent is BTSequence seq) childrenList = seq.children;
         else if (parent is BTSelector sel) childrenList = sel.children;
+        else if (parent is BTRandomSelector rsel) childrenList = rsel.children;
 
         if (childrenList != null)
         {

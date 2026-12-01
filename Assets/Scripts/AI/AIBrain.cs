@@ -10,6 +10,11 @@ public class AIBrain : NetworkBehaviour
     [SerializeReference]
     public List<BTSharedVariable> blackboard = new List<BTSharedVariable>();
 
+    private void OnDisable()
+    {
+        rootNode?.ResetState();
+    }
+
     public T GetVariable<T>(string key) where T : BTSharedVariable
     {
         if (blackboard == null) return null;
