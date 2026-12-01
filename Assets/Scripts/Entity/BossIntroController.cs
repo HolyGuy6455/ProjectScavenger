@@ -34,6 +34,9 @@ public class BossIntroController : NetworkBehaviour
     private Transform _cameraFollowBeforeReturn;
     private Transform _cameraReturnTarget;
 
+    /// <summary>보스 등장 연출이 진행 중이거나 제어권을 점유하고 있는지 여부입니다.</summary>
+    public bool IsIntroActive => _holdingBoss;
+
     private void Awake()
     {
         _brain = GetComponent<AIBrain>();

@@ -43,6 +43,10 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
     private Coroutine _rollRoutine;
     private Coroutine _remoteRollRoutine;
     private int _remoteRollPlayback;
+    private Vector3 _knockbackDirection;
+    private float _knockbackSpeed;
+    private float _knockbackDuration;
+    private float _knockbackEndTime;
     private bool _deathHandled;
     private bool _interruptingPresentation;
     public int PresentationVersion => _presentationInterruptionVersion;
@@ -365,6 +369,8 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
 
     private void OnDisable()
     {
+        _knockbackDuration = 0f;
+        _knockbackEndTime = 0f;
         IsWaitingForDeathAnimation = false;
         if (_health != null)
         {
@@ -570,6 +576,8 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
 
     public override void OnNetworkDespawn()
     {
+        _knockbackDuration = 0f;
+        _knockbackEndTime = 0f;
         _spawnPositionReady = false;
         _cameraAndUIReady = false;
         _reportedLoadingReady = false;
@@ -1163,6 +1171,14 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
             return;
         }
         if (_isRolling) return;
+        if (Time.time < _knockbackEndTime)
+        {
+            float remaining = Mathf.Clamp01((_knockbackEndTime - Time.time) / Mathf.Max(0.01f, _knockbackDuration));
+            float currentSpeed = _knockbackSpeed * (remaining * remaining * 2.4f);
+            _rb.MovePosition(_rb.position + _knockbackDirection * (currentSpeed * Time.fixedDeltaTime));
+            _netAnimInput.Value = Vector2.zero;
+            return;
+        }
 
         // 1. 이동 처리
         // 키보드 입력과 조이스틱 입력을 합산한 후, 최대 크기가 1을 넘지 않도록 제한합니다.
@@ -1471,6 +1487,46 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         {
             movement.ApplyKnockback(knockbackDir, knockbackSpeed, knockbackDuration);
         }
+    }
+
+    /// <summary>외부 공격에 의한 수평 넉백을 오너 클라이언트 이동에 적용합니다.</summary>
+    public void ApplyKnockback(Vector3 direction, float speed, float duration)
+    {
+        direction.y = 0f;
+        if (direction.sqrMagnitude <= 0.0001f || speed <= 0f || duration <= 0f) return;
+        if (_health != null && (_health.IsDead || _health.IsInvincible || _health.IsClearProtected)) return;
+
+        Vector3 normalizedDir = direction.normalized;
+        if (IsOwner)
+        {
+            ApplyKnockbackLocal(normalizedDir, speed, duration);
+        }
+        else if (IsServer && IsSpawned)
+        {
+            ApplyKnockbackClientRpc(
+                normalizedDir,
+                speed,
+                duration,
+                new ClientRpcParams { Send = new ClientRpcSendParams { TargetClientIds = new[] { OwnerClientId } } });
+        }
+    }
+
+    [ClientRpc]
+    private void ApplyKnockbackClientRpc(Vector3 direction, float speed, float duration, ClientRpcParams rpcParams = default)
+    {
+        if (!IsOwner) return;
+        ApplyKnockbackLocal(direction, speed, duration);
+    }
+
+    private void ApplyKnockbackLocal(Vector3 normalizedDirection, float speed, float duration)
+    {
+        if (_isRolling || IsInputLocked) return;
+        if (_health != null && (_health.IsDead || _health.IsInvincible || _health.IsClearProtected)) return;
+
+        _knockbackDirection = normalizedDirection;
+        _knockbackSpeed = speed;
+        _knockbackDuration = Mathf.Max(0.01f, duration);
+        _knockbackEndTime = Time.time + _knockbackDuration;
     }
 
     public void BroadcastCharacterFullBodyState(string stateName, bool returnToLocomotion = false)

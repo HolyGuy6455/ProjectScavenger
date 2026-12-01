@@ -157,7 +157,7 @@ public class Health : NetworkBehaviour, IDamageable
         onDamageTakenUnityEvent?.Invoke(damageInfo);
 
         // 클라이언트들에게 피격 연출(이벤트)을 재생하라고 명령
-        if (IsSpawned) TakeDamageClientRpc(damageInfo.amount, damageInfo.hitPoint, damageInfo.hitNormal);
+        if (IsSpawned) TakeDamageClientRpc(damageInfo.amount, damageInfo.hitPoint, damageInfo.hitNormal, damageInfo.isWeakPoint);
 
         if (CurrentHealth <= 0)
         {
@@ -308,11 +308,11 @@ public class Health : NetworkBehaviour, IDamageable
     }
 
     [ClientRpc]
-    private void TakeDamageClientRpc(float amount, Vector3 hitPoint, Vector3 hitNormal)
+    private void TakeDamageClientRpc(float amount, Vector3 hitPoint, Vector3 hitNormal, bool isWeakPoint)
     {
         if (IsServer) return; // 서버는 위에서 이미 처리했음
 
-        DamageInfo clientInfo = new DamageInfo(amount, null, hitPoint, hitNormal);
+        DamageInfo clientInfo = new DamageInfo(amount, null, hitPoint, hitNormal, isWeakPoint: isWeakPoint);
         OnDamageTaken?.Invoke(clientInfo);
         onDamageTakenUnityEvent?.Invoke(clientInfo);
     }

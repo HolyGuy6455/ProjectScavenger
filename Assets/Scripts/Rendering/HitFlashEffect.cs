@@ -36,6 +36,10 @@ public sealed class HitFlashEffect : MonoBehaviour
     [SerializeField] private Color _bodyLiftColor = new Color(1.0f, 0.92f, 0.80f, 0.22f);
     [SerializeField] private float _rimPower = 2.2f;
 
+    [Header("Target Renderers (Optional)")]
+    [Tooltip("지정하면 자식 전체 대신 이 렌더러들만 플래시합니다. 약점 전용 플래시에 사용합니다.")]
+    [SerializeField] private Renderer[] _explicitRenderers;
+
     private struct RendererEntry
     {
         public Renderer Renderer;
@@ -49,6 +53,7 @@ public sealed class HitFlashEffect : MonoBehaviour
     private float _elapsed;
     private float _currentIntensity;
     private bool _isPreview;
+    private bool _suppressOnWeakPointHit;
 
     /// <summary>
     /// Attaches and initializes a HitFlashEffect for eligible targets (enemies and destructible objects).
@@ -115,7 +120,10 @@ public sealed class HitFlashEffect : MonoBehaviour
     {
         _health = GetComponent<Health>();
         if (_health != null)
+        {
             _health.OnDamageTaken += HandleDamageTaken;
+            _suppressOnWeakPointHit = GetComponentInChildren<WeakPointHitbox>(true) != null;
+        }
 
         CacheRenderers();
         enabled = false;
@@ -209,6 +217,9 @@ public sealed class HitFlashEffect : MonoBehaviour
 
     private void HandleDamageTaken(DamageInfo info)
     {
+        if (info.isWeakPoint && _suppressOnWeakPointHit)
+            return;
+
         TriggerFlash(info.hitNormal);
     }
 
@@ -234,54 +245,64 @@ public sealed class HitFlashEffect : MonoBehaviour
     private void CacheRenderers()
     {
         _renderers.Clear();
+
+        if (_explicitRenderers != null && _explicitRenderers.Length > 0)
+        {
+            for (int i = 0; i < _explicitRenderers.Length; i++)
+                TryAddRenderer(_explicitRenderers[i]);
+            return;
+        }
+
         s_TempRenderers.Clear();
         GetComponentsInChildren(true, s_TempRenderers);
 
         for (int i = 0; i < s_TempRenderers.Count; i++)
-        {
-            Renderer r = s_TempRenderers[i];
-            if (r == null)
-                continue;
-
-            if (r.GetComponent<TMP_Text>() != null ||
-                r.GetComponent<TMP_SubMesh>() != null ||
-                r.GetComponent<SectorIndicator>() != null ||
-                r.GetComponentInParent<SectorIndicator>(true) != null)
-            {
-                continue;
-            }
-
-            Mesh mesh = null;
-            if (r is SkinnedMeshRenderer smr)
-            {
-                mesh = smr.sharedMesh;
-            }
-            else if (r is MeshRenderer)
-            {
-                MeshFilter mf = r.GetComponent<MeshFilter>();
-                if (mf != null)
-                    mesh = mf.sharedMesh;
-            }
-            else
-            {
-                continue;
-            }
-
-            if (mesh == null || mesh.subMeshCount <= 0)
-                continue;
-
-            int submeshCount = r.sharedMaterials.Length > 0
-                ? Mathf.Min(mesh.subMeshCount, r.sharedMaterials.Length)
-                : mesh.subMeshCount;
-
-            _renderers.Add(new RendererEntry
-            {
-                Renderer = r,
-                SubmeshCount = submeshCount
-            });
-        }
+            TryAddRenderer(s_TempRenderers[i]);
 
         s_TempRenderers.Clear();
+    }
+
+    private void TryAddRenderer(Renderer r)
+    {
+        if (r == null)
+            return;
+
+        if (r.GetComponent<TMP_Text>() != null ||
+            r.GetComponent<TMP_SubMesh>() != null ||
+            r.GetComponent<SectorIndicator>() != null ||
+            r.GetComponentInParent<SectorIndicator>(true) != null)
+        {
+            return;
+        }
+
+        Mesh mesh = null;
+        if (r is SkinnedMeshRenderer smr)
+        {
+            mesh = smr.sharedMesh;
+        }
+        else if (r is MeshRenderer)
+        {
+            MeshFilter mf = r.GetComponent<MeshFilter>();
+            if (mf != null)
+                mesh = mf.sharedMesh;
+        }
+        else
+        {
+            return;
+        }
+
+        if (mesh == null || mesh.subMeshCount <= 0)
+            return;
+
+        int submeshCount = r.sharedMaterials.Length > 0
+            ? Mathf.Min(mesh.subMeshCount, r.sharedMaterials.Length)
+            : mesh.subMeshCount;
+
+        _renderers.Add(new RendererEntry
+        {
+            Renderer = r,
+            SubmeshCount = submeshCount
+        });
     }
 
     private Material GetOrCreateMaterial()

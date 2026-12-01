@@ -213,12 +213,18 @@ public class Bullet : NetworkBehaviour
         {
             Collider[] colliders = Physics.OverlapSphere(hitPoint, explosionRadius);
             var damagedTargets = new HashSet<IDamageable>();
+            var damagedHealths = new HashSet<Health>();
             foreach (Collider col in colliders)
             {
                 if (ShouldIgnore(col)) continue;
 
                 IDamageable damageable = col.GetComponentInParent<IDamageable>();
-                if (damageable != null && damagedTargets.Add(damageable))
+                if (damageable == null) continue;
+
+                Health targetHealth = col.GetComponentInParent<Health>();
+                if (targetHealth != null && !damagedHealths.Add(targetHealth)) continue;
+
+                if (damagedTargets.Add(damageable))
                 {
                     // 거리에 따른 데미지 감소 로직 등을 추후 추가할 수 있습니다.
                     DamageInfo damageInfo = new DamageInfo(damage, attacker, col.transform.position, hitNormal, specialBuffId, startPosition);

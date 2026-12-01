@@ -70,7 +70,7 @@ public class EnemyReloadSkill : EnemySkill
         if (Time.time >= _finishTime) FinishSkill(true);
     }
 
-    public void CancelSkill()
+    public override void CancelSkill()
     {
         FinishSkill(false);
     }

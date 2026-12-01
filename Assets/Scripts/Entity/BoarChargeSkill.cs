@@ -27,6 +27,8 @@ public class BoarChargeSkill : EnemySkill
     public float attackDamage = 15f;
     public float attackRadius = 1.2f;
     public Vector3 attackOffset = new Vector3(0, 0.5f, 1.0f);
+    public float knockbackSpeed = 6.5f;
+    [Min(0f)] public float knockbackDuration = 0.16f;
     public LayerMask targetLayer = ~0;
 
     private EntityMovement _movement;
@@ -147,7 +149,7 @@ public class BoarChargeSkill : EnemySkill
         SetPhase(ChargePhase.Recovering, recoveryTime);
     }
 
-    public void CancelSkill()
+    public override void CancelSkill()
     {
         if (!IsExecuting) return;
 
@@ -200,6 +202,11 @@ public class BoarChargeSkill : EnemySkill
             Vector3 hitPoint = hitCollider.ClosestPoint(sphereCenter);
             Vector3 hitNormal = (hitPoint - sphereCenter).normalized;
             targetHealth.TakeDamage(new DamageInfo(attackDamage, gameObject, hitPoint, hitNormal));
+
+            Vector3 outward = targetHealth.transform.position - _body.position;
+            outward.y = 0f;
+            Vector3 pushDir = _chargeDirection + (outward.sqrMagnitude > 0.0001f ? outward.normalized * 0.45f : Vector3.zero);
+            ApplyKnockbackToTarget(targetHealth, pushDir, knockbackSpeed, knockbackDuration);
         }
     }
 

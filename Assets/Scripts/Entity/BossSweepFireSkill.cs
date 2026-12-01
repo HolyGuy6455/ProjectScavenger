@@ -60,7 +60,7 @@ public class BossSweepFireSkill : EnemySkill
         _shooter.UpdateAimDirection(_shooter.FirePoint.forward);
     }
 
-    public void CancelSkill()
+    public override void CancelSkill()
     {
         if (!IsExecuting) return;
 
