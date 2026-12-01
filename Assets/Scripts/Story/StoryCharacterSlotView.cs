@@ -33,6 +33,7 @@ namespace Scavenger.Story
 
         public string ActorId { get; private set; } = string.Empty;
         public bool IsVisible { get; private set; }
+        public float RootAnchoredX => rootRect != null ? rootRect.anchoredPosition.x : 0f;
 
         public bool MatchesActor(string actorId)
         {

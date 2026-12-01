@@ -15,6 +15,12 @@ namespace Scavenger.Story
         [SerializeField] private StoryPlayerView view;
         [SerializeField] private float charsPerSecond = 45f;
 
+        [Header("Auto-Advance")]
+        [SerializeField] private float autoAdvanceBaseDelay = 1.2f;
+        [SerializeField] private float autoAdvanceCharDelay = 0.045f;
+        [SerializeField] private float autoAdvanceMaxDelay = 4.0f;
+        [SerializeField] private float autoSilentCutDelay = 1.2f;
+
         private CancellationTokenSource _playbackCts;
         private CancellationTokenSource _stepCts;
         private Action<bool> _onCompleted;
@@ -25,6 +31,7 @@ namespace Scavenger.Story
         private bool _skipTypingRequested;
 
         public bool IsPlaying { get; private set; }
+        public bool IsAutoPlay { get; private set; }
         public int CurrentStepIndex { get; private set; } = -1;
         public StoryPlayerView View => view;
 
@@ -36,6 +43,8 @@ namespace Scavenger.Story
             {
                 view.OnAdvanceClicked += RequestAdvance;
                 view.OnSkipClicked += RequestSkip;
+                view.OnLogClicked += HandleLogClicked;
+                view.OnAutoToggleClicked += ToggleAutoPlay;
             }
         }
 
@@ -45,6 +54,8 @@ namespace Scavenger.Story
             {
                 view.OnAdvanceClicked -= RequestAdvance;
                 view.OnSkipClicked -= RequestSkip;
+                view.OnLogClicked -= HandleLogClicked;
+                view.OnAutoToggleClicked -= ToggleAutoPlay;
             }
             StopPlayback();
         }
@@ -60,7 +71,18 @@ namespace Scavenger.Story
 
 #if ENABLE_INPUT_SYSTEM
             var keyboard = Keyboard.current;
-            if (keyboard != null && (keyboard.spaceKey.wasPressedThisFrame || keyboard.enterKey.wasPressedThisFrame))
+            if (keyboard == null) return;
+
+            if (view != null && view.IsLogOpen)
+            {
+                if (keyboard.escapeKey.wasPressedThisFrame)
+                {
+                    view.LogView.Close();
+                }
+                return;
+            }
+
+            if (keyboard.spaceKey.wasPressedThisFrame || keyboard.enterKey.wasPressedThisFrame)
             {
                 RequestAdvance();
             }
@@ -70,6 +92,26 @@ namespace Scavenger.Story
         public void BindView(StoryPlayerView targetView)
         {
             view = targetView;
+        }
+
+        public void ToggleAutoPlay()
+        {
+            SetAutoPlay(!IsAutoPlay);
+        }
+
+        public void SetAutoPlay(bool enabled)
+        {
+            IsAutoPlay = enabled;
+            if (view != null)
+            {
+                view.SetAutoVisualState(IsAutoPlay);
+            }
+        }
+
+        private void HandleLogClicked()
+        {
+            if (!IsPlaying || view == null || view.LogView == null) return;
+            view.LogView.Toggle();
         }
 
         public void PlayScript(StoryScriptData script, int startStepIndex = 0, Action<bool> onCompleted = null)
@@ -98,8 +140,10 @@ namespace Scavenger.Story
             if (view != null)
             {
                 view.CancelAllSlotMotions();
+                if (view.LogView != null) view.LogView.Close();
             }
 
+            SetAutoPlay(false);
             IsPlaying = false;
             _pendingConcurrentActions = 0;
             _waitingForAdvance = false;
@@ -111,6 +155,8 @@ namespace Scavenger.Story
         public void RequestAdvance()
         {
             if (!IsPlaying) return;
+            if (view != null && view.IsLogOpen) return;
+
             if (_isTyping)
             {
                 _skipTypingRequested = true;
@@ -150,6 +196,7 @@ namespace Scavenger.Story
             {
                 var preSnapshot = StoryStateSimulator.BuildSnapshot(script, startStepIndex - 1, includeLastStepEmotes: false);
                 view.ApplySnapshotImmediate(preSnapshot);
+                SeedPriorLogEntries(script, startStepIndex);
                 if (preSnapshot.activeBgm != SoundKey.None)
                 {
                     LaunchFireAndForgetAudio(TryPlayMusicAsync(preSnapshot.activeBgm, playbackCt));
@@ -191,7 +238,7 @@ namespace Scavenger.Story
                     }
                     if (step.waitForAdvance)
                     {
-                        await WaitForAdvanceInputAsync(playbackCt);
+                        await WaitForAdvanceInputAsync(autoSilentCutDelay, playbackCt);
                     }
                     CancelAndDisposeCts(ref _stepCts);
                     continue;
@@ -202,13 +249,21 @@ namespace Scavenger.Story
                 view.UpdateSpeakerFocus(step, immediate: false);
 
                 TMP_Text bodyText = view.PrepareStepTextBox(step);
+                float autoDelay = autoSilentCutDelay;
                 if (bodyText != null)
                 {
+                    string content = step.GetLocalizedText();
+                    RecordStepToLog(step, content);
+                    autoDelay = ComputeAutoAdvanceDelay(content);
+                    if (step.stepType == StoryStepType.Dialogue)
+                    {
+                        view.PlayDialogueBubblePopIn();
+                    }
                     await RunTypewriterAsync(bodyText, playbackCt);
                     view.SetNextIndicatorVisible(true);
                 }
 
-                await WaitForAdvanceInputAsync(playbackCt);
+                await WaitForAdvanceInputAsync(autoDelay, playbackCt);
                 view.SetNextIndicatorVisible(false);
 
                 // Cancelling _stepCts lets any unfinished concurrent animations snap cleanly in their finally blocks.
@@ -218,15 +273,63 @@ namespace Scavenger.Story
             FinishPlayback(wasSkipped: false);
         }
 
-        private async Awaitable WaitForAdvanceInputAsync(CancellationToken playbackCt)
+        private void SeedPriorLogEntries(StoryScriptData script, int exclusiveEndIndex)
+        {
+            if (view == null || view.LogView == null || script == null || script.steps == null) return;
+            for (int i = 0; i < exclusiveEndIndex && i < script.steps.Count; i++)
+            {
+                StoryStep step = script.steps[i];
+                if (step == null || step.stepType == StoryStepType.DirectorCut) continue;
+                RecordStepToLog(step, step.GetLocalizedText());
+            }
+        }
+
+        private void RecordStepToLog(StoryStep step, string content)
+        {
+            if (view == null || view.LogView == null || step == null || string.IsNullOrWhiteSpace(content)) return;
+            string speaker = step.stepType == StoryStepType.Dialogue
+                ? view.ResolveSpeakerName(step)
+                : string.Empty;
+            view.LogView.AddEntry(speaker, content, step.stepType == StoryStepType.Narration);
+        }
+
+        private float ComputeAutoAdvanceDelay(string content)
+        {
+            int length = string.IsNullOrEmpty(content) ? 0 : content.Length;
+            float maxDelay = Mathf.Max(autoAdvanceBaseDelay, autoAdvanceMaxDelay);
+            return Mathf.Clamp(autoAdvanceBaseDelay + length * autoAdvanceCharDelay, autoAdvanceBaseDelay, maxDelay);
+        }
+
+        private async Awaitable WaitForAdvanceInputAsync(float autoDelaySeconds, CancellationToken playbackCt)
         {
             _waitingForAdvance = true;
             _advanceRequested = false;
+            float autoElapsed = 0f;
+            float targetDelay = Mathf.Max(0.2f, autoDelaySeconds);
+
             try
             {
                 while (!_advanceRequested)
                 {
                     await Awaitable.NextFrameAsync(playbackCt);
+
+                    if (view != null && view.IsLogOpen)
+                    {
+                        continue;
+                    }
+
+                    if (IsAutoPlay)
+                    {
+                        autoElapsed += Time.deltaTime;
+                        if (autoElapsed >= targetDelay)
+                        {
+                            break;
+                        }
+                    }
+                    else
+                    {
+                        autoElapsed = 0f;
+                    }
                 }
             }
             finally
@@ -487,8 +590,11 @@ namespace Scavenger.Story
                 while (visible < totalChars && !_skipTypingRequested)
                 {
                     ct.ThrowIfCancellationRequested();
-                    visible += Time.deltaTime * speed;
-                    bodyText.maxVisibleCharacters = Mathf.Clamp(Mathf.FloorToInt(visible), 0, totalChars);
+                    if (view == null || !view.IsLogOpen)
+                    {
+                        visible += Time.deltaTime * speed;
+                        bodyText.maxVisibleCharacters = Mathf.Clamp(Mathf.FloorToInt(visible), 0, totalChars);
+                    }
                     await Awaitable.NextFrameAsync(ct);
                 }
             }

@@ -13,36 +13,52 @@ namespace Scavenger.Story
     {
         [Header("Stage & Backgrounds")]
         [SerializeField] private RectTransform stageContainer;
+        [SerializeField] private RectTransform characterLayer;
         [SerializeField] private Image bgImageA;
         [SerializeField] private Image bgImageB;
 
         [Header("Character Slots (5)")]
         [SerializeField] private StoryCharacterSlotView[] characterSlots;
 
+        [Header("Responsive Character Scaling")]
+        [SerializeField] private float characterLayerReferenceHeight = 1240f;
+        [SerializeField] private float characterLayerMinScale = 0.65f;
+        [SerializeField] private float characterLayerMaxScale = 1.15f;
+
         [Header("Screen Overlays")]
         [SerializeField] private Image fadeOverlay;
         [SerializeField] private Image flashOverlay;
 
         [Header("Dialogue Box")]
-        [SerializeField] private GameObject dialoguePanelRoot;
-        [SerializeField] private CanvasGroup dialogueCanvasGroup;
-        [SerializeField] private GameObject speakerTagRoot;
-        [SerializeField] private TMP_Text speakerNameText;
-        [SerializeField] private TMP_Text dialogueBodyText;
-        [SerializeField] private GameObject nextIndicator;
+        [SerializeField] private SpeechBubbleView dialogueBubble;
+        [SerializeField] private float bubbleTopAnchorY = 390f;
 
         [Header("Narration Box")]
         [SerializeField] private GameObject narrationPanelRoot;
         [SerializeField] private CanvasGroup narrationCanvasGroup;
         [SerializeField] private TMP_Text narrationBodyText;
+        [SerializeField] private GameObject narrationNextIndicator;
 
         [Header("Controls")]
         [SerializeField] private Button advanceHitArea;
         [SerializeField] private Button skipButton;
+        [SerializeField] private Button logButton;
+        [SerializeField] private Button autoButton;
+        [SerializeField] private Image autoButtonBackground;
+        [SerializeField] private Image autoButtonAccentBar;
+        [SerializeField] private Image autoButtonIcon;
+        [SerializeField] private TMP_Text autoButtonLabel;
+        [SerializeField] private StoryDialogueLogView logView;
+
+        private static readonly Color AutoInactiveBgColor = new Color(0.980f, 0.965f, 0.933f, 0.96f);   // #FAF6EE
+        private static readonly Color AutoInactiveRingColor = new Color(0.447f, 0.369f, 0.278f, 0.72f); // #725E47
+        private static readonly Color AutoInactiveIconColor = new Color(0.169f, 0.125f, 0.090f, 1f);    // #2B2017
+        private static readonly Color AutoActiveBgColor = new Color(0.318f, 0.467f, 0.267f, 1f);        // #517744 Olive Green
+        private static readonly Color AutoActiveRingColor = new Color(0.239f, 0.357f, 0.196f, 0.95f);   // Deep Olive
+        private static readonly Color AutoActiveIconColor = new Color(0.988f, 0.976f, 0.953f, 1f);      // #FCF9F3
 
         private bool _usingBgA = true;
-        private TMP_FontAsset _speakerOrigFont;
-        private TMP_FontAsset _dialogueOrigFont;
+        private bool _showingNarration;
         private TMP_FontAsset _narrationOrigFont;
 
 #if UNITY_EDITOR
@@ -51,27 +67,49 @@ namespace Scavenger.Story
 
         public event Action OnAdvanceClicked;
         public event Action OnSkipClicked;
+        public event Action OnLogClicked;
+        public event Action OnAutoToggleClicked;
 
         public RectTransform StageContainer => stageContainer;
+        public SpeechBubbleView DialogueBubble => dialogueBubble;
         public Image FadeOverlay => fadeOverlay;
         public Image FlashOverlay => flashOverlay;
         public StoryCharacterSlotView[] CharacterSlots => characterSlots;
+        public StoryDialogueLogView LogView => logView;
+        public bool IsLogOpen => logView != null && logView.IsOpen;
 
         private void Awake()
         {
             CacheOriginalFonts();
+            UpdateCharacterLayerResponsiveScale();
             if (advanceHitArea != null) advanceHitArea.onClick.AddListener(HandleAdvanceClick);
             if (skipButton != null) skipButton.onClick.AddListener(HandleSkipClick);
+            if (logButton != null) logButton.onClick.AddListener(HandleLogClick);
+            if (autoButton != null) autoButton.onClick.AddListener(HandleAutoClick);
+        }
+
+        private void OnEnable()
+        {
+            UpdateCharacterLayerResponsiveScale();
+        }
+
+        private void OnRectTransformDimensionsChange()
+        {
+            UpdateCharacterLayerResponsiveScale();
         }
 
         private void OnDestroy()
         {
             if (advanceHitArea != null) advanceHitArea.onClick.RemoveListener(HandleAdvanceClick);
             if (skipButton != null) skipButton.onClick.RemoveListener(HandleSkipClick);
+            if (logButton != null) logButton.onClick.RemoveListener(HandleLogClick);
+            if (autoButton != null) autoButton.onClick.RemoveListener(HandleAutoClick);
         }
 
         private void HandleAdvanceClick() => OnAdvanceClicked?.Invoke();
         private void HandleSkipClick() => OnSkipClicked?.Invoke();
+        private void HandleLogClick() => OnLogClicked?.Invoke();
+        private void HandleAutoClick() => OnAutoToggleClicked?.Invoke();
 
         public void BindReferences(
             RectTransform stage,
@@ -80,52 +118,108 @@ namespace Scavenger.Story
             StoryCharacterSlotView[] slots,
             Image fade,
             Image flash,
-            GameObject dialogueRoot,
-            CanvasGroup dialogueGroup,
-            GameObject speakerRoot,
-            TMP_Text speakerText,
-            TMP_Text dialogueText,
-            GameObject nextArrow,
+            SpeechBubbleView bubble,
             GameObject narrationRoot,
             CanvasGroup narrationGroup,
             TMP_Text narrationText,
             Button advanceBtn,
-            Button skipBtn)
+            Button skipBtn,
+            Button logBtn = null,
+            Button autoBtn = null,
+            Image autoBg = null,
+            Image autoAccent = null,
+            TMP_Text autoLabel = null,
+            StoryDialogueLogView dialogueLogView = null,
+            GameObject narrationNextArrow = null,
+            Image autoIcon = null,
+            RectTransform characterLayerRect = null)
         {
             stageContainer = stage;
+            characterLayer = characterLayerRect;
             bgImageA = bgA;
             bgImageB = bgB;
             characterSlots = slots;
             fadeOverlay = fade;
             flashOverlay = flash;
-            dialoguePanelRoot = dialogueRoot;
-            dialogueCanvasGroup = dialogueGroup;
-            speakerTagRoot = speakerRoot;
-            speakerNameText = speakerText;
-            dialogueBodyText = dialogueText;
-            nextIndicator = nextArrow;
+            dialogueBubble = bubble;
             narrationPanelRoot = narrationRoot;
             narrationCanvasGroup = narrationGroup;
             narrationBodyText = narrationText;
+            narrationNextIndicator = narrationNextArrow;
             advanceHitArea = advanceBtn;
             skipButton = skipBtn;
+            logButton = logBtn;
+            autoButton = autoBtn;
+            autoButtonBackground = autoBg;
+            autoButtonAccentBar = autoAccent;
+            autoButtonIcon = autoIcon;
+            autoButtonLabel = autoLabel;
+            logView = dialogueLogView;
+        }
+
+        public void SetAutoVisualState(bool active)
+        {
+            if (autoButtonBackground != null)
+            {
+                autoButtonBackground.color = active ? AutoActiveBgColor : AutoInactiveBgColor;
+            }
+            if (autoButtonAccentBar != null)
+            {
+                autoButtonAccentBar.color = active ? AutoActiveRingColor : AutoInactiveRingColor;
+            }
+            if (autoButtonIcon != null)
+            {
+                autoButtonIcon.color = active ? AutoActiveIconColor : AutoInactiveIconColor;
+            }
+            if (autoButtonLabel != null)
+            {
+                autoButtonLabel.color = active ? AutoActiveIconColor : AutoInactiveIconColor;
+                autoButtonLabel.text = active ? "AUTO ●" : "AUTO";
+            }
         }
 
         public static Vector2 GetSlotBasePosition(StorySlot slot)
         {
             return slot switch
             {
-                StorySlot.Left => new Vector2(-560f, 0f),
-                StorySlot.MidLeft => new Vector2(-280f, 0f),
-                StorySlot.Center => new Vector2(0f, 0f),
-                StorySlot.MidRight => new Vector2(280f, 0f),
-                StorySlot.Right => new Vector2(560f, 0f),
-                _ => Vector2.zero
+                StorySlot.Left => new Vector2(-600f, -68f),
+                StorySlot.MidLeft => new Vector2(-320f, -68f),
+                StorySlot.Center => new Vector2(0f, -68f),
+                StorySlot.MidRight => new Vector2(320f, -68f),
+                StorySlot.Right => new Vector2(600f, -68f),
+                _ => new Vector2(0f, -68f)
             };
+        }
+
+        public void UpdateCharacterLayerResponsiveScale()
+        {
+            if (characterLayer == null && stageContainer != null)
+            {
+                Transform found = stageContainer.Find("CharacterLayer");
+                if (found != null) characterLayer = found as RectTransform;
+            }
+
+            RectTransform stageRect = stageContainer != null ? stageContainer : transform as RectTransform;
+            if (characterLayer == null || stageRect == null) return;
+
+            float stageHeight = stageRect.rect.height;
+            if (stageHeight <= 1f) return;
+
+            if (characterLayer.pivot != new Vector2(0.5f, 0f))
+            {
+                characterLayer.pivot = new Vector2(0.5f, 0f);
+            }
+
+            float scale = Mathf.Clamp(
+                stageHeight / Mathf.Max(1f, characterLayerReferenceHeight),
+                characterLayerMinScale,
+                characterLayerMaxScale);
+            characterLayer.localScale = new Vector3(scale, scale, 1f);
         }
 
         public void ResetVisualState()
         {
+            UpdateCharacterLayerResponsiveScale();
             if (stageContainer != null) stageContainer.anchoredPosition = Vector2.zero;
 
             _usingBgA = true;
@@ -144,17 +238,25 @@ namespace Scavenger.Story
             if (flashOverlay != null) flashOverlay.color = new Color(1f, 1f, 1f, 0f);
 
             HideTextBoxes();
+            if (logView != null)
+            {
+                logView.Close();
+                logView.Clear();
+            }
+            SetAutoVisualState(false);
         }
 
         public void HideTextBoxes()
         {
-            if (dialoguePanelRoot != null) dialoguePanelRoot.SetActive(false);
+            _showingNarration = false;
+            if (dialogueBubble != null) dialogueBubble.Hide();
             if (narrationPanelRoot != null) narrationPanelRoot.SetActive(false);
-            if (nextIndicator != null) nextIndicator.SetActive(false);
+            if (narrationNextIndicator != null) narrationNextIndicator.SetActive(false);
         }
 
         public void ApplySnapshotImmediate(StoryStageSnapshot snapshot, StoryStep activeStep = null)
         {
+            UpdateCharacterLayerResponsiveScale();
             ResetVisualState();
             if (snapshot == null) return;
 
@@ -216,16 +318,11 @@ namespace Scavenger.Story
 
             body.maxVisibleCharacters = int.MaxValue;
             body.ForceMeshUpdate();
-            if (nextIndicator != null)
-            {
-                nextIndicator.SetActive(true);
-            }
+            SetNextIndicatorVisible(true);
         }
 
         public TMP_Text PrepareStepTextBox(StoryStep step)
         {
-            if (narrationPanelRoot != null) narrationPanelRoot.SetActive(false);
-
             if (step == null || step.stepType == StoryStepType.DirectorCut)
             {
                 HideTextBoxes();
@@ -240,33 +337,63 @@ namespace Scavenger.Story
                 return null;
             }
 
-            if (dialoguePanelRoot != null) dialoguePanelRoot.SetActive(true);
-            if (dialogueCanvasGroup != null) dialogueCanvasGroup.alpha = 1f;
-            if (nextIndicator != null) nextIndicator.SetActive(false);
-
-            string speaker = step.stepType == StoryStepType.Dialogue
-                ? ResolveSpeakerName(step)
-                : string.Empty;
-            bool hasSpeaker = !string.IsNullOrEmpty(speaker);
-            if (speakerTagRoot != null) speakerTagRoot.SetActive(hasSpeaker);
-            if (speakerNameText != null && hasSpeaker)
+            if (step.stepType == StoryStepType.Narration)
             {
-                ApplyLocalizedFont(speakerNameText, _speakerOrigFont);
-                speakerNameText.text = speaker;
+                _showingNarration = true;
+                if (dialogueBubble != null) dialogueBubble.Hide();
+                if (narrationPanelRoot != null) narrationPanelRoot.SetActive(true);
+                if (narrationCanvasGroup != null) narrationCanvasGroup.alpha = 1f;
+                if (narrationNextIndicator != null) narrationNextIndicator.SetActive(false);
+
+                if (narrationBodyText != null)
+                {
+                    ApplyLocalizedFont(narrationBodyText, _narrationOrigFont);
+                    narrationBodyText.text = content;
+                    narrationBodyText.maxVisibleCharacters = 0;
+                }
+                return narrationBodyText;
             }
 
-            if (dialogueBodyText != null)
-            {
-                ApplyLocalizedFont(dialogueBodyText, _dialogueOrigFont);
-                dialogueBodyText.text = content;
-                dialogueBodyText.maxVisibleCharacters = 0;
-            }
-            return dialogueBodyText;
+            _showingNarration = false;
+            if (narrationPanelRoot != null) narrationPanelRoot.SetActive(false);
+            if (narrationNextIndicator != null) narrationNextIndicator.SetActive(false);
+            if (dialogueBubble == null) return null;
+
+            string speaker = ResolveSpeakerName(step);
+            TMP_Text body = dialogueBubble.PrepareMessage(content, speaker, showNextIndicator: false);
+            if (body == null) return null;
+
+            UpdateCharacterLayerResponsiveScale();
+
+            string speakerActorId = step.ResolveSpeakerActorId();
+            StoryCharacterSlotView speakerSlot = !string.IsNullOrEmpty(speakerActorId)
+                ? FindSlotByActorId(speakerActorId)
+                : null;
+            bool hasVisibleSpeaker = speakerSlot != null && speakerSlot.IsVisible;
+            float charLayerScaleX = characterLayer != null ? characterLayer.localScale.x : 1f;
+            float targetSpeakerX = hasVisibleSpeaker ? speakerSlot.RootAnchoredX * charLayerScaleX : 0f;
+
+            dialogueBubble.SetHorizontalTarget(targetSpeakerX, bubbleTopAnchorY, showTail: hasVisibleSpeaker);
+            return body;
         }
 
         public void SetNextIndicatorVisible(bool visible)
         {
-            if (nextIndicator != null) nextIndicator.SetActive(visible);
+            if (_showingNarration)
+            {
+                if (dialogueBubble != null) dialogueBubble.SetNextIndicatorVisible(false);
+                if (narrationNextIndicator != null) narrationNextIndicator.SetActive(visible);
+            }
+            else
+            {
+                if (narrationNextIndicator != null) narrationNextIndicator.SetActive(false);
+                if (dialogueBubble != null) dialogueBubble.SetNextIndicatorVisible(visible);
+            }
+        }
+
+        public void PlayDialogueBubblePopIn()
+        {
+            if (dialogueBubble != null) dialogueBubble.PlayPopIn();
         }
 
         public void UpdateSpeakerFocus(StoryStep step, bool immediate)
@@ -448,8 +575,6 @@ namespace Scavenger.Story
 
         private void CacheOriginalFonts()
         {
-            if (_speakerOrigFont == null && speakerNameText != null) _speakerOrigFont = speakerNameText.font;
-            if (_dialogueOrigFont == null && dialogueBodyText != null) _dialogueOrigFont = dialogueBodyText.font;
             if (_narrationOrigFont == null && narrationBodyText != null) _narrationOrigFont = narrationBodyText.font;
         }
 
