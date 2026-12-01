@@ -17,6 +17,7 @@ namespace Scavenger.Core
         public string Error { get; private set; }
         public long RequiredBytes { get; private set; }
         public long DownloadedBytes { get; private set; }
+        public float DownloadProgress { get; private set; }
         public int UpdatedCatalogs { get; private set; }
         public bool IsReady { get; private set; }
         public bool WasCancelled { get; private set; }
@@ -28,6 +29,7 @@ namespace Scavenger.Core
             WasCancelled = false;
             Error = null;
             RequiredBytes = DownloadedBytes = 0;
+            DownloadProgress = 0f;
             UpdatedCatalogs = 0;
             var previousOverride = Addressables.WebRequestOverride;
             Action<UnityWebRequest> requestOverride = request =>
@@ -85,11 +87,13 @@ namespace Scavenger.Core
                             {
                                 var progress = download.GetDownloadStatus();
                                 DownloadedBytes = progress.DownloadedBytes;
+                                DownloadProgress = Mathf.Clamp01(progress.Percent);
                                 Status = $"Downloading content... {progress.Percent:P0}";
                                 await Task.Yield();
                             }
                             RequireSuccess(download);
                             DownloadedBytes = RequiredBytes;
+                            DownloadProgress = 1f;
                         }
                         finally
                         {
@@ -99,6 +103,8 @@ namespace Scavenger.Core
                 }
 
                 IsReady = true;
+                if (RequiredBytes == 0)
+                    DownloadProgress = 1f;
                 Status = "Content is up to date.";
                 Debug.Log($"[ContentPatch] Ready. Updated catalogs: {UpdatedCatalogs}, download bytes: {RequiredBytes}.");
                 return true;
