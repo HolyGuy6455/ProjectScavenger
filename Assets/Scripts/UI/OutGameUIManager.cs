@@ -247,6 +247,7 @@ namespace Scavenger.UI
         private void Start()
         {
             PendingRewardManager.Instance.OnRewardsClaimed += HandlePendingRewardsClaimed;
+            Scavenger.RedDot.RedDotManager.Instance.EnsureBound(this);
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (GetComponent<OutGameCheatController>() == null)
             {

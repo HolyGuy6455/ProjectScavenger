@@ -4,6 +4,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 using Scavenger.Network.DTOs;
+using Scavenger.RedDot;
 using UnityFigmaBridge.Runtime.UI;
 
 namespace Scavenger.UI
@@ -56,7 +57,8 @@ namespace Scavenger.UI
         [SerializeField] private GameObject claimObject; 
         [SerializeField] private Button claimButton;       
         
-        [SerializeField] private GameObject stampReceived; 
+        [SerializeField] private GameObject stampReceived;
+        [SerializeField] private RedDotBadge redDotBadge;
 
         private UserQuestDto _currentQuest;
         private QuestData _masterData;
@@ -131,6 +133,21 @@ namespace Scavenger.UI
 
             ApplyRandomStyle();
             UpdateState();
+            BindRedDot();
+        }
+
+        private void BindRedDot()
+        {
+            if (_currentQuest == null || _masterData == null) return;
+
+            if (redDotBadge == null)
+            {
+                redDotBadge = GetComponentInChildren<RedDotBadge>(true);
+            }
+            if (redDotBadge != null)
+            {
+                redDotBadge.Bind(RedDotCategory.Quest, QuestRedDotGroup.FromCycleType(_masterData.CycleType), _currentQuest.questId);
+            }
         }
 
         private Sprite LoadRewardIcon(QuestReward reward)

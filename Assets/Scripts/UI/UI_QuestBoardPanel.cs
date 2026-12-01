@@ -129,6 +129,7 @@ namespace Scavenger.UI
         private void ApplyQuestList(List<UserQuestDto> quests)
         {
             _allQuests = quests;
+            UserDataManager.Instance?.SetCachedQuests(quests);
             _currentPage = 0;
             FilterAndSortQuests();
             if (isActiveAndEnabled) RefreshPage();

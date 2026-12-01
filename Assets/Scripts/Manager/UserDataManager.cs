@@ -13,9 +13,11 @@ public class UserDataManager : MonoBehaviour
     public int[] SelectedDeck { get; private set; } = new int[4];
     public Dictionary<int, int> OwnedUserCurrencys { get; private set; } = new Dictionary<int, int>();
     public Dictionary<int, int> OwnedGameItems { get; private set; } = new Dictionary<int, int>();
+    public List<UserQuestDto> CachedQuests { get; private set; } = new List<UserQuestDto>();
     private readonly HashSet<int> _clearedStageIds = new HashSet<int>();
     public bool HasLoadedCharacterData { get; private set; }
     public bool HasLoadedItemData { get; private set; }
+    public bool HasLoadedQuestData { get; private set; }
     public bool IsInitialDataLoaded => HasLoadedCharacterData && HasLoadedItemData;
     public string InitialDataError { get; private set; }
     public ProfileResponse MyProfile { get; private set; }
@@ -25,6 +27,7 @@ public class UserDataManager : MonoBehaviour
     public event Action OnItemDataUpdated;
     public event Action OnCurrencyDataUpdated;
     public event Action OnProfileUpdated;
+    public event Action OnQuestDataUpdated;
     public event Action OnAllOutGameDataRefreshed;
 
     private void Awake()
@@ -67,13 +70,18 @@ public class UserDataManager : MonoBehaviour
         {
             HasLoadedCharacterData = false;
             HasLoadedItemData = false;
+            HasLoadedQuestData = false;
             InitialDataError = null;
             MyProfile = null;
+            CachedQuests.Clear();
             _clearedStageIds.Clear();
             // 로그인 직후 최초 데이터 로딩은 로그인 화면에서 안내합니다.
             FetchCharacterList(showLoading: false);
             FetchItemList(showLoading: false);
             FetchMyProfile(showLoading: false, showErrorToast: false);
+            FetchQuestList(showLoading: false, showErrorToast: false);
+            Scavenger.Story.StoryProgressManager.Instance.FetchStoryList(showLoading: false, showErrorToast: false);
+            Scavenger.RedDot.RedDotManager.Instance.SeenStore.FetchSeenStates(showLoading: false, showErrorToast: false);
         }
     }
 
@@ -81,6 +89,7 @@ public class UserDataManager : MonoBehaviour
     private int _itemRequestVersion;
     private int _profileRequestVersion;
     private int _showcaseRequestVersion;
+    private int _questRequestVersion;
     private int _refreshAllVersion;
 
     public void FetchCharacterList() => FetchCharacterList(true);
@@ -331,6 +340,41 @@ public class UserDataManager : MonoBehaviour
             }, validateResponse: response => response.userCurrencys != null || response.gameItems != null);
     }
 
+    public void SetCachedQuests(List<UserQuestDto> quests)
+    {
+        CachedQuests = quests != null ? new List<UserQuestDto>(quests) : new List<UserQuestDto>();
+        HasLoadedQuestData = true;
+        OnQuestDataUpdated?.Invoke();
+    }
+
+    public void FetchQuestList(bool showLoading = false, bool showErrorToast = false, Action<bool> onComplete = null)
+    {
+        var auth = NetworkAuthManager.Instance;
+        if (auth == null || string.IsNullOrEmpty(auth.AuthToken))
+        {
+            onComplete?.Invoke(false);
+            return;
+        }
+
+        string token = auth.AuthToken;
+        int version = ++_questRequestVersion;
+        var request = NetworkRequestManager.CreateJsonRequest(auth.ServerUrl + "/api/quest/list", "GET", authToken: token);
+        NetworkRequestManager.Instance.Send<QuestListResponse>(
+            request,
+            response =>
+            {
+                if (this == null || auth == null || auth.AuthToken != token || version != _questRequestVersion) return;
+                SetCachedQuests(response.quests);
+                onComplete?.Invoke(true);
+            },
+            new NetworkRequestOptions { Name = "QuestListSync", ShowLoading = showLoading, ShowErrorToast = showErrorToast },
+            onFailure: _ =>
+            {
+                if (this != null && version == _questRequestVersion) onComplete?.Invoke(false);
+            },
+            validateResponse: response => response != null && response.quests != null);
+    }
+
     public void RefreshAllOutGameData(bool showLoading = false, bool showErrorToast = false, Action<bool> onComplete = null)
     {
         var auth = NetworkAuthManager.Instance;
@@ -341,7 +385,7 @@ public class UserDataManager : MonoBehaviour
         }
 
         int version = ++_refreshAllVersion;
-        int remaining = 4;
+        int remaining = 6;
         bool allSucceeded = true;
 
         void OnPartFinished(bool success)
@@ -358,7 +402,9 @@ public class UserDataManager : MonoBehaviour
         FetchCharacterList(showLoading, showErrorToast, OnPartFinished);
         FetchItemList(showLoading, showErrorToast, OnPartFinished);
         FetchMyProfile(showLoading, showErrorToast, profile => OnPartFinished(profile != null));
+        FetchQuestList(showLoading, showErrorToast, OnPartFinished);
         Scavenger.Story.StoryProgressManager.Instance.FetchStoryList(OnPartFinished, showLoading, showErrorToast);
+        Scavenger.RedDot.RedDotManager.Instance.SeenStore.FetchSeenStates(OnPartFinished, showLoading, showErrorToast);
     }
 
     public int GetGameItemAmount(int itemId)

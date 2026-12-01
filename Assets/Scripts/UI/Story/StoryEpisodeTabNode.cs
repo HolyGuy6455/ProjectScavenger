@@ -1,4 +1,5 @@
 using System;
+using Scavenger.RedDot;
 using Scavenger.Story;
 using TMPro;
 using UnityEngine;
@@ -40,6 +41,7 @@ namespace Scavenger.UI
         [SerializeField] private Sprite unreadSprite;
         [SerializeField] private Sprite unlockableSprite;
         [SerializeField] private Sprite lockedSprite;
+        [SerializeField] private RedDotBadge redDotBadge;
 
         private StoryData _storyData;
         private Action<StoryData> _onClicked;
@@ -84,6 +86,23 @@ namespace Scavenger.UI
             {
                 button.onClick.RemoveAllListeners();
                 button.onClick.AddListener(HandleClicked);
+            }
+
+            BindRedDot(data);
+        }
+
+        private void BindRedDot(StoryData data)
+        {
+            if (data == null || data.id <= 0) return;
+
+            if (redDotBadge == null)
+            {
+                redDotBadge = GetComponentInChildren<RedDotBadge>(true);
+            }
+            if (redDotBadge != null)
+            {
+                int chapterId = data.chapterId > 0 ? data.chapterId : 0;
+                redDotBadge.Bind(RedDotCategory.Story, chapterId, data.id);
             }
         }
 
