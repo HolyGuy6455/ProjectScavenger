@@ -40,6 +40,7 @@ public class EnemyAnimator : NetworkBehaviour, IShooterAnimationReceiver
     private bool _isMoving;
     private bool _wasSkillExecuting;
     private bool _isSkillAnimationPlaying;
+    private bool _isUpperBodySkillPlaying;
     private bool _isDead;
 
     // 이전 프레임의 상태를 기억하여 Play가 매 프레임 불리는 것을 방지
@@ -77,6 +78,7 @@ public class EnemyAnimator : NetworkBehaviour, IShooterAnimationReceiver
         base.OnNetworkSpawn();
         _isDead = false;
         _isSkillAnimationPlaying = false;
+        _isUpperBodySkillPlaying = false;
         ResetMovementTracking();
         _audio?.Reset();
     }
@@ -136,7 +138,7 @@ public class EnemyAnimator : NetworkBehaviour, IShooterAnimationReceiver
         // 스킬 중에도 위치 이력을 갱신해야 종료 후 누적 변위를 이동으로 오인하지 않습니다.
         foreach (var skill in _skills)
         {
-            if (skill != null && skill.IsExecuting)
+            if (skill != null && skill.IsExecuting && !skill.AllowMovementAnimation)
             {
                 _wasSkillExecuting = true;
                 return;
@@ -186,7 +188,7 @@ public class EnemyAnimator : NetworkBehaviour, IShooterAnimationReceiver
 
     public void PlayShootAnimation()
     {
-        if (_isDead || _isSkillAnimationPlaying || (IsSpawned && !IsServer)) return;
+        if (_isDead || _isSkillAnimationPlaying || _isUpperBodySkillPlaying || (IsSpawned && !IsServer)) return;
 
         PlayConfiguredAnimation(shootStateName, shootLayer);
         if (IsSpawned) PlayShootAnimationClientRpc();
@@ -195,8 +197,61 @@ public class EnemyAnimator : NetworkBehaviour, IShooterAnimationReceiver
     [ClientRpc]
     private void PlayShootAnimationClientRpc()
     {
-        if (IsServer || _isSkillAnimationPlaying) return;
+        if (IsServer || _isSkillAnimationPlaying || _isUpperBodySkillPlaying) return;
         PlayConfiguredAnimation(shootStateName, shootLayer);
+    }
+
+    public bool PlayUpperBodyAnimation(string stateName)
+    {
+        if (_isDead || (IsSpawned && !IsServer)) return false;
+        if (!HasConfiguredAnimation(stateName, shootLayer)) return false;
+
+        PlayUpperBodyAnimationLocal(stateName);
+        if (IsSpawned) PlayUpperBodyAnimationClientRpc(stateName);
+        return true;
+    }
+
+    [ClientRpc]
+    private void PlayUpperBodyAnimationClientRpc(string stateName)
+    {
+        if (IsServer) return;
+        PlayUpperBodyAnimationLocal(stateName);
+    }
+
+    private void PlayUpperBodyAnimationLocal(string stateName)
+    {
+        if (_isDead) return;
+
+        _isUpperBodySkillPlaying = true;
+        PlayConfiguredAnimation(stateName, shootLayer);
+    }
+
+    public void EndUpperBodyAnimation(string endStateName = null)
+    {
+        if (IsSpawned && !IsServer) return;
+
+        EndUpperBodyAnimationLocal(endStateName);
+        if (IsSpawned) EndUpperBodyAnimationClientRpc(endStateName);
+    }
+
+    [ClientRpc]
+    private void EndUpperBodyAnimationClientRpc(string endStateName)
+    {
+        if (IsServer) return;
+        EndUpperBodyAnimationLocal(endStateName);
+    }
+
+    private void EndUpperBodyAnimationLocal(string endStateName)
+    {
+        _isUpperBodySkillPlaying = false;
+        if (!string.IsNullOrEmpty(endStateName) && HasConfiguredAnimation(endStateName, shootLayer))
+        {
+            PlayConfiguredAnimation(endStateName, shootLayer);
+        }
+        else
+        {
+            PlayConfiguredAnimation(shootEmptyStateName, shootLayer);
+        }
     }
 
     public bool PlaySkillAnimation(string stateName)
@@ -221,6 +276,7 @@ public class EnemyAnimator : NetworkBehaviour, IShooterAnimationReceiver
         if (_isDead) return;
 
         _isSkillAnimationPlaying = true;
+        _isUpperBodySkillPlaying = false;
         _wasSkillExecuting = true;
         // 일반 사격의 상체 레이어가 전신 스킬의 총/팔 동작을 덮지 않도록 비웁니다.
         PlayConfiguredAnimation(shootEmptyStateName, shootLayer);
@@ -288,6 +344,7 @@ public class EnemyAnimator : NetworkBehaviour, IShooterAnimationReceiver
         PlayConfiguredAnimation(shootEmptyStateName, shootLayer);
         _isDead = true;
         _isSkillAnimationPlaying = false;
+        _isUpperBodySkillPlaying = false;
 
         if (!HasConfiguredAnimation(stateName, 0)) return false;
         _animator.Play(stateName, 0, 0f);

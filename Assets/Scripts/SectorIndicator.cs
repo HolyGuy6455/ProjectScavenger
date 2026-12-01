@@ -207,6 +207,14 @@ public class SectorIndicator : MonoBehaviour
         ApplyVisualState(0f);
     }
 
+    /// <summary>원형/부채꼴 전조 표시의 기본 테두리·채우기 색상을 설정합니다.</summary>
+    public void SetCircleColors(Color borderColor, Color fillColor)
+    {
+        idleBorderColor = borderColor;
+        idleFillColor = fillColor;
+        if (_visible) PushMaterialProperties();
+    }
+
     /// <summary>
     /// Hides the indicator and resets transient lock/target blends.
     /// </summary>
