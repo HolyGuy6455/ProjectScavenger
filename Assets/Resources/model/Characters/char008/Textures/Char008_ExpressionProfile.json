@@ -1,0 +1,404 @@
+{
+  "schemaVersion": 1,
+  "characterId": "char008",
+  "atlasTexture": "Char008_FaceAtlas.png",
+  "atlasSizePixels": [
+    3072,
+    2048
+  ],
+  "grid": [
+    3,
+    2
+  ],
+  "tileSizePixels": 1024,
+  "paddingPixels": 25,
+  "propertyPath": "Char008_Rig[\"Face_Expression\"]",
+  "material": "Char008_Face_Atlas",
+  "materialSlot": 1,
+  "uvChannel": "Attribute",
+  "uvOrigin": "bottom-left",
+  "layoutMode": "base-tile-uv",
+  "sourceRect": [
+    0.0,
+    0.0,
+    0.3333333333333333,
+    0.5
+  ],
+  "defaultExpressionId": "normal",
+  "outOfRangePolicy": "clamp",
+  "entries": [
+    {
+      "index": 0,
+      "id": "normal",
+      "displayName": "기본",
+      "rect": [
+        0.0,
+        0.0,
+        0.3333333333333333,
+        0.5
+      ],
+      "offset": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "index": 1,
+      "id": "listening",
+      "displayName": "초집중 청음",
+      "rect": [
+        0.3333333333333333,
+        0.0,
+        0.3333333333333333,
+        0.5
+      ],
+      "offset": [
+        0.3333333333333333,
+        0.0
+      ]
+    },
+    {
+      "index": 2,
+      "id": "blank",
+      "displayName": "어리둥절 뇌정지",
+      "rect": [
+        0.6666666666666666,
+        0.0,
+        0.3333333333333333,
+        0.5
+      ],
+      "offset": [
+        0.6666666666666666,
+        0.0
+      ]
+    },
+    {
+      "index": 3,
+      "id": "squeezed",
+      "displayName": "눈 질끈",
+      "rect": [
+        0.0,
+        0.5,
+        0.3333333333333333,
+        0.5
+      ],
+      "offset": [
+        0.0,
+        0.5
+      ]
+    },
+    {
+      "index": 4,
+      "id": "flustered",
+      "displayName": "식은땀 허둥지둥 당황",
+      "rect": [
+        0.3333333333333333,
+        0.5,
+        0.3333333333333333,
+        0.5
+      ],
+      "offset": [
+        0.3333333333333333,
+        0.5
+      ]
+    },
+    {
+      "index": 5,
+      "id": "dazed",
+      "displayName": "넋 나감",
+      "rect": [
+        0.6666666666666666,
+        0.5,
+        0.3333333333333333,
+        0.5
+      ],
+      "offset": [
+        0.6666666666666666,
+        0.5
+      ]
+    }
+  ],
+  "texture": "Char008_FaceAtlas.png",
+  "textureSize": [
+    3072,
+    2048
+  ],
+  "defaultId": "normal",
+  "mesh": "tripo_node_a3dcefd2-0d37-4d0a-86f8-76ca888d7c7b",
+  "uvLayer": "Attribute",
+  "unityUvChannel": 0,
+  "uvBasis": "base-tile-uv",
+  "backupOriginalUvLayer": "UV_OriginalLayout",
+  "blender": {
+    "object": "Char008_Rig",
+    "property": "Face_Expression",
+    "materialMappingNode": "Expression UV Offset",
+    "keyInterpolation": "CONSTANT"
+  },
+  "clipExpressions": {
+    "death": [
+      {
+        "frame": 1,
+        "id": "blank"
+      },
+      {
+        "frame": 7,
+        "id": "squeezed"
+      },
+      {
+        "frame": 35,
+        "id": "dazed"
+      },
+      {
+        "frame": 72,
+        "id": "dazed"
+      }
+    ],
+    "entering": [
+      {
+        "frame": 1,
+        "id": "normal"
+      },
+      {
+        "frame": 48,
+        "id": "blank"
+      },
+      {
+        "frame": 68,
+        "id": "flustered"
+      },
+      {
+        "frame": 94,
+        "id": "squeezed"
+      },
+      {
+        "frame": 107,
+        "id": "flustered"
+      },
+      {
+        "frame": 124,
+        "id": "normal"
+      },
+      {
+        "frame": 160,
+        "id": "normal"
+      }
+    ],
+    "exit": [
+      {
+        "frame": 1,
+        "id": "normal"
+      },
+      {
+        "frame": 99,
+        "id": "blank"
+      },
+      {
+        "frame": 152,
+        "id": "blank"
+      }
+    ],
+    "hit": [
+      {
+        "frame": 1,
+        "id": "squeezed"
+      },
+      {
+        "frame": 12,
+        "id": "normal"
+      },
+      {
+        "frame": 16,
+        "id": "normal"
+      }
+    ],
+    "idle": [
+      {
+        "frame": 1,
+        "id": "normal"
+      },
+      {
+        "frame": 44,
+        "id": "listening"
+      },
+      {
+        "frame": 54,
+        "id": "normal"
+      },
+      {
+        "frame": 94,
+        "id": "normal"
+      }
+    ],
+    "pump": [
+      {
+        "frame": 1,
+        "id": "normal"
+      },
+      {
+        "frame": 18,
+        "id": "normal"
+      }
+    ],
+    "reloading": [
+      {
+        "frame": 1,
+        "id": "normal"
+      },
+      {
+        "frame": 16,
+        "id": "listening"
+      },
+      {
+        "frame": 32,
+        "id": "normal"
+      },
+      {
+        "frame": 47,
+        "id": "normal"
+      }
+    ],
+    "run_backward": [
+      {
+        "frame": 1,
+        "id": "normal"
+      },
+      {
+        "frame": 19,
+        "id": "normal"
+      }
+    ],
+    "run_forward": [
+      {
+        "frame": 1,
+        "id": "normal"
+      },
+      {
+        "frame": 19,
+        "id": "normal"
+      }
+    ],
+    "run_left": [
+      {
+        "frame": 1,
+        "id": "normal"
+      },
+      {
+        "frame": 19,
+        "id": "normal"
+      }
+    ],
+    "run_right": [
+      {
+        "frame": 1,
+        "id": "normal"
+      },
+      {
+        "frame": 19,
+        "id": "normal"
+      }
+    ],
+    "shoot": [
+      {
+        "frame": 1,
+        "id": "normal"
+      },
+      {
+        "frame": 2,
+        "id": "listening"
+      },
+      {
+        "frame": 4,
+        "id": "normal"
+      },
+      {
+        "frame": 12,
+        "id": "normal"
+      }
+    ],
+    "skill": [
+      {
+        "frame": 1,
+        "id": "normal"
+      },
+      {
+        "frame": 7,
+        "id": "listening"
+      },
+      {
+        "frame": 34,
+        "id": "normal"
+      },
+      {
+        "frame": 46,
+        "id": "normal"
+      }
+    ],
+    "ultimate": [
+      {
+        "frame": 1,
+        "id": "listening"
+      },
+      {
+        "frame": 36,
+        "id": "blank"
+      },
+      {
+        "frame": 45,
+        "id": "normal"
+      },
+      {
+        "frame": 55,
+        "id": "listening"
+      },
+      {
+        "frame": 63,
+        "id": "normal"
+      },
+      {
+        "frame": 88,
+        "id": "normal"
+      }
+    ],
+    "walk_backward": [
+      {
+        "frame": 1,
+        "id": "normal"
+      },
+      {
+        "frame": 33,
+        "id": "normal"
+      }
+    ],
+    "walk_forward": [
+      {
+        "frame": 1,
+        "id": "normal"
+      },
+      {
+        "frame": 33,
+        "id": "normal"
+      }
+    ],
+    "walk_left": [
+      {
+        "frame": 1,
+        "id": "normal"
+      },
+      {
+        "frame": 33,
+        "id": "normal"
+      }
+    ],
+    "walk_right": [
+      {
+        "frame": 1,
+        "id": "normal"
+      },
+      {
+        "frame": 33,
+        "id": "normal"
+      }
+    ]
+  }
+}

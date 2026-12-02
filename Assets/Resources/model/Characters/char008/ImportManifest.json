@@ -1,0 +1,272 @@
+{
+  "characterId": "char008",
+  "source": "E:\\작업물\\charFBX\\char08\\Char008.blend",
+  "fps": 24,
+  "rigName": "Char008_Rig",
+  "bodyName": "tripo_node_a3dcefd2-0d37-4d0a-86f8-76ca888d7c7b",
+  "faceMaterial": "Char008_Face_Atlas",
+  "faceMaterialIndex": 1,
+  "expressionProfileFilename": "Char008_ExpressionProfile.json",
+  "faceAtlasFilename": "textures/Char008_FaceAtlas.png",
+  "camera": {
+    "positionName": "Char008:CameraPosition",
+    "aimName": "Char008:CameraAim",
+    "defaultFov": 40,
+    "ultimateFov": 40,
+    "forward": "+Z",
+    "up": "+Y",
+    "positionBone": "Char008:CameraPosition",
+    "aimBone": "Char008:CameraAim"
+  },
+  "actions": [
+    {
+      "name": "death",
+      "start": 1.0,
+      "end": 72.0,
+      "fps": 24,
+      "loop": false,
+      "filledChannels": 0,
+      "fov": 40
+    },
+    {
+      "name": "entering",
+      "start": 1.0,
+      "end": 160.0,
+      "fps": 24,
+      "loop": false,
+      "filledChannels": 0,
+      "fov": 40
+    },
+    {
+      "name": "exit",
+      "start": 1.0,
+      "end": 152.0,
+      "fps": 24,
+      "loop": false,
+      "filledChannels": 0,
+      "fov": 40
+    },
+    {
+      "name": "hit",
+      "start": 1.0,
+      "end": 16.0,
+      "fps": 24,
+      "loop": false,
+      "filledChannels": 0,
+      "fov": 40
+    },
+    {
+      "name": "idle",
+      "start": 1.0,
+      "end": 94.0,
+      "fps": 24,
+      "loop": true,
+      "filledChannels": 0,
+      "fov": 40
+    },
+    {
+      "name": "pump",
+      "start": 1.0,
+      "end": 18.0,
+      "fps": 24,
+      "loop": false,
+      "filledChannels": 0,
+      "fov": 40
+    },
+    {
+      "name": "reloading",
+      "start": 1.0,
+      "end": 47.0,
+      "fps": 24,
+      "loop": false,
+      "filledChannels": 0,
+      "fov": 40
+    },
+    {
+      "name": "run_backward",
+      "start": 1.0,
+      "end": 19.0,
+      "fps": 24,
+      "loop": true,
+      "filledChannels": 0,
+      "fov": 40
+    },
+    {
+      "name": "run_forward",
+      "start": 1.0,
+      "end": 19.0,
+      "fps": 24,
+      "loop": true,
+      "filledChannels": 0,
+      "fov": 40
+    },
+    {
+      "name": "run_left",
+      "start": 1.0,
+      "end": 19.0,
+      "fps": 24,
+      "loop": true,
+      "filledChannels": 0,
+      "fov": 40
+    },
+    {
+      "name": "run_right",
+      "start": 1.0,
+      "end": 19.0,
+      "fps": 24,
+      "loop": true,
+      "filledChannels": 0,
+      "fov": 40
+    },
+    {
+      "name": "shoot",
+      "start": 1.0,
+      "end": 12.0,
+      "fps": 24,
+      "loop": false,
+      "filledChannels": 0,
+      "fov": 40
+    },
+    {
+      "name": "skill",
+      "start": 1.0,
+      "end": 46.0,
+      "fps": 24,
+      "loop": false,
+      "filledChannels": 0,
+      "fov": 40
+    },
+    {
+      "name": "ultimate",
+      "start": 1.0,
+      "end": 88.0,
+      "fps": 24,
+      "loop": false,
+      "filledChannels": 0,
+      "fov": 40
+    },
+    {
+      "name": "walk_backward",
+      "start": 1.0,
+      "end": 33.0,
+      "fps": 24,
+      "loop": true,
+      "filledChannels": 0,
+      "fov": 40
+    },
+    {
+      "name": "walk_forward",
+      "start": 1.0,
+      "end": 33.0,
+      "fps": 24,
+      "loop": true,
+      "filledChannels": 0,
+      "fov": 40
+    },
+    {
+      "name": "walk_left",
+      "start": 1.0,
+      "end": 33.0,
+      "fps": 24,
+      "loop": true,
+      "filledChannels": 0,
+      "fov": 40
+    },
+    {
+      "name": "walk_right",
+      "start": 1.0,
+      "end": 33.0,
+      "fps": 24,
+      "loop": true,
+      "filledChannels": 0,
+      "fov": 40
+    }
+  ],
+  "materials": [
+    {
+      "name": "Char008_Body",
+      "texture": "textures/Char008_BaseColor.png",
+      "images": [
+        "textures/Char008_BaseColor.png"
+      ],
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "alpha": 1.0,
+      "roughness": 0.6,
+      "metallic": 0.0,
+      "emission": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "transparent": false,
+      "doubleSided": true
+    },
+    {
+      "name": "Char008_Face_Atlas",
+      "texture": "textures/Char008_FaceAtlas.png",
+      "images": [
+        "textures/Char008_FaceAtlas.png"
+      ],
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "alpha": 1.0,
+      "roughness": 0.6,
+      "metallic": 0.0,
+      "emission": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "transparent": false,
+      "doubleSided": true
+    },
+    {
+      "name": "Char008_SniperRifle_Mat",
+      "texture": "textures/Char008_SniperRifle_BaseColor.png",
+      "images": [
+        "textures/Char008_SniperRifle_BaseColor.png"
+      ],
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "alpha": 1.0,
+      "roughness": 0.5,
+      "metallic": 0.2,
+      "emission": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "transparent": false,
+      "doubleSided": true
+    }
+  ],
+  "scalarTracks": [],
+  "nonHumanoidBones": [
+    "Char008:Weapon",
+    "Char008:Weapon_Bolt",
+    "Char008:Weapon_Mag",
+    "Char008:Reload_Round",
+    "Char008:CameraPosition",
+    "Char008:CameraAim"
+  ],
+  "bindPose": "All pose-bone matrix_basis identity, action unassigned; prevents zero-scale child bind transforms."
+}

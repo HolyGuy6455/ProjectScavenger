@@ -1,0 +1,125 @@
+{
+  "version": 1,
+  "character": "char008",
+  "property": "Face_Expression",
+  "material": "Char008_Face_Atlas",
+  "texture": "Char008_FaceAtlas.png",
+  "columns": 3,
+  "rows": 2,
+  "expression_count": 6,
+  "tile_size_pixels": 1024,
+  "padding_pixels": 25,
+  "texture_size": [
+    3072,
+    2048
+  ],
+  "uv_layer": "Attribute",
+  "source_uv_layer": "UV_OriginalLayout",
+  "uv_convention": "bottom-left origin; UVs stored in tile 0; add expression.uv_offset",
+  "expressions": [
+    {
+      "index": 0,
+      "id": "normal",
+      "label": "기본",
+      "column": 0,
+      "row": 0,
+      "uv_offset": [
+        0.0,
+        0.0
+      ],
+      "uv_rect": [
+        0.0,
+        0.0,
+        0.3333333333333333,
+        0.5
+      ]
+    },
+    {
+      "index": 1,
+      "id": "listening",
+      "label": "초집중 청음",
+      "column": 1,
+      "row": 0,
+      "uv_offset": [
+        0.3333333333333333,
+        0.0
+      ],
+      "uv_rect": [
+        0.3333333333333333,
+        0.0,
+        0.3333333333333333,
+        0.5
+      ]
+    },
+    {
+      "index": 2,
+      "id": "blank",
+      "label": "어리둥절 뇌정지",
+      "column": 2,
+      "row": 0,
+      "uv_offset": [
+        0.6666666666666666,
+        0.0
+      ],
+      "uv_rect": [
+        0.6666666666666666,
+        0.0,
+        0.3333333333333333,
+        0.5
+      ]
+    },
+    {
+      "index": 3,
+      "id": "squeezed",
+      "label": "눈 질끈",
+      "column": 0,
+      "row": 1,
+      "uv_offset": [
+        0.0,
+        0.5
+      ],
+      "uv_rect": [
+        0.0,
+        0.5,
+        0.3333333333333333,
+        0.5
+      ]
+    },
+    {
+      "index": 4,
+      "id": "flustered",
+      "label": "식은땀 허둥지둥 당황",
+      "column": 1,
+      "row": 1,
+      "uv_offset": [
+        0.3333333333333333,
+        0.5
+      ],
+      "uv_rect": [
+        0.3333333333333333,
+        0.5,
+        0.3333333333333333,
+        0.5
+      ]
+    },
+    {
+      "index": 5,
+      "id": "dazed",
+      "label": "넋 나감",
+      "column": 2,
+      "row": 1,
+      "uv_offset": [
+        0.6666666666666666,
+        0.5
+      ],
+      "uv_rect": [
+        0.6666666666666666,
+        0.5,
+        0.3333333333333333,
+        0.5
+      ]
+    }
+  ],
+  "mesh": "tripo_node_a3dcefd2-0d37-4d0a-86f8-76ca888d7c7b",
+  "material_slot": 1
+}
