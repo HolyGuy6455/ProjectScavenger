@@ -30,14 +30,14 @@ public sealed class Char004Ultimate : BaseUltimateSkill
     // Ignition is visual only. This animation never launches a projectile.
     public override void OnServerExecute(SkillData data, int eventId) { }
 
-    protected override void OnUltimateEndClient()
+    protected override void OnUltimateCinematicEndClient()
     {
         Player?.SetCinematicInputLocked(this, false);
         SetCinematicPropsVisible(false);
         ThrowSkill?.MarkUltimateReady(currentData.id);
     }
 
-    protected override void OnUltimateCancelledClient()
+    protected override void OnUltimateCinematicCancelledClient()
     {
         Player?.SetCinematicInputLocked(this, false);
         SetCinematicPropsVisible(false);

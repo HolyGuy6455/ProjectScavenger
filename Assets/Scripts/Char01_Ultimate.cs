@@ -62,7 +62,7 @@ public class Char01_Ultimate : BaseUltimateSkill
         }
     }
 
-    protected override void OnUltimateEndClient()
+    protected override void OnUltimateCinematicEndClient()
     {
         var player = GetComponentInParent<PlayerController>();
         // OnUltimateAnimationEvent가 CanExecuteUltimateEvent()를 통과할 수 있도록 먼저 입력 잠금을 해제합니다.
@@ -77,7 +77,7 @@ public class Char01_Ultimate : BaseUltimateSkill
         }
     }
 
-    protected override void OnUltimateCancelledClient()
+    protected override void OnUltimateCinematicCancelledClient()
     {
         _pendingBuffGrant = false;
         GetComponentInParent<PlayerController>()?.SetCinematicInputLocked(this, false);

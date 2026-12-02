@@ -44,10 +44,10 @@ public class Char03_Ultimate : BaseUltimateSkill
             GetComponentInParent<PlayerController>()?.SetCinematicInputLocked(this, true);
     }
 
-    protected override void OnUltimateEndClient()
+    protected override void OnUltimateCinematicEndClient()
         => GetComponentInParent<PlayerController>()?.SetCinematicInputLocked(this, false);
 
-    protected override void OnUltimateCancelledClient()
+    protected override void OnUltimateCinematicCancelledClient()
     {
         ClearPendingRecovery();
         GetComponentInParent<PlayerController>()?.SetCinematicInputLocked(this, false);

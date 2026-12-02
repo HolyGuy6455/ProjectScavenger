@@ -298,7 +298,7 @@ public abstract class BaseUltimateSkill : MonoBehaviour
         if (!IsCurrentPresentation(version)) return;
         ClearPresentationState();
         LastPresentationCompleted = true;
-        OnUltimateEndClient();
+        OnUltimateCinematicEndClient();
     }
 
     private void ClearPresentationState()
@@ -328,7 +328,7 @@ public abstract class BaseUltimateSkill : MonoBehaviour
 
         if (routine != null) StopCoroutine(routine);
         if (presenter != null) presenter.CancelFullBody(playbackToken);
-        OnUltimateCancelledClient();
+        OnUltimateCinematicCancelledClient();
     }
 
     /// <summary>
@@ -348,13 +348,13 @@ public abstract class BaseUltimateSkill : MonoBehaviour
     /// <summary>
     /// 시네마틱 연출이 끝났을 때 클라이언트에서 할 후처리입니다.
     /// </summary>
-    protected virtual void OnUltimateEndClient()
+    protected virtual void OnUltimateCinematicEndClient()
     {
         // 기본적으로 아무것도 하지 않음. 필요한 자식 클래스에서 오버라이드.
     }
 
     /// <summary>Releases visual effects after interruption without reporting completion.</summary>
-    protected virtual void OnUltimateCancelledClient()
+    protected virtual void OnUltimateCinematicCancelledClient()
     {
     }
 }

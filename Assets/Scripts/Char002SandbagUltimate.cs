@@ -72,7 +72,7 @@ public sealed class Char002SandbagUltimate : BaseUltimateSkill
         obstacle.GetComponent<Health>().SetHealth(data.funcValue[0], data.funcValue[0]);
     }
 
-    protected override void OnUltimateCancelledClient()
+    protected override void OnUltimateCinematicCancelledClient()
     {
         pendingPlacements = 0;
         GetComponentInParent<PlayerController>()?.SetCinematicInputLocked(this, false);
@@ -80,7 +80,7 @@ public sealed class Char002SandbagUltimate : BaseUltimateSkill
             sandbag.forceRenderingOff = true;
     }
 
-    protected override void OnUltimateEndClient()
+    protected override void OnUltimateCinematicEndClient()
         => GetComponentInParent<PlayerController>()?.SetCinematicInputLocked(this, false);
 
     protected override void OnDisable()
