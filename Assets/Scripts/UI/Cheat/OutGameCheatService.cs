@@ -46,6 +46,13 @@ namespace Scavenger.UI
         }
 
         [Serializable]
+        private sealed class GrantCurrencyRequest
+        {
+            public int itemId;
+            public int amount;
+        }
+
+        [Serializable]
         private sealed class EmptyRequest
         {
         }
@@ -110,6 +117,20 @@ namespace Scavenger.UI
             SendPost("/api/dev-cheat/story/reset-all", "DevCheatResetAllStoriesUnread",
                 JsonUtility.ToJson(new EmptyRequest()),
                 "전체 스토리 미읽음 초기화 완료", onComplete);
+        }
+
+        public static void GrantCurrency(int itemId, int amount, Action<bool, string> onComplete)
+        {
+            SendPost("/api/dev-cheat/currency", "DevCheatGrantCurrency",
+                JsonUtility.ToJson(new GrantCurrencyRequest { itemId = itemId, amount = amount }),
+                $"재화 {itemId} +{amount} 지급 완료", onComplete);
+        }
+
+        public static void ResetRedDotSeenStates(Action<bool, string> onComplete)
+        {
+            SendPost("/api/dev-cheat/reddot/reset", "DevCheatResetRedDotSeenStates",
+                JsonUtility.ToJson(new EmptyRequest()),
+                "레드닷 확인 기록 초기화 완료", onComplete);
         }
 
         private static void SendPost(

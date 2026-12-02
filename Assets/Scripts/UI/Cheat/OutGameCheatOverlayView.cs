@@ -256,6 +256,16 @@ namespace Scavenger.UI
             Transform refreshRow = BuildRow(content, "데이터 & UI 리프레시", "서버 재조회 + 화면/레드닷 리프레시");
             CreateButton("RefreshBtn", refreshRow, "리프레시", PrimaryBtnColor, 116f, 40f, OnClickRefreshDataAndUI, 16f);
 
+            Transform redDotResetRow = BuildRow(content, "레드닷 확인 기록 초기화", "서버에 저장된 내 레드닷 확인 기록 초기화");
+            CreateButton("RedDotResetBtn", redDotResetRow, "초기화", DangerBtnColor, 116f, 40f, OnClickResetRedDotSeenStates, 16f);
+
+            BuildSectionHeader(content, "재화 (UserCurrency)");
+            Transform paidGemRow = BuildRow(content, "유료재화 지급", "PaidGem (ID: 1) 100개 지급");
+            CreateButton("GrantPaidGemBtn", paidGemRow, "+100", PrimaryBtnColor, 116f, 40f, OnClickGrantPaidGem, 16f);
+
+            Transform cashRow = BuildRow(content, "캐쉬 지급", "Cash (ID: 3) 10,000개 지급");
+            CreateButton("GrantCashBtn", cashRow, "+10,000", PrimaryBtnColor, 116f, 40f, OnClickGrantCash, 16f);
+
             BuildSectionHeader(content, "아이템 (GameItem)");
             Transform specificItemRow = BuildRow(content, "특정 아이템 지급", "선택한 GameItem을 지정 수량만큼 지급");
             _itemSelectorText = CreateStepper(specificItemRow, 230f, () => StepItem(-1), () => StepItem(1));
@@ -830,6 +840,24 @@ namespace Scavenger.UI
         {
             SetStatus("스토리 전체 미읽음 초기화 요청 중...", isPending: true);
             OutGameCheatService.ResetAllStoriesUnread(HandleCheatResult);
+        }
+
+        private void OnClickResetRedDotSeenStates()
+        {
+            SetStatus("레드닷 확인 기록 초기화 요청 중...", isPending: true);
+            OutGameCheatService.ResetRedDotSeenStates(HandleCheatResult);
+        }
+
+        private void OnClickGrantPaidGem()
+        {
+            SetStatus("유료재화(PaidGem) +100 요청 중...", isPending: true);
+            OutGameCheatService.GrantCurrency(1, 100, HandleCheatResult);
+        }
+
+        private void OnClickGrantCash()
+        {
+            SetStatus("캐쉬(Cash) +10,000 요청 중...", isPending: true);
+            OutGameCheatService.GrantCurrency(3, 10000, HandleCheatResult);
         }
 
         private void HandleCheatResult(bool success, string message)
