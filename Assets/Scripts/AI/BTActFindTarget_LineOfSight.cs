@@ -70,12 +70,8 @@ public class BTActFindTarget_LineOfSight : BTActionLogic
         int sightMask = obstacleLayer.value | visionBlockerMask;
 
         // Raycast는 시작점이 콜라이더 내부일 때 검출하지 않으므로 눈 위치도 확인합니다.
-        foreach (var overlap in Physics.OverlapSphere(rayStartPos, .01f, visionBlockerMask,
-                     QueryTriggerInteraction.Collide))
-        {
-            if (IsBlockingCollider(overlap, mySelf.transform, targetTag, visionBlockerMask))
-                return returnRunningIfNotFound ? NodeState.RUNNING : NodeState.FAILURE;
-        }
+        if (IsBlockedAtOrigin(mySelf.transform, rayStartPos, targetTag, visionBlockerMask))
+            return returnRunningIfNotFound ? NodeState.RUNNING : NodeState.FAILURE;
 
         GameObject closestObj = null;
         float closestDistSqr = float.MaxValue;
@@ -113,6 +109,45 @@ public class BTActFindTarget_LineOfSight : BTActionLogic
         return NodeState.SUCCESS;
     }
 
+    public static float SampleVisionRayDistance(
+        Transform observer,
+        Vector3 origin,
+        Vector3 flatDirection,
+        float maxDistance,
+        LayerMask obstacleLayer,
+        string targetTag)
+    {
+        if (maxDistance <= 0f) return 0f;
+        flatDirection.y = 0f;
+        if (flatDirection.sqrMagnitude <= 0.000001f) return 0f;
+
+        Vector3 dir = flatDirection.normalized;
+        int visionBlockerMask = LayerMask.GetMask("VisionBlocker");
+        int sightMask = obstacleLayer.value | visionBlockerMask;
+
+        if (IsBlockedAtOrigin(observer, origin, targetTag, visionBlockerMask))
+            return 0f;
+
+        float closest = maxDistance;
+        var hits = Physics.RaycastAll(origin, dir, maxDistance, sightMask, QueryTriggerInteraction.Collide);
+        foreach (var hit in hits)
+        {
+            if (hit.distance < closest && IsBlockingCollider(hit.collider, observer, targetTag, visionBlockerMask))
+                closest = hit.distance;
+        }
+        return closest;
+    }
+
+    private static bool IsBlockedAtOrigin(Transform observer, Vector3 origin, string targetTag, int visionBlockerMask)
+    {
+        foreach (var overlap in Physics.OverlapSphere(origin, .01f, visionBlockerMask, QueryTriggerInteraction.Collide))
+        {
+            if (IsBlockingCollider(overlap, observer, targetTag, visionBlockerMask))
+                return true;
+        }
+        return false;
+    }
+
     private static bool HasBlockingHit(RaycastHit[] hits, Transform observer, string targetTag, int visionBlockerMask)
     {
         foreach (var hit in hits)
@@ -126,11 +161,14 @@ public class BTActFindTarget_LineOfSight : BTActionLogic
     {
         if (collider == null || (collider.isTrigger && ((1 << collider.gameObject.layer) & visionBlockerMask) == 0)) return false;
         Transform hitTransform = collider.transform;
-        if (hitTransform.IsChildOf(observer)) return false;
+        if (observer != null && hitTransform.IsChildOf(observer)) return false;
 
         // 몸체는 타겟 태그여도 자식 콜라이더의 태그는 Untagged일 수 있다.
-        for (Transform parent = hitTransform; parent != null; parent = parent.parent)
-            if (parent.CompareTag(targetTag)) return false;
+        if (!string.IsNullOrEmpty(targetTag))
+        {
+            for (Transform parent = hitTransform; parent != null; parent = parent.parent)
+                if (parent.CompareTag(targetTag)) return false;
+        }
         return true;
     }
 }

@@ -25,6 +25,10 @@ public sealed class CharacterFootstepSound : MonoBehaviour
     public float EffectiveNoiseMultiplier
         => Mathf.Max(0f, noiseMultiplier * (player != null ? player.FootstepNoiseMultiplier : 1f));
 
+    public float EffectiveAiNoiseRadius => aiNoiseRadius * EffectiveNoiseMultiplier;
+
+    public event System.Action<Vector3, float> FootstepEmitted;
+
     private Animator animator;
     private PlayerController player;
     private CharacterAnimationPresenter presenter;
@@ -103,14 +107,20 @@ public sealed class CharacterFootstepSound : MonoBehaviour
         float mult = EffectiveNoiseMultiplier;
         if (mult <= 0f) return;
 
-        if (player.IsServer && aiNoiseRadius > 0f)
+        float effectiveRadius = aiNoiseRadius * mult;
+        if (player.IsServer && effectiveRadius > 0f)
         {
-            AINoiseSystem.EmitNoise(player.transform.position, aiNoiseRadius * mult, player.gameObject);
+            AINoiseSystem.EmitNoise(player.transform.position, effectiveRadius, player.gameObject);
         }
 
         if (player.IsClient && soundKey != SoundKey.None && SoundManager.IsWorldListenerReady)
         {
             SoundManager.PlayAt(soundKey, player.transform.position);
+        }
+
+        if (player.IsClient && effectiveRadius > 0f)
+        {
+            FootstepEmitted?.Invoke(player.transform.position, effectiveRadius);
         }
     }
 

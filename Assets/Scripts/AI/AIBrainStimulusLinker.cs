@@ -33,6 +33,8 @@ public class AIBrainStimulusLinker : MonoBehaviour
     private Health _health;
     private AIBrain _brain;
 
+    public bool IsDeafened { get; set; }
+
     private void Awake()
     {
         _health = GetComponent<Health>();
@@ -74,6 +76,7 @@ public class AIBrainStimulusLinker : MonoBehaviour
     /// </summary>
     public bool ReportStimulus(AIStimulusType type, Vector3 position, GameObject source = null)
     {
+        if (type == AIStimulusType.Noise && IsDeafened) return false;
         if (!isActiveAndEnabled || _brain == null || !_brain.IsServer) return false;
         if (_health != null && (_health.IsDead || _health.CurrentHealth <= 0f)) return false;
 
