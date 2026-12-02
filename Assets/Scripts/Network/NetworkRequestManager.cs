@@ -36,6 +36,11 @@ namespace Scavenger.Network
         public int ActiveRequestCount => _pending.Count;
         public int BlockingRequestCount { get; private set; }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        public static event Action<NetworkRequestHandle> OnDebugRequestStarted;
+        public static event Action<NetworkRequestHandle, double> OnDebugRequestFinished;
+#endif
+
         private sealed class PendingRequest
         {
             public NetworkRequestHandle Handle;
@@ -56,7 +61,15 @@ namespace Scavenger.Network
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { _instance = null; _quitting = false; }
+        private static void ResetStatics()
+        {
+            _instance = null;
+            _quitting = false;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            OnDebugRequestStarted = null;
+            OnDebugRequestFinished = null;
+#endif
+        }
 
         private void Awake()
         {
@@ -111,6 +124,9 @@ namespace Scavenger.Network
                 {
                     if (current.Handle.DuplicateKey != options.DuplicateKey) continue;
                     handle.Status = NetworkRequestStatus.AlreadyInProgress;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                    NotifyDebugRequestFinished(handle);
+#endif
                     request.Dispose();
                     InvokeSafely(() => onFinished?.Invoke(handle));
                     return handle;
@@ -119,6 +135,9 @@ namespace Scavenger.Network
             if (_stopping || !isActiveAndEnabled || OwnerUnavailable(options))
             {
                 handle.Status = NetworkRequestStatus.Cancelled;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                NotifyDebugRequestFinished(handle);
+#endif
                 request.Dispose();
                 InvokeSafely(() => onFinished?.Invoke(handle));
                 return handle;
@@ -147,6 +166,9 @@ namespace Scavenger.Network
             _pending.Add(handle.Id, pending);
             handle.SetCancel(() => Finish(pending, NetworkRequestStatus.Cancelled));
             if (options.ShowLoading) BlockingRequestCount++;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            NotifyDebugRequestStarted(handle);
+#endif
             try
             {
                 RefreshLoading();
@@ -232,6 +254,9 @@ namespace Scavenger.Network
                 }
                 pending.Handle.Status = status;
                 pending.Handle.Error = error;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                if (!_stopping) NotifyDebugRequestFinished(pending.Handle);
+#endif
                 if (error != null)
                 {
                     Debug.LogWarning($"[Network] #{pending.Handle.Id} {pending.Handle.Name}: {error.Kind} (HTTP {error.HttpStatusCode}, code {error.ServerCode})");
@@ -255,6 +280,21 @@ namespace Scavenger.Network
             try { callback(); }
             catch (Exception ex) { Debug.LogException(ex); }
         }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        private void NotifyDebugRequestStarted(NetworkRequestHandle handle)
+        {
+            if (_quitting || !Application.isPlaying || OnDebugRequestStarted == null) return;
+            InvokeSafely(() => OnDebugRequestStarted?.Invoke(handle));
+        }
+
+        private void NotifyDebugRequestFinished(NetworkRequestHandle handle)
+        {
+            if (_quitting || !Application.isPlaying || OnDebugRequestFinished == null) return;
+            double elapsedMs = Math.Max(0d, (Time.realtimeSinceStartupAsDouble - handle.StartedAt) * 1000d);
+            InvokeSafely(() => OnDebugRequestFinished?.Invoke(handle, elapsedMs));
+        }
+#endif
 
         // 일반 UI와 네트워크 오류가 같은 토스트 인스턴스/대기열을 사용합니다.
         public ToastPopup ShowToast(string message, float? duration = null)

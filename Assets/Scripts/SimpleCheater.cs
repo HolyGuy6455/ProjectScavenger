@@ -1,4 +1,6 @@
+using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 
 /// <summary>
 /// 디버그/치트용 메서드들을 모아두는 스크립트입니다.
@@ -6,9 +8,34 @@ using UnityEngine;
 /// </summary>
 public class SimpleCheater : MonoBehaviour
 {
+    private static readonly Color DebugToggleOnColor = new Color(0.68f, 0.94f, 0.72f, 1f);
+    private static readonly Color DebugToggleOffColor = Color.white;
+
     [Header("Target References")]
     [Tooltip("치트를 적용할 플레이어의 Health 컴포넌트입니다. 비워두면 씬에서 자동으로 찾습니다.")]
     [SerializeField] private Health playerHealth;
+
+    [Header("Debug Log Toggle Buttons")]
+    [SerializeField] private TMP_Text networkLogButtonLabel;
+    [SerializeField] private Image networkLogButtonImage;
+    [SerializeField] private TMP_Text soundLogButtonLabel;
+    [SerializeField] private Image soundLogButtonImage;
+
+    private void OnEnable()
+    {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        Scavenger.UI.DevDebugLogOverlay.OnSettingsChanged -= RefreshDebugLogButtons;
+        Scavenger.UI.DevDebugLogOverlay.OnSettingsChanged += RefreshDebugLogButtons;
+#endif
+        RefreshDebugLogButtons();
+    }
+
+    private void OnDisable()
+    {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        Scavenger.UI.DevDebugLogOverlay.OnSettingsChanged -= RefreshDebugLogButtons;
+#endif
+    }
 
     private void Start()
     {
@@ -131,4 +158,47 @@ public class SimpleCheater : MonoBehaviour
             Debug.LogWarning("[Cheat] PlayerController.LocalInstance를 찾을 수 없습니다.");
         }
     }
+
+    /// <summary>
+    /// 네트워크 통신 로그 오버레이 표시를 ON/OFF 토글합니다.
+    /// </summary>
+    public void ToggleNetworkLog()
+    {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        bool enabled = Scavenger.UI.DevDebugLogOverlay.ToggleNetworkLog();
+        RefreshDebugLogButtons();
+        Debug.Log($"[Cheat] 네트워크 통신 로그 표시: {(enabled ? "ON" : "OFF")}");
+#endif
+    }
+
+    /// <summary>
+    /// 사운드 재생 로그 오버레이 표시를 ON/OFF 토글합니다.
+    /// </summary>
+    public void ToggleSoundLog()
+    {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        bool enabled = Scavenger.UI.DevDebugLogOverlay.ToggleSoundLog();
+        RefreshDebugLogButtons();
+        Debug.Log($"[Cheat] 사운드 로그 표시: {(enabled ? "ON" : "OFF")}");
+#endif
+    }
+
+    private void RefreshDebugLogButtons()
+    {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        ApplyDebugLogButtonVisual(networkLogButtonLabel, networkLogButtonImage, "네트워크 통신 로그", Scavenger.UI.DevDebugLogOverlay.NetworkLogEnabled);
+        ApplyDebugLogButtonVisual(soundLogButtonLabel, soundLogButtonImage, "사운드 로그", Scavenger.UI.DevDebugLogOverlay.SoundLogEnabled);
+#else
+        if (networkLogButtonImage != null) networkLogButtonImage.gameObject.SetActive(false);
+        if (soundLogButtonImage != null) soundLogButtonImage.gameObject.SetActive(false);
+#endif
+    }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    private static void ApplyDebugLogButtonVisual(TMP_Text label, Image bg, string title, bool isOn)
+    {
+        if (label != null) label.text = $"{title} : {(isOn ? "ON" : "OFF")}";
+        if (bg != null) bg.color = isOn ? DebugToggleOnColor : DebugToggleOffColor;
+    }
+#endif
 }

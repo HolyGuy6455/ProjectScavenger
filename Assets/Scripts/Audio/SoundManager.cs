@@ -19,6 +19,33 @@ namespace Scavenger.Audio
         Music
     }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    public enum SoundDebugPlaybackKind
+    {
+        OneShot2D,
+        OneShot3D,
+        Loop2D,
+        Loop3D,
+        Music
+    }
+
+    public readonly struct SoundDebugPlaybackEvent
+    {
+        public readonly SoundKey Key;
+        public readonly SoundDebugPlaybackKind Kind;
+        public readonly bool Succeeded;
+        public readonly string Detail;
+
+        public SoundDebugPlaybackEvent(SoundKey key, SoundDebugPlaybackKind kind, bool succeeded, string detail)
+        {
+            Key = key;
+            Kind = kind;
+            Succeeded = succeeded;
+            Detail = detail;
+        }
+    }
+#endif
+
     /// <summary>
     /// Shared FMOD playback service, created lazily on first use and retained across scenes.
     /// All calls must run on Unity's main thread. Listener setup is owned by the game.
@@ -59,6 +86,10 @@ namespace Scavenger.Audio
         public static bool IsInitialized => current != null && current.initialized
             && !quitting && RuntimeManager.IsInitialized;
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        public static event Action<SoundDebugPlaybackEvent> OnDebugPlayback;
+#endif
+
         internal bool OwnsLiveHandles => current == this && !shuttingDown;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -73,6 +104,9 @@ namespace Scavenger.Audio
             quitting = false;
             sceneTransition = false;
             desiredVolumes.Clear();
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            OnDebugPlayback = null;
+#endif
 #if UNITY_SERVER && !UNITY_EDITOR
             dedicatedServer = true;
 #else
@@ -212,7 +246,12 @@ namespace Scavenger.Audio
         public static SoundHandle PlayLoopAttached(SoundKey key, Transform emitter)
         {
             if (emitter == null || !emitter.gameObject.activeInHierarchy)
+            {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                NotifyDebugPlayback(current, key, SoundDebugPlaybackKind.Loop3D, true, false, "InvalidEmitter");
+#endif
                 return SoundHandle.Invalid;
+            }
             return StartLoop(key, true, emitter.position, emitter, SoundLifetime.Scene);
         }
 
@@ -227,14 +266,24 @@ namespace Scavenger.Audio
         public static bool PlayMusic(SoundKey key, Scene ownerScene)
         {
             if (!ownerScene.IsValid() || !ownerScene.isLoaded)
+            {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                NotifyDebugPlayback(current, key, SoundDebugPlaybackKind.Music, false, false, "InvalidScene");
+#endif
                 return false;
+            }
             SoundManager manager = GetManager();
             if (manager == null)
+            {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                NotifyDebugPlayback(null, key, SoundDebugPlaybackKind.Music, false, false);
+#endif
                 return false;
+            }
             if (manager.musicKey == key && manager.music != null && manager.music.IsPlaying)
                 return true;
 
-            SoundHandle next = StartLoop(key, false, default, null, SoundLifetime.Scene, ownerScene.handle);
+            SoundHandle next = StartLoop(key, false, default, null, SoundLifetime.Scene, ownerScene.handle, isMusic: true);
             if (!next.IsValid)
                 return false;
 
@@ -478,36 +527,103 @@ namespace Scavenger.Audio
 
         private static bool PlayOneShot(SoundKey key, bool spatial, Vector3 position)
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            SoundDebugPlaybackKind kind = spatial ? SoundDebugPlaybackKind.OneShot3D : SoundDebugPlaybackKind.OneShot2D;
+#endif
             SoundManager manager = GetManager();
             if (manager == null || !manager.TryCreate(key, spatial, false, position, null, out EventInstance instance))
+            {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                NotifyDebugPlayback(manager, key, kind, spatial, false);
+#endif
                 return false;
+            }
             bool started = manager.Check(instance.start(), $"Start: {key}");
             // A released one-shot finishes naturally; a failed start must still release its instance.
             manager.Check(instance.release(), $"Release: {key}");
             if (started && spatial)
                 manager.spatialOneShots.Add(instance);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            NotifyDebugPlayback(manager, key, kind, spatial, started, started ? null : "StartFailed");
+#endif
             return started;
         }
 
         private static SoundHandle StartLoop(SoundKey key, bool spatial, Vector3 position,
-            Transform emitter, SoundLifetime lifetime, int? ownerSceneHandle = null)
+            Transform emitter, SoundLifetime lifetime, int? ownerSceneHandle = null, bool isMusic = false)
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            SoundDebugPlaybackKind kind = isMusic
+                ? SoundDebugPlaybackKind.Music
+                : (spatial ? SoundDebugPlaybackKind.Loop3D : SoundDebugPlaybackKind.Loop2D);
+#endif
             if (lifetime != SoundLifetime.Scene && lifetime != SoundLifetime.Persistent)
+            {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                NotifyDebugPlayback(current, key, kind, spatial, false, "InvalidLifetime");
+#endif
                 return SoundHandle.Invalid;
+            }
             SoundManager manager = GetManager();
             if (manager == null || !manager.TryCreate(key, spatial, true, position, emitter, out EventInstance instance))
+            {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                NotifyDebugPlayback(manager, key, kind, spatial, false);
+#endif
                 return SoundHandle.Invalid;
+            }
             if (!manager.Check(instance.start(), $"Start loop: {key}"))
             {
                 instance.release();
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                NotifyDebugPlayback(manager, key, kind, spatial, false, "StartFailed");
+#endif
                 return SoundHandle.Invalid;
             }
             int sceneHandle = emitter != null ? emitter.gameObject.scene.handle
                 : ownerSceneHandle ?? SceneManager.GetActiveScene().handle;
             var handle = new SoundHandle(manager, instance, lifetime, sceneHandle, emitter, spatial);
             manager.loops.Add(handle);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            NotifyDebugPlayback(manager, key, kind, spatial, true);
+#endif
             return handle;
         }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        private static void NotifyDebugPlayback(SoundManager manager, SoundKey key, SoundDebugPlaybackKind kind,
+            bool spatial, bool succeeded, string explicitReason = null)
+        {
+            if (quitting || !Application.isPlaying || OnDebugPlayback == null)
+                return;
+
+            string reason = explicitReason;
+            if (!succeeded && reason == null)
+            {
+                if (manager == null)
+                    reason = "AudioDisabled";
+                else if (spatial && !IsWorldListenerReady)
+                    reason = "NoWorldListener";
+                else if (!manager.initialized)
+                    reason = "NotInitialized";
+                else if (key == SoundKey.LobbyMusic && !RuntimeManager.HasBankLoaded("Music"))
+                    reason = "MusicBankMissing";
+                else if (manager.events != null && !manager.events.ContainsKey(key))
+                    reason = "UnknownKey";
+                else
+                    reason = "Failed";
+            }
+
+            try
+            {
+                OnDebugPlayback?.Invoke(new SoundDebugPlaybackEvent(key, kind, succeeded, reason));
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception);
+            }
+        }
+#endif
 
         private void Update()
         {

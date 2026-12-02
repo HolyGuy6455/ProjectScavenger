@@ -20,7 +20,6 @@ namespace Scavenger.UI
         private static readonly Color PrimaryBtnColor = new Color(0.24f, 0.52f, 0.40f, 1f);
         private static readonly Color SecondaryBtnColor = new Color(0.25f, 0.31f, 0.40f, 1f);
         private static readonly Color DangerBtnColor = new Color(0.56f, 0.25f, 0.25f, 1f);
-        private static readonly Color DisabledColor = new Color(0.22f, 0.24f, 0.27f, 0.65f);
         private static readonly Color TextPrimaryColor = new Color(0.95f, 0.96f, 0.98f, 1f);
         private static readonly Color TextMutedColor = new Color(0.68f, 0.73f, 0.80f, 1f);
         private static readonly Color SuccessColor = new Color(0.45f, 0.90f, 0.60f, 1f);
@@ -63,21 +62,30 @@ namespace Scavenger.UI
         private int _selectedSkillCharIndex;
         private TMP_Text _skillCharSelectorText;
 
+        private Image _networkLogToggleBg;
+        private TMP_Text _networkLogToggleLabel;
+        private Image _soundLogToggleBg;
+        private TMP_Text _soundLogToggleLabel;
+
         public bool IsVisible => _rootCanvasObj != null && _rootCanvasObj.activeSelf;
 
         private void OnEnable()
         {
             BindUserDataEvents(true);
+            DevDebugLogOverlay.OnSettingsChanged -= HandleDebugLogSettingsChanged;
+            DevDebugLogOverlay.OnSettingsChanged += HandleDebugLogSettingsChanged;
         }
 
         private void OnDisable()
         {
             BindUserDataEvents(false);
+            DevDebugLogOverlay.OnSettingsChanged -= HandleDebugLogSettingsChanged;
         }
 
         private void OnDestroy()
         {
             BindUserDataEvents(false);
+            DevDebugLogOverlay.OnSettingsChanged -= HandleDebugLogSettingsChanged;
             if (_rootCanvasObj != null)
             {
                 Destroy(_rootCanvasObj);
@@ -301,9 +309,23 @@ namespace Scavenger.UI
             Transform storyResetRow = BuildRow(content, "스토리 전부 안 읽음 처리", "내 스토리 진행도 및 미수령 스토리 보상 초기화");
             CreateButton("StoryResetAllBtn", storyResetRow, "전체 초기화", DangerBtnColor, 116f, 40f, OnClickResetAllStoriesUnread, 16f);
 
-            BuildSectionHeader(content, "로컬 디버그 (준비중)");
-            BuildDisabledToggleRow(content, "네트워크 통신 로그 표시", "준비중");
-            BuildDisabledToggleRow(content, "사운드 로그 표시", "준비중");
+            BuildSectionHeader(content, "로컬 디버그");
+            BuildToggleRow(
+                content,
+                "네트워크 통신 로그 표시",
+                "NetworkRequestManager 요청/응답 띠를 좌상단에 표시 (설정 유지)",
+                "NetworkLogToggleBtn",
+                OnClickToggleNetworkLog,
+                out _networkLogToggleBg,
+                out _networkLogToggleLabel);
+            BuildToggleRow(
+                content,
+                "사운드 로그 표시",
+                "SoundManager 사운드 재생/실패 띠를 좌상단에 표시 (설정 유지)",
+                "SoundLogToggleBtn",
+                OnClickToggleSoundLog,
+                out _soundLogToggleBg,
+                out _soundLogToggleLabel);
         }
 
         private void BuildStatusBar(Transform parent)
@@ -373,27 +395,17 @@ namespace Scavenger.UI
             return rowObj.transform;
         }
 
-        private void BuildDisabledToggleRow(Transform parent, string title, string badgeText)
+        private void BuildToggleRow(
+            Transform parent,
+            string title,
+            string subtitle,
+            string buttonName,
+            Action onClick,
+            out Image bgImage,
+            out TMP_Text labelText)
         {
-            Transform row = BuildRow(parent, title, "현재 버전에서는 아직 지원되지 않는 기능입니다.");
-
-            GameObject toggleBox = CreateUiObject("DisabledToggle", row);
-            AddLayoutElement(toggleBox, preferredWidth: 100f, preferredHeight: 38f);
-            toggleBox.AddComponent<Image>().color = DisabledColor;
-
-            Toggle toggle = toggleBox.AddComponent<Toggle>();
-            toggle.isOn = false;
-            toggle.interactable = false;
-
-            HorizontalLayoutGroup layout = toggleBox.AddComponent<HorizontalLayoutGroup>();
-            layout.padding = new RectOffset(8, 8, 4, 4);
-            layout.childAlignment = TextAnchor.MiddleCenter;
-            layout.childControlWidth = true;
-            layout.childControlHeight = true;
-            layout.childForceExpandWidth = true;
-            layout.childForceExpandHeight = false;
-
-            CreateText("Label", toggleBox.transform, badgeText, 15f, FontStyles.Bold, TextMutedColor, TextAlignmentOptions.Center, 28f);
+            Transform row = BuildRow(parent, title, subtitle);
+            CreateButton(buttonName, row, "OFF", SecondaryBtnColor, 100f, 38f, onClick, 15f, out bgImage, out labelText);
         }
 
         private TMP_Text CreateStepper(Transform parent, float totalWidth, Action onPrev, Action onNext)
@@ -454,13 +466,28 @@ namespace Scavenger.UI
 
         private void CreateButton(string name, Transform parent, string label, Color bgColor, float width, float height, Action onClick, float fontSize = 16f)
         {
+            CreateButton(name, parent, label, bgColor, width, height, onClick, fontSize, out _, out _);
+        }
+
+        private void CreateButton(
+            string name,
+            Transform parent,
+            string label,
+            Color bgColor,
+            float width,
+            float height,
+            Action onClick,
+            float fontSize,
+            out Image bgImage,
+            out TMP_Text labelText)
+        {
             GameObject btnObj = CreateUiObject(name, parent);
             AddLayoutElement(btnObj, preferredWidth: width, preferredHeight: height);
-            Image bg = btnObj.AddComponent<Image>();
-            bg.color = bgColor;
+            bgImage = btnObj.AddComponent<Image>();
+            bgImage.color = bgColor;
 
             Button btn = btnObj.AddComponent<Button>();
-            btn.targetGraphic = bg;
+            btn.targetGraphic = bgImage;
             if (onClick != null)
             {
                 btn.onClick.AddListener(() => onClick());
@@ -474,7 +501,7 @@ namespace Scavenger.UI
             layout.childForceExpandWidth = true;
             layout.childForceExpandHeight = false;
 
-            CreateText("Label", btnObj.transform, label, fontSize, FontStyles.Bold, TextPrimaryColor, TextAlignmentOptions.Center, height - 8f);
+            labelText = CreateText("Label", btnObj.transform, label, fontSize, FontStyles.Bold, TextPrimaryColor, TextAlignmentOptions.Center, height - 8f);
         }
 
         private TMP_Text CreateText(
@@ -523,6 +550,7 @@ namespace Scavenger.UI
             RebuildItemChoices();
             RebuildCharacterChoices();
             UpdateSelectorLabels();
+            UpdateDebugLogToggleVisuals();
         }
 
         private void RebuildItemChoices()
@@ -858,6 +886,36 @@ namespace Scavenger.UI
         {
             SetStatus("캐쉬(Cash) +10,000 요청 중...", isPending: true);
             OutGameCheatService.GrantCurrency(3, 10000, HandleCheatResult);
+        }
+
+        private void OnClickToggleNetworkLog()
+        {
+            bool enabled = DevDebugLogOverlay.ToggleNetworkLog();
+            SetStatus($"네트워크 통신 로그 표시: {(enabled ? "ON" : "OFF")}", isSuccess: true);
+        }
+
+        private void OnClickToggleSoundLog()
+        {
+            bool enabled = DevDebugLogOverlay.ToggleSoundLog();
+            SetStatus($"사운드 로그 표시: {(enabled ? "ON" : "OFF")}", isSuccess: true);
+        }
+
+        private void HandleDebugLogSettingsChanged()
+        {
+            if (this == null) return;
+            UpdateDebugLogToggleVisuals();
+        }
+
+        private void UpdateDebugLogToggleVisuals()
+        {
+            ApplyToggleVisual(_networkLogToggleBg, _networkLogToggleLabel, DevDebugLogOverlay.NetworkLogEnabled);
+            ApplyToggleVisual(_soundLogToggleBg, _soundLogToggleLabel, DevDebugLogOverlay.SoundLogEnabled);
+        }
+
+        private static void ApplyToggleVisual(Image bg, TMP_Text label, bool isOn)
+        {
+            if (bg != null) bg.color = isOn ? PrimaryBtnColor : SecondaryBtnColor;
+            if (label != null) label.text = isOn ? "ON" : "OFF";
         }
 
         private void HandleCheatResult(bool success, string message)
