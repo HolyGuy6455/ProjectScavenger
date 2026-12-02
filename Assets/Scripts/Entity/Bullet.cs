@@ -60,6 +60,7 @@ public class Bullet : NetworkBehaviour
         {
             this.damage = ammoData.damage;
             this.specialBuffId = ammoData.specialBuff;
+            if (ammoData.bulletSpeed > 0f) this.speed = ammoData.bulletSpeed;
         }
 
         moveDirection = direction.normalized;
@@ -84,6 +85,7 @@ public class Bullet : NetworkBehaviour
         {
             this.damage = ammoData.damage;
             this.specialBuffId = ammoData.specialBuff;
+            if (ammoData.bulletSpeed > 0f) this.speed = ammoData.bulletSpeed;
         }
 
         targetPosition = targetPos;

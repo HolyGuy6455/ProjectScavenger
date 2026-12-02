@@ -22,6 +22,7 @@ public class AmmoData : IData
     public SoundKey impactSoundKey = SoundKey.None;
     public float fireNoiseRadius;
     public float impactNoiseRadius;
+    public float bulletSpeed;
 
     public int GetId()
     {

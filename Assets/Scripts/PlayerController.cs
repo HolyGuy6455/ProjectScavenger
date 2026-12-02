@@ -66,6 +66,7 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
     private Health _health;
     private BuffController _buffController;
     private SectorIndicator _sectorIndicator;
+    public SectorIndicator SectorIndicator => _sectorIndicator;
     private readonly List<ICharacterControlOverride> _controlOverrideBuffer = new List<ICharacterControlOverride>(4);
     private float _footstepNoiseMultiplier = 1f;
 

@@ -166,17 +166,13 @@ public class PlayerSkillController : NetworkBehaviour
         if (!IsOwner) return;
         Shooter playerShooter = GetShooter();
 
-        // 1. 기존 캐릭터의 현재 무기 잔탄 저장
+        // 1. 기존 캐릭터의 현재 무기 잔탄 저장 (궁극기 임시 탄창 활성 중에는 스태시된 원본 탄창 보존)
         if (currentCharData != null && playerShooter != null && playerShooter.CurrentAmmoData != null)
         {
             CharacterState oldState = GetSkillState(currentCharData.id);
             if (oldState != null)
             {
-                oldState.savedChamber.Clear();
-                foreach (var group in playerShooter.chamberAmmoQueue)
-                {
-                    oldState.savedChamber.Add(group);
-                }
+                playerShooter.CopyPersistentChamberTo(oldState.savedChamber);
             }
         }
 

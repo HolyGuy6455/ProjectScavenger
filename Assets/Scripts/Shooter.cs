@@ -43,9 +43,9 @@ public class Shooter : NetworkBehaviour
     
     public NetworkList<AmmoGroup> chamberAmmoQueue = new NetworkList<AmmoGroup>(null, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
     
-    public int CurrentAmmo 
-    { 
-        get 
+    public int CurrentAmmo
+    {
+        get
         {
             int total = 0;
             foreach (var group in chamberAmmoQueue) total += group.count;
@@ -72,6 +72,19 @@ public class Shooter : NetworkBehaviour
     private PlayerController playerController;
     private Coroutine pendingPumpSoundRoutine;
 
+    private const float EquipSyncTimeoutSeconds = 1.5f;
+    private bool _isApplyingServerEquip;
+    private int _equipListSettledFrame = -10;
+    private float _awaitingEquipUntil = -1f;
+
+    private bool _hasStashedMagazine;
+    private AmmoData _stashedWeaponData;
+    private AmmoGroup[] _stashedChamber;
+
+    public bool IsAwaitingEquipSync => !IsServer && Time.unscaledTime < _awaitingEquipUntil;
+    public bool IsHandlingEquipListChange => _isApplyingServerEquip || _equipListSettledFrame == Time.frameCount || IsAwaitingEquipSync;
+    public bool HasStashedMagazine => _hasStashedMagazine;
+
     private void Awake()
     {
         animReceiver = GetComponentInParent<IShooterAnimationReceiver>();
@@ -85,6 +98,8 @@ public class Shooter : NetworkBehaviour
 
     public override void OnNetworkSpawn()
     {
+        _awaitingEquipUntil = -1f;
+        _equipListSettledFrame = -10;
         if (IsServer && currentAmmoData != null)
         {
             chamberAmmoQueue.Clear();
@@ -98,6 +113,9 @@ public class Shooter : NetworkBehaviour
     public override void OnNetworkDespawn()
     {
         CancelPendingPumpSound();
+        ClearStashedMagazineState();
+        _awaitingEquipUntil = -1f;
+        _equipListSettledFrame = -10;
         chamberAmmoQueue.OnListChanged -= HandleAmmoListChanged;
         isReloading = false;
         isTriggerPulled = false;
@@ -105,6 +123,14 @@ public class Shooter : NetworkBehaviour
 
     private void HandleAmmoListChanged(NetworkListEvent<AmmoGroup> changeEvent)
     {
+        if (_isApplyingServerEquip) return;
+
+        if (IsAwaitingEquipSync && changeEvent.Type == NetworkListEvent<AmmoGroup>.EventType.Clear)
+        {
+            _awaitingEquipUntil = -1f;
+            _equipListSettledFrame = Time.frameCount;
+        }
+
         NotifyAmmoChanged();
     }
 
@@ -134,109 +160,255 @@ public class Shooter : NetworkBehaviour
     public void EquipGun(AmmoData newAmmoData, int restoredAmmo = -1)
     {
         if (newAmmoData == null) return;
+        ClearStashedMagazineState();
 
-        ApplyAmmoData(newAmmoData, restoredAmmo);
-
-        // 클라이언트에서 호출한 경우 서버에도 장착 사실을 알림
-        if (!IsServer && IsOwner)
+        if (IsSpawned && !IsServer)
         {
+            if (!IsOwner) return;
+            currentAmmoData = newAmmoData;
+            ResetWeaponTransientState(true);
+            _awaitingEquipUntil = Time.unscaledTime + EquipSyncTimeoutSeconds;
             CmdEquipGunServerRpc(newAmmoData.id, restoredAmmo, currentShotType);
+            OnWeaponChanged?.Invoke(currentAmmoData);
+            return;
         }
+
+        ApplyEquippedWeapon(newAmmoData, null, restoredAmmo);
     }
 
     [ServerRpc]
     private void CmdEquipGunServerRpc(int gunId, int restoredAmmo, int shotType)
     {
-        AmmoData serverAmmoData = DataManager.Instance.GetData<AmmoData>("Ammo", gunId);
-        
-        if (serverAmmoData != null)
-        {
-            currentShotType = shotType;
-            ApplyAmmoData(serverAmmoData, restoredAmmo);
-        }
-    }
-
-    private void ApplyAmmoData(AmmoData newAmmoData, int restoredAmmo = -1)
-    {
-        currentAmmoData = newAmmoData;
-        
-        if (IsServer) 
-        {
-            chamberAmmoQueue.Clear();
-            int targetAmmo = restoredAmmo >= 0 ? restoredAmmo : currentAmmoData.maxAmmo;
-            if (targetAmmo > 0)
-            {
-                InternalLoadAmmo(targetAmmo, currentAmmoData.id);
-            }
-        }
-
-        isReloading = false;
-        isTriggerPulled = false;
-        clientLastFireTime = 0f;
-        serverLastFireTime = 0f;
-        currentSpread = 0f;
-        
-        OnWeaponChanged?.Invoke(currentAmmoData);
-        NotifyAmmoChanged();
+        AmmoData serverAmmoData = DataManager.Instance != null ? DataManager.Instance.GetData<AmmoData>("Ammo", gunId) : null;
+        if (serverAmmoData == null) return;
+        ClearStashedMagazineState();
+        currentShotType = shotType;
+        ApplyEquippedWeapon(serverAmmoData, null, restoredAmmo);
     }
 
     public void EquipGunWithChamber(AmmoData newAmmoData, AmmoGroup[] savedChamber)
     {
         if (newAmmoData == null) return;
+        ClearStashedMagazineState();
 
-        currentAmmoData = newAmmoData;
-        isReloading = false;
-        isTriggerPulled = false;
-        clientLastFireTime = 0f;
-        serverLastFireTime = 0f;
-        currentSpread = 0f;
-        
-        if (!IsServer && IsOwner)
+        if (IsSpawned && !IsServer)
         {
+            if (!IsOwner) return;
+            currentAmmoData = newAmmoData;
+            ResetWeaponTransientState(true);
+            _awaitingEquipUntil = Time.unscaledTime + EquipSyncTimeoutSeconds;
             CmdEquipGunWithChamberServerRpc(newAmmoData.id, savedChamber, currentShotType);
-        }
-        else if (IsServer)
-        {
-            chamberAmmoQueue.Clear();
-            if (savedChamber != null && savedChamber.Length > 0)
-            {
-                foreach (var group in savedChamber) chamberAmmoQueue.Add(group);
-            }
-            else
-            {
-                InternalLoadAmmo(currentAmmoData.maxAmmo, currentAmmoData.id);
-            }
+            OnWeaponChanged?.Invoke(currentAmmoData);
+            return;
         }
 
-        OnWeaponChanged?.Invoke(currentAmmoData);
-        NotifyAmmoChanged();
+        ApplyEquippedWeapon(newAmmoData, savedChamber, -1);
     }
 
     [ServerRpc]
     private void CmdEquipGunWithChamberServerRpc(int gunId, AmmoGroup[] savedChamber, int shotType)
     {
-        AmmoData serverAmmoData = DataManager.Instance.GetData<AmmoData>("Ammo", gunId);
-        
-        if (serverAmmoData != null)
+        AmmoData serverAmmoData = DataManager.Instance != null ? DataManager.Instance.GetData<AmmoData>("Ammo", gunId) : null;
+        if (serverAmmoData == null) return;
+        ClearStashedMagazineState();
+        currentShotType = shotType;
+        ApplyEquippedWeapon(serverAmmoData, savedChamber, -1);
+    }
+
+    public void CopyPersistentChamberTo(System.Collections.Generic.List<AmmoGroup> destination)
+    {
+        if (destination == null) return;
+        destination.Clear();
+
+        if (_hasStashedMagazine)
         {
-            currentShotType = shotType;
-            currentAmmoData = serverAmmoData;
-            chamberAmmoQueue.Clear();
-            if (savedChamber != null && savedChamber.Length > 0)
+            if (_stashedChamber != null)
             {
-                foreach (var group in savedChamber) chamberAmmoQueue.Add(group);
+                for (int i = 0; i < _stashedChamber.Length; i++)
+                {
+                    if (_stashedChamber[i].count > 0)
+                        destination.Add(_stashedChamber[i]);
+                }
+            }
+            return;
+        }
+
+        if (chamberAmmoQueue == null) return;
+        for (int i = 0; i < chamberAmmoQueue.Count; i++)
+        {
+            destination.Add(chamberAmmoQueue[i]);
+        }
+    }
+
+    public bool BeginTemporaryMagazine(AmmoData tempAmmoData, int loadCount = -1)
+    {
+        if (tempAmmoData == null) return false;
+        if (IsSpawned && !IsOwner && !IsServer) return false;
+
+        if (!_hasStashedMagazine)
+        {
+            _stashedWeaponData = currentAmmoData;
+            _stashedChamber = SnapshotChamber();
+            _hasStashedMagazine = true;
+        }
+
+        if (IsSpawned && !IsServer)
+        {
+            currentAmmoData = tempAmmoData;
+            ResetWeaponTransientState(true);
+            _awaitingEquipUntil = Time.unscaledTime + EquipSyncTimeoutSeconds;
+            CmdBeginTemporaryMagazineServerRpc(tempAmmoData.id, loadCount);
+            OnWeaponChanged?.Invoke(currentAmmoData);
+            return true;
+        }
+
+        ApplyTemporaryMagazineServer(tempAmmoData, loadCount);
+        return true;
+    }
+
+    [ServerRpc]
+    private void CmdBeginTemporaryMagazineServerRpc(int tempAmmoId, int loadCount)
+    {
+        AmmoData serverAmmo = DataManager.Instance != null ? DataManager.Instance.GetData<AmmoData>("Ammo", tempAmmoId) : null;
+        if (serverAmmo == null) return;
+        ApplyTemporaryMagazineServer(serverAmmo, loadCount);
+    }
+
+    private void ApplyTemporaryMagazineServer(AmmoData tempAmmoData, int loadCount)
+    {
+        if (!_hasStashedMagazine)
+        {
+            _stashedWeaponData = currentAmmoData;
+            _stashedChamber = SnapshotChamber();
+            _hasStashedMagazine = true;
+        }
+
+        int targetCount = loadCount >= 0 ? Mathf.Min(loadCount, tempAmmoData.maxAmmo) : tempAmmoData.maxAmmo;
+        ApplyEquippedWeapon(tempAmmoData, null, targetCount);
+        if (targetCount > 0)
+        {
+            PlayReloadSound(SoundKey.InsertMagazine);
+        }
+    }
+
+    public void EndTemporaryMagazine()
+    {
+        if (!_hasStashedMagazine) return;
+
+        AmmoData restoreWeapon = _stashedWeaponData;
+        AmmoGroup[] restoreChamber = _stashedChamber;
+        ClearStashedMagazineState();
+
+        if (IsSpawned && !IsServer)
+        {
+            if (restoreWeapon != null)
+            {
+                currentAmmoData = restoreWeapon;
+                ResetWeaponTransientState(true);
+                _awaitingEquipUntil = Time.unscaledTime + EquipSyncTimeoutSeconds;
+                CmdEndTemporaryMagazineServerRpc();
+                OnWeaponChanged?.Invoke(currentAmmoData);
             }
             else
             {
-                InternalLoadAmmo(currentAmmoData.maxAmmo, currentAmmoData.id);
+                CmdEndTemporaryMagazineServerRpc();
             }
-            isReloading = false;
-            isTriggerPulled = false;
-            serverLastFireTime = 0f;
-            currentSpread = 0f;
-            OnWeaponChanged?.Invoke(currentAmmoData);
-            NotifyAmmoChanged();
+            return;
         }
+
+        ApplyRestoredMagazineServer(restoreWeapon, restoreChamber);
+    }
+
+    [ServerRpc]
+    private void CmdEndTemporaryMagazineServerRpc()
+    {
+        if (!_hasStashedMagazine) return;
+
+        AmmoData restoreWeapon = _stashedWeaponData;
+        AmmoGroup[] restoreChamber = _stashedChamber;
+        ClearStashedMagazineState();
+        ApplyRestoredMagazineServer(restoreWeapon, restoreChamber);
+    }
+
+    private void ApplyRestoredMagazineServer(AmmoData restoreWeapon, AmmoGroup[] restoreChamber)
+    {
+        if (restoreWeapon == null) return;
+        ApplyEquippedWeapon(restoreWeapon, restoreChamber ?? System.Array.Empty<AmmoGroup>(), 0, preserveEmptyChamber: true);
+    }
+
+    private void ClearStashedMagazineState()
+    {
+        _hasStashedMagazine = false;
+        _stashedWeaponData = null;
+        _stashedChamber = null;
+    }
+
+    private AmmoGroup[] SnapshotChamber()
+    {
+        if (chamberAmmoQueue == null || chamberAmmoQueue.Count == 0)
+            return System.Array.Empty<AmmoGroup>();
+
+        var snapshot = new AmmoGroup[chamberAmmoQueue.Count];
+        for (int i = 0; i < chamberAmmoQueue.Count; i++)
+        {
+            snapshot[i] = chamberAmmoQueue[i];
+        }
+        return snapshot;
+    }
+
+    private void ResetWeaponTransientState(bool resetClientFireTime)
+    {
+        isReloading = false;
+        isTriggerPulled = false;
+        if (resetClientFireTime) clientLastFireTime = 0f;
+        serverLastFireTime = 0f;
+        currentSpread = 0f;
+        CancelPendingPumpSound();
+    }
+
+    private void ApplyEquippedWeapon(AmmoData weaponData, AmmoGroup[] savedChamber, int restoredAmmo, bool preserveEmptyChamber = false)
+    {
+        _awaitingEquipUntil = -1f;
+        _equipListSettledFrame = -10;
+        currentAmmoData = weaponData;
+        ResetWeaponTransientState(IsOwner || !IsSpawned);
+
+        if (IsServer)
+        {
+            _isApplyingServerEquip = true;
+            try
+            {
+                chamberAmmoQueue.Clear();
+                bool useSavedChamber = savedChamber != null && (preserveEmptyChamber || savedChamber.Length > 0);
+                if (useSavedChamber)
+                {
+                    int remaining = Mathf.Max(0, currentAmmoData.maxAmmo);
+                    for (int i = 0; i < savedChamber.Length && remaining > 0; i++)
+                    {
+                        AmmoGroup group = savedChamber[i];
+                        if (group.count <= 0) continue;
+                        int addCount = Mathf.Min(group.count, remaining);
+                        chamberAmmoQueue.Add(new AmmoGroup { ammoId = group.ammoId, count = addCount });
+                        remaining -= addCount;
+                    }
+                }
+                else
+                {
+                    int targetAmmo = restoredAmmo >= 0 ? restoredAmmo : currentAmmoData.maxAmmo;
+                    if (targetAmmo > 0)
+                    {
+                        InternalLoadAmmo(targetAmmo, currentAmmoData.id);
+                    }
+                }
+            }
+            finally
+            {
+                _isApplyingServerEquip = false;
+            }
+        }
+
+        OnWeaponChanged?.Invoke(currentAmmoData);
+        NotifyAmmoChanged();
     }
 
     /*
@@ -301,6 +473,87 @@ public class Shooter : NetworkBehaviour
             return;
 
         PerformShoot(direction, targetPosition);
+    }
+
+    /// <summary>
+    /// 임시 탄창/장착 탄약을 소모해 지정 방향으로 1발을 발사합니다. (궁극기 등 전용)
+    /// </summary>
+    public bool FireBonusShot(Vector3 direction, float overrideDamage)
+    {
+        if (!IsSpawned || !IsOwner || overrideDamage <= 0f) return false;
+        if (playerController != null && playerController.IsInputLocked) return false;
+        if (_hasStashedMagazine && !IsAwaitingEquipSync && CurrentAmmo <= 0) return false;
+
+        animReceiver?.PlayShootAnimation();
+
+        if (IsServer)
+            PerformBonusShot(direction, overrideDamage);
+        else
+            CmdFireBonusShotServerRpc(direction, overrideDamage);
+        return true;
+    }
+
+    [ServerRpc]
+    private void CmdFireBonusShotServerRpc(Vector3 direction, float overrideDamage)
+    {
+        if (playerController != null && playerController.IsInputLocked) return;
+        PerformBonusShot(direction, overrideDamage);
+    }
+
+    private void PerformBonusShot(Vector3 direction, float overrideDamage)
+    {
+        if (!IsServer || bulletPrefab == null || overrideDamage <= 0f) return;
+        if (!TryPopChamberAmmo(out int consumedAmmoId)) return;
+
+        direction.Normalize();
+        if (direction == Vector3.zero) direction = transform.forward;
+
+        AmmoData baseData = DataManager.Instance != null
+            ? DataManager.Instance.GetData<AmmoData>("Ammo", consumedAmmoId)
+            : null;
+        if (baseData == null) baseData = currentAmmoData;
+
+        AmmoData bonusData = new AmmoData
+        {
+            damage = overrideDamage,
+            bulletsPerShot = 1,
+            bulletDegree = 0f,
+            spreadPerShot = 0f,
+            maxSpread = 0f,
+            bulletSpeed = baseData != null ? baseData.bulletSpeed : 0f,
+            specialBuff = baseData != null ? baseData.specialBuff : 0,
+            fireSoundKey = baseData != null ? baseData.fireSoundKey : SoundKey.None,
+            impactSoundKey = baseData != null ? baseData.impactSoundKey : SoundKey.None,
+            fireNoiseRadius = baseData != null ? baseData.fireNoiseRadius : 0f,
+            impactNoiseRadius = baseData != null ? baseData.impactNoiseRadius : 0f
+        };
+
+        Vector3 spawnPosition = firePoint != null ? firePoint.position : transform.position;
+        Quaternion spawnRotation = Quaternion.LookRotation(direction);
+        Bullet newBullet = Instantiate(bulletPrefab, spawnPosition, spawnRotation);
+        newBullet.GetComponent<NetworkObject>()?.Spawn();
+        newBullet.Initialize(direction, gameObject, Target, bonusData);
+
+        if (bonusData.fireSoundKey != SoundKey.None)
+        {
+            PlayFireSoundClientRpc(bonusData.fireSoundKey, spawnPosition);
+        }
+
+        if (Target == BulletTarget.Enemy && bonusData.fireNoiseRadius > 0f)
+        {
+            AINoiseSystem.EmitNoise(spawnPosition, bonusData.fireNoiseRadius, gameObject);
+        }
+
+        PlayBonusShotAnimClientRpc();
+    }
+
+    [ClientRpc]
+    private void PlayBonusShotAnimClientRpc()
+    {
+        if (!IsOwner)
+        {
+            animReceiver?.PlayShootAnimation();
+        }
     }
 
     /// <summary>
@@ -373,27 +626,31 @@ public class Shooter : NetworkBehaviour
         return Mathf.Clamp01((Time.time - lastFire) / fireRate);
     }
 
+    private bool TryPopChamberAmmo(out int ammoId)
+    {
+        ammoId = -1;
+        if (chamberAmmoQueue.Count == 0) return false;
+
+        int lastIndex = chamberAmmoQueue.Count - 1;
+        var lastGroup = chamberAmmoQueue[lastIndex];
+        ammoId = lastGroup.ammoId;
+
+        lastGroup.count--;
+        if (lastGroup.count <= 0)
+            chamberAmmoQueue.RemoveAt(lastIndex);
+        else
+            chamberAmmoQueue[lastIndex] = lastGroup;
+
+        return true;
+    }
+
     /// <summary>
     /// 실제 총알을 생성하고 잔탄/시간 상태를 갱신하는 내부 메서드 (서버에서만 실행됨)
     /// </summary>
     private void PerformShoot(Vector3 direction, Vector3 targetPosition)
     {
         if (!IsServer) return;
-        if (chamberAmmoQueue.Count == 0) return;
-
-        int lastIndex = chamberAmmoQueue.Count - 1;
-        var lastGroup = chamberAmmoQueue[lastIndex];
-        int ammoId = lastGroup.ammoId;
-        
-        lastGroup.count--;
-        if (lastGroup.count <= 0)
-        {
-            chamberAmmoQueue.RemoveAt(lastIndex);
-        }
-        else
-        {
-            chamberAmmoQueue[lastIndex] = lastGroup;
-        }
+        if (!TryPopChamberAmmo(out int ammoId)) return;
 
         serverLastFireTime = Time.time;
 
@@ -602,7 +859,7 @@ public class Shooter : NetworkBehaviour
     public void Reload(int amount = -1, int ammoId = -1)
     {
         if (!IsOwner) return;
-        if (currentAmmoData == null || isReloading) return;
+        if (_hasStashedMagazine || currentAmmoData == null || isReloading) return;
 
         if (IsServer)
             PerformReload(amount, ammoId);
@@ -638,7 +895,7 @@ public class Shooter : NetworkBehaviour
     /// </summary>
     public void LoadAmmo(int amount, int ammoId = -1)
     {
-        if (currentAmmoData == null || isReloading) return;
+        if (_hasStashedMagazine || currentAmmoData == null || isReloading) return;
 
         if (!IsSpawned)
         {
@@ -699,6 +956,7 @@ public class Shooter : NetworkBehaviour
 
     public bool TriggerReloadAnimation(float duration)
     {
+        if (_hasStashedMagazine) return false;
         if (playerController != null)
             return playerController.PlayReloadAnimation(duration);
         animReceiver?.PlayReloadAnimation();
@@ -707,6 +965,7 @@ public class Shooter : NetworkBehaviour
 
     public bool TriggerReloadAnimation(float duration, bool firstRound)
     {
+        if (_hasStashedMagazine) return false;
         return playerController != null && playerController.PlayReloadAnimation(duration, firstRound);
     }
 
