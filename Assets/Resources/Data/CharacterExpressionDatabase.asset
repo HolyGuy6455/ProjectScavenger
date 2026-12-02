@@ -528,3 +528,110 @@ MonoBehaviour:
         y: 0
         width: 1
         height: 1
+  - profileId: npc_shop
+    displayName: "\uD3B8\uC758\uC810 \uC810\uC7A5"
+    characterMemo: "\uD3D0\uD5C8 \uAD6C\uC5ED 24\uC2DC\uAC04 \uD3B8\uC758\uC810 \uC810\uC6D0
+      NPC"
+    defaultStandSprite: {fileID: 21300000, guid: 4fd301338d1bf6b46a5bee20bb6d991f, type: 3}
+    faceNormalizedRect:
+      serializedVersion: 2
+      x: 0.34541985
+      y: 0.78062916
+      width: 0.47328246
+      height: 0.118377484
+    blinkOverlaySprite: {fileID: 21300000, guid: 7da848ca876c01940bd6f4be13a71230, type: 3}
+    blinkResourcePath: char/npc_shop_face_blink
+    blinkIntervalMin: 2.6
+    blinkIntervalMax: 5.2
+    blinkCloseDuration: 0.11
+    doubleBlinkChance: 0.22
+    expressions:
+    - expressionId: smile
+      memo: "\uBBF8\uC18C (\uB208 \uAC10\uACE0 \uC6C3\uB294 \uD45C\uC815)"
+      overlaySprite: {fileID: 21300000, guid: 7da848ca876c01940bd6f4be13a71230, type: 3}
+      spriteResourcePath: char/npc_shop_face_blink
+      overrideFaceRect: 0
+      customFaceNormalizedRect:
+        serializedVersion: 2
+        x: 0
+        y: 0
+        width: 1
+        height: 1
+    - expressionId: wink
+      memo: "\uC719\uD06C (\uD55C\uCABD \uB208 \uC719\uD06C + \uBBF8\uC18C)"
+      overlaySprite: {fileID: 21300000, guid: ede0ce5528e8b3e41b14be2621e2fb22, type: 3}
+      spriteResourcePath: char/npc_shop_face_wink
+      overrideFaceRect: 0
+      customFaceNormalizedRect:
+        serializedVersion: 2
+        x: 0
+        y: 0
+        width: 1
+        height: 1
+    - expressionId: evasion
+      memo: "\uC2DC\uC120 \uD68C\uD53C (\uB09C\uCC98\uD55C \uC606\uB208 + \uC2DD\uC740\uB540)"
+      overlaySprite: {fileID: 21300000, guid: 97b70aad7db015b46a61e993c4d816de, type: 3}
+      spriteResourcePath: char/npc_shop_face_evasion
+      overrideFaceRect: 0
+      customFaceNormalizedRect:
+        serializedVersion: 2
+        x: 0
+        y: 0
+        width: 1
+        height: 1
+    - expressionId: sweats
+      memo: "\uC2DD\uC740\uB540 (\uBA38\uC4F1\uD55C \uC6C3\uC74C + \uB540\uBC29\uC6B8)"
+      overlaySprite: {fileID: 21300000, guid: ca41f9c0074fe9f4faa7b74083594799, type: 3}
+      spriteResourcePath: char/npc_shop_face_sweats
+      overrideFaceRect: 0
+      customFaceNormalizedRect:
+        serializedVersion: 2
+        x: 0
+        y: 0
+        width: 1
+        height: 1
+    - expressionId: deadpan
+      memo: "\uBB34\uD45C\uC815/\uC815\uC0C9 (\uC9C0\uCE5C \uBC18\uCBE4 \uB72C \uB208)"
+      overlaySprite: {fileID: 21300000, guid: 5c1b8663dfcc8ef489ceae7fdb76dd7d, type: 3}
+      spriteResourcePath: char/npc_shop_face_deadpan
+      overrideFaceRect: 0
+      customFaceNormalizedRect:
+        serializedVersion: 2
+        x: 0
+        y: 0
+        width: 1
+        height: 1
+    - expressionId: troubled
+      memo: "\uACE4\uB780/\uB09C\uAC10 (\uB208\uC379 \uCC0C\uD478\uB9BC + \uBC8C\uB9B0
+        \uC785)"
+      overlaySprite: {fileID: 21300000, guid: af63726111913af4787283d26429de4e, type: 3}
+      spriteResourcePath: char/npc_shop_face_troubled
+      overrideFaceRect: 0
+      customFaceNormalizedRect:
+        serializedVersion: 2
+        x: 0
+        y: 0
+        width: 1
+        height: 1
+    - expressionId: surprised
+      memo: "\uB180\uB78C (\uB208 \uD06C\uAC8C \uB738 + \uB2F9\uD669)"
+      overlaySprite: {fileID: 21300000, guid: 9296d07709868944bbc8f9bda2e02331, type: 3}
+      spriteResourcePath: char/npc_shop_face_surprised
+      overrideFaceRect: 0
+      customFaceNormalizedRect:
+        serializedVersion: 2
+        x: 0
+        y: 0
+        width: 1
+        height: 1
+    - expressionId: blink
+      memo: "\uB208 \uAC10\uAE40 (\uAE5C\uBE61\uC784/\uB208 \uAC10\uC740 \uBBF8\uC18C)"
+      overlaySprite: {fileID: 21300000, guid: 7da848ca876c01940bd6f4be13a71230, type: 3}
+      spriteResourcePath: char/npc_shop_face_blink
+      overrideFaceRect: 0
+      customFaceNormalizedRect:
+        serializedVersion: 2
+        x: 0
+        y: 0
+        width: 1
+        height: 1

@@ -45,6 +45,8 @@ public static class XlsxTsvConverter
         "UserCurrency",
         "Quest",
         "Stage",
+        "Shop",
+        "ShopDialogue",
         "Localization"
     };
 

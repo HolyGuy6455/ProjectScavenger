@@ -66,6 +66,7 @@ namespace Scavenger.RedDot
 
             RegisterEvaluator(new QuestRedDotEvaluator());
             RegisterEvaluator(new StoryRedDotEvaluator());
+            RegisterEvaluator(new ShopRedDotEvaluator());
             EnsureBound();
         }
 

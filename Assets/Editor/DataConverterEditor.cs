@@ -177,6 +177,7 @@ public class DataConverterEditor : EditorWindow
             System.IO.File.Copy(clientJsonPath + "Level.json", serverResourcesPath + "Level.json", true);
             System.IO.File.Copy(clientJsonPath + "Quest.json", serverResourcesPath + "Quest.json", true);
             System.IO.File.Copy(clientJsonPath + "Story.json", serverResourcesPath + "Story.json", true);
+            System.IO.File.Copy(clientJsonPath + "Shop.json", serverResourcesPath + "Shop.json", true);
 
             Debug.Log($"[DataConverter] Master data successfully copied to server: {serverResourcesPath}");
         }
@@ -454,6 +455,8 @@ public class DataConverterEditor : EditorWindow
             ("Quest Data", ConvertQuestDataStatic),
             ("Stage Data", () => ConvertData<StageDataList, StageData>("Stage", "Scavenger - Stage.tsv")),
             ("Story Data", ConvertStoryDataStatic),
+            ("Shop Data (Server JSON)", ConvertShopDataStatic),
+            ("ShopDialogue Data", ConvertShopDialogueDataStatic),
             ("Story Scripts (JSON → Bytes)", ConvertStoryScriptsStatic),
             ("Localization (KO/EN/JA)", LocalizationEditorUtility.ConvertLocalizationTsvToBytes),
             ("MobGroup (JSON → Bytes)", ConvertMobGroupDataStatic)
@@ -651,6 +654,8 @@ public class DataConverterEditor : EditorWindow
         ConvertData<StageDataList, StageData>("Stage", "Scavenger - Stage.tsv");
         ConvertStoryDataStatic();
         ConvertStoryScriptsStatic();
+        ConvertShopDataStatic();
+        ConvertShopDialogueDataStatic();
 
         ConvertData<LootDataList, LootData>("Loot", "Scavenger - Loot.tsv");
         ConvertData<EnemyDataList, EnemyData>("Enemy", "Scavenger - Enemy.tsv");
@@ -715,6 +720,199 @@ public class DataConverterEditor : EditorWindow
     private static void ConvertStoryDataStatic()
     {
         ConvertData<StoryDataList, StoryData>("Story", "Scavenger - Story.tsv", ParseStoryTsv);
+    }
+
+    [MenuItem("Tools/Data/Convert Shop Dialogue Data", priority = 43)]
+    public static void ConvertShopDialogueDataStatic()
+    {
+        ConvertData<ShopDialogueDataList, ShopDialogueData>("ShopDialogue", "Scavenger - ShopDialogue.tsv");
+    }
+
+    [System.Serializable]
+    private class ServerShopOfferData
+    {
+        public int id;
+        public string shopType;
+        public string tradeType;
+        public int itemId;
+        public int itemCount;
+        public int currencyId;
+        public int currencyAmount;
+        public int dailyLimit;
+        public string[] availableDays;
+        public int sortOrder;
+    }
+
+    [System.Serializable]
+    private class ServerShopDataList
+    {
+        public List<ServerShopOfferData> offers = new List<ServerShopOfferData>();
+    }
+
+    [MenuItem("Tools/Data/Convert Shop Data (Server Only)", priority = 42)]
+    public static void ConvertShopDataStatic()
+    {
+        string tsvPath = Path.Combine(Application.dataPath, "Data", "Scavenger - Shop.tsv");
+        if (!File.Exists(tsvPath))
+        {
+            Debug.LogError($"[DataConverter] Shop TSV not found at '{tsvPath}'.");
+            return;
+        }
+
+        string tsvContent = File.ReadAllText(tsvPath);
+        string[] lines = tsvContent.Split(new[] { '\r', '\n' }, System.StringSplitOptions.RemoveEmptyEntries);
+        if (lines.Length < 2)
+        {
+            Debug.LogError("[DataConverter] Scavenger - Shop.tsv has no data rows.");
+            return;
+        }
+
+        var columns = BuildTsvColumnMap(lines[0], null);
+        string[] requiredColumns =
+        {
+            "id", "shopType", "tradeType", "itemId", "itemCount",
+            "currencyId", "currencyAmount", "dailyLimit", "availableDays", "sortOrder"
+        };
+        foreach (string col in requiredColumns)
+        {
+            if (!columns.ContainsKey(col))
+                throw new System.FormatException($"[Shop] Missing required column '{col}' in Scavenger - Shop.tsv.");
+        }
+
+        var seenIds = new HashSet<int>();
+        var dataList = new ServerShopDataList();
+
+        for (int i = 1; i < lines.Length; i++)
+        {
+            string[] values = lines[i].Split('\t');
+            int rowNum = i + 1;
+
+            int id = ParseRequiredPositiveInt(GetTsvCell(values, columns, "id"), "id", rowNum);
+            if (!seenIds.Add(id))
+                throw new System.FormatException($"[Shop] Duplicate offer id '{id}' at row {rowNum}.");
+
+            string shopType = GetTsvCell(values, columns, "shopType").Trim();
+            if (string.IsNullOrEmpty(shopType))
+                throw new System.FormatException($"[Shop] Empty shopType at row {rowNum}.");
+
+            string rawTradeType = GetTsvCell(values, columns, "tradeType").Trim();
+            string tradeType;
+            if (rawTradeType.Equals("Sell", System.StringComparison.OrdinalIgnoreCase))
+                tradeType = "Sell";
+            else if (rawTradeType.Equals("Buy", System.StringComparison.OrdinalIgnoreCase))
+                tradeType = "Buy";
+            else
+                throw new System.FormatException($"[Shop] Invalid tradeType '{rawTradeType}' at row {rowNum}. Expected 'Sell' or 'Buy'.");
+
+            int itemId = ParseRequiredPositiveInt(GetTsvCell(values, columns, "itemId"), "itemId", rowNum);
+            int itemCount = ParseRequiredPositiveInt(GetTsvCell(values, columns, "itemCount"), "itemCount", rowNum);
+            int currencyId = ParseRequiredPositiveInt(GetTsvCell(values, columns, "currencyId"), "currencyId", rowNum);
+            int currencyAmount = ParseRequiredPositiveInt(GetTsvCell(values, columns, "currencyAmount"), "currencyAmount", rowNum);
+
+            string rawLimit = GetTsvCell(values, columns, "dailyLimit").Trim();
+            int dailyLimit = (string.IsNullOrEmpty(rawLimit) || rawLimit == "_") ? 0 : int.Parse(rawLimit);
+            if (dailyLimit < 0)
+                throw new System.FormatException($"[Shop] dailyLimit must be >= 0 at row {rowNum}.");
+
+            string rawSort = GetTsvCell(values, columns, "sortOrder").Trim();
+            int sortOrder = (string.IsNullOrEmpty(rawSort) || rawSort == "_") ? 0 : int.Parse(rawSort);
+
+            string[] availableDays = ParseShopAvailableDays(GetTsvCell(values, columns, "availableDays"), rowNum);
+
+            dataList.offers.Add(new ServerShopOfferData
+            {
+                id = id,
+                shopType = shopType,
+                tradeType = tradeType,
+                itemId = itemId,
+                itemCount = itemCount,
+                currencyId = currencyId,
+                currencyAmount = currencyAmount,
+                dailyLimit = dailyLimit,
+                availableDays = availableDays,
+                sortOrder = sortOrder
+            });
+        }
+
+        string jsonDir = Path.Combine(Application.dataPath, "Data", "Json");
+        if (!Directory.Exists(jsonDir)) Directory.CreateDirectory(jsonDir);
+
+        string jsonPath = Path.Combine(jsonDir, "Shop.json");
+        File.WriteAllText(jsonPath, JsonUtility.ToJson(dataList, true));
+
+        AssetDatabase.Refresh();
+        Debug.Log($"[DataConverter] Converted {dataList.offers.Count} server-only shop offers to: {jsonPath}");
+    }
+
+    private static string GetTsvCell(string[] values, Dictionary<string, int> columns, string columnName)
+    {
+        if (!columns.TryGetValue(columnName, out int index) || index < 0 || index >= values.Length)
+            return string.Empty;
+        return values[index];
+    }
+
+    private static int ParseRequiredPositiveInt(string raw, string fieldName, int rowNum)
+    {
+        string trimmed = raw.Trim();
+        if (!int.TryParse(trimmed, out int value) || value <= 0)
+            throw new System.FormatException($"[Shop] '{fieldName}' must be a positive integer at row {rowNum} (got '{raw}').");
+        return value;
+    }
+
+    private static string[] ParseShopAvailableDays(string raw, int rowNum)
+    {
+        string trimmed = raw.Trim();
+        if (string.IsNullOrEmpty(trimmed) || trimmed == "_" || trimmed.Equals("All", System.StringComparison.OrdinalIgnoreCase))
+            return System.Array.Empty<string>();
+
+        string[] tokens = trimmed.Split(',');
+        var result = new List<string>(tokens.Length);
+        var seen = new HashSet<string>(System.StringComparer.Ordinal);
+
+        foreach (string token in tokens)
+        {
+            string dayToken = token.Trim();
+            if (string.IsNullOrEmpty(dayToken)) continue;
+
+            string canonical = NormalizeDayOfWeekName(dayToken);
+            if (canonical == null)
+                throw new System.FormatException($"[Shop] Unknown availableDays token '{dayToken}' at row {rowNum}.");
+
+            if (seen.Add(canonical))
+                result.Add(canonical);
+        }
+
+        return result.ToArray();
+    }
+
+    private static string NormalizeDayOfWeekName(string token)
+    {
+        switch (token.ToLowerInvariant())
+        {
+            case "mon":
+            case "monday":
+                return System.DayOfWeek.Monday.ToString();
+            case "tue":
+            case "tuesday":
+                return System.DayOfWeek.Tuesday.ToString();
+            case "wed":
+            case "wednesday":
+                return System.DayOfWeek.Wednesday.ToString();
+            case "thu":
+            case "thursday":
+                return System.DayOfWeek.Thursday.ToString();
+            case "fri":
+            case "friday":
+                return System.DayOfWeek.Friday.ToString();
+            case "sat":
+            case "saturday":
+                return System.DayOfWeek.Saturday.ToString();
+            case "sun":
+            case "sunday":
+                return System.DayOfWeek.Sunday.ToString();
+            default:
+                return null;
+        }
     }
 
     public static void ConvertStoryScriptsStatic()

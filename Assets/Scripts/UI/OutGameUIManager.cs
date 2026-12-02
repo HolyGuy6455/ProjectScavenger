@@ -18,7 +18,8 @@ namespace Scavenger.UI
         Storage, // 계정 창고 패널 추가
         QuestBoard,
         Setting,
-        StorySelect
+        StorySelect,
+        Shop
     }
 
     public enum OutGamePopupType
@@ -174,6 +175,7 @@ namespace Scavenger.UI
         [SerializeField] private GameObject questBoardPanelPrefab;
         [SerializeField] private GameObject settingPanelPrefab;
         [SerializeField] private GameObject storySelectPanelPrefab;
+        [SerializeField] private GameObject shopPanelPrefab;
 
         [Header("Popup Prefabs")]
         [SerializeField] private GameObject characterSelectPopupPrefab;
@@ -952,6 +954,10 @@ namespace Scavenger.UI
                     if (storySelectPanelPrefab == null)
                         storySelectPanelPrefab = Resources.Load<GameObject>("UIPrefabs/Panels/StorySelectPanel");
                     return storySelectPanelPrefab;
+                case OutGamePanelType.Shop:
+                    if (shopPanelPrefab == null)
+                        shopPanelPrefab = Resources.Load<GameObject>("UIPrefabs/Panels/ShopPanel");
+                    return shopPanelPrefab;
             }
             return null;
         }
@@ -1163,5 +1169,18 @@ namespace Scavenger.UI
             });
         }
         public void OnClickGoToStorySelect() => OpenStorySelect(1);
+
+        public void OpenShop(string shopType = "Convenience")
+        {
+            ShowPanel(OutGamePanelType.Shop, panel =>
+            {
+                var shopPanel = panel.GetComponent<ShopPanel>();
+                if (shopPanel != null)
+                {
+                    shopPanel.SetShopTypeForNextOpen(shopType);
+                }
+            });
+        }
+        public void OnClickGoToShop() => OpenShop("Convenience");
     }
 }
