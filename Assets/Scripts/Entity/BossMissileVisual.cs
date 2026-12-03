@@ -1,3 +1,4 @@
+using Cinemachine;
 using Scavenger.Audio;
 using UnityEngine;
 
@@ -16,12 +17,21 @@ public class BossMissileVisual : MonoBehaviour
     private float _elapsed;
     private Vector3 _previousPosition;
 
+    private static Material s_bodyMaterial;
+    private static Material s_glowMaterial;
+    private static Material s_trailMaterial;
+    private static Mesh s_capsuleMesh;
+    private static Mesh s_sphereMesh;
+    private static Gradient s_smokeGradient;
+    private static AnimationCurve s_smokeSizeCurve;
+
     private SectorIndicator _telegraph;
     private GameObject _explosionPrefab;
     private SoundKey _impactSound;
-    private Material _bodyMaterial;
-    private Material _glowMaterial;
-    private Material _trailMaterial;
+    private Material _smokeMaterial;
+    private CinemachineImpulseSource _impulseSource;
+    private Vector3 _impactShake;
+    private ParticleSystem _smokePs;
 
     public static BossMissileVisual Spawn(
         Vector3 startPos,
@@ -33,7 +43,10 @@ public class BossMissileVisual : MonoBehaviour
         Color borderColor,
         Color fillColor,
         GameObject explosionPrefab,
-        SoundKey impactSound)
+        SoundKey impactSound,
+        Material smokeMaterial = null,
+        CinemachineImpulseSource impulseSource = null,
+        Vector3 impactShake = default)
     {
         GameObject root = new GameObject("BossMissileVisual");
         root.transform.position = startPos;
@@ -49,7 +62,10 @@ public class BossMissileVisual : MonoBehaviour
             borderColor,
             fillColor,
             explosionPrefab,
-            impactSound);
+            impactSound,
+            smokeMaterial,
+            impulseSource,
+            impactShake);
         return visual;
     }
 
@@ -63,7 +79,10 @@ public class BossMissileVisual : MonoBehaviour
         Color borderColor,
         Color fillColor,
         GameObject explosionPrefab,
-        SoundKey impactSound)
+        SoundKey impactSound,
+        Material smokeMaterial,
+        CinemachineImpulseSource impulseSource,
+        Vector3 impactShake)
     {
         Vector3 toTarget = targetPos - startPos;
         Vector3 flatDir = new Vector3(toTarget.x, 0f, toTarget.z);
@@ -81,6 +100,9 @@ public class BossMissileVisual : MonoBehaviour
         _previousPosition = startPos;
         _explosionPrefab = explosionPrefab;
         _impactSound = impactSound;
+        _smokeMaterial = smokeMaterial;
+        _impulseSource = impulseSource;
+        _impactShake = impactShake;
 
         BuildMeshHierarchy();
 
@@ -135,6 +157,19 @@ public class BossMissileVisual : MonoBehaviour
             _telegraph = null;
         }
 
+        if (_smokePs != null)
+        {
+            _smokePs.transform.SetParent(null, true);
+            _smokePs.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+            Destroy(_smokePs.gameObject, 0.9f);
+            _smokePs = null;
+        }
+
+        if (_impulseSource != null && _impactShake.sqrMagnitude > 0.00001f)
+        {
+            _impulseSource.GenerateImpulseAtPositionWithVelocity(_p3, _impactShake);
+        }
+
         if (_impactSound != SoundKey.None)
         {
             SoundManager.PlayAt(_impactSound, _p3);
@@ -149,33 +184,57 @@ public class BossMissileVisual : MonoBehaviour
         Destroy(gameObject);
     }
 
-    private void BuildMeshHierarchy()
+    private static void EnsureSharedResources()
     {
-        Shader unlitShader = Shader.Find("Universal Render Pipeline/Unlit");
-        if (unlitShader == null) unlitShader = Shader.Find("Sprites/Default");
-
-        if (unlitShader != null)
+        if (s_bodyMaterial == null || s_glowMaterial == null || s_trailMaterial == null)
         {
-            _bodyMaterial = new Material(unlitShader) { color = new Color(0.28f, 0.30f, 0.34f, 1f) };
-            _glowMaterial = new Material(unlitShader) { color = new Color(2.4f, 0.72f, 0.18f, 1f) };
-            _trailMaterial = new Material(unlitShader) { color = new Color(1.0f, 0.55f, 0.18f, 0.85f) };
+            Shader unlitShader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (unlitShader == null) unlitShader = Shader.Find("Sprites/Default");
+            if (unlitShader != null)
+            {
+                if (s_bodyMaterial == null) s_bodyMaterial = new Material(unlitShader) { color = new Color(0.28f, 0.30f, 0.34f, 1f) };
+                if (s_glowMaterial == null) s_glowMaterial = new Material(unlitShader) { color = new Color(2.4f, 0.72f, 0.18f, 1f) };
+                if (s_trailMaterial == null) s_trailMaterial = new Material(unlitShader) { color = new Color(1.0f, 0.55f, 0.18f, 0.85f) };
+            }
         }
 
-        GameObject body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-        body.name = "MissileBody";
-        body.transform.SetParent(transform, false);
-        body.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-        body.transform.localScale = new Vector3(0.22f, 0.38f, 0.22f);
-        DestroyCollider(body);
-        if (_bodyMaterial != null) body.GetComponent<Renderer>().sharedMaterial = _bodyMaterial;
+        if (s_capsuleMesh == null) s_capsuleMesh = ExtractPrimitiveMesh(PrimitiveType.Capsule);
+        if (s_sphereMesh == null) s_sphereMesh = ExtractPrimitiveMesh(PrimitiveType.Sphere);
 
-        GameObject thruster = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        thruster.name = "ThrusterGlow";
-        thruster.transform.SetParent(transform, false);
-        thruster.transform.localPosition = new Vector3(0f, 0f, -0.34f);
-        thruster.transform.localScale = new Vector3(0.20f, 0.20f, 0.24f);
-        DestroyCollider(thruster);
-        if (_glowMaterial != null) thruster.GetComponent<Renderer>().sharedMaterial = _glowMaterial;
+        if (s_smokeSizeCurve == null)
+        {
+            s_smokeSizeCurve = new AnimationCurve(
+                new Keyframe(0f, 0.55f),
+                new Keyframe(1f, 1.15f));
+        }
+
+        if (s_smokeGradient == null)
+        {
+            s_smokeGradient = new Gradient();
+            s_smokeGradient.SetKeys(
+                new GradientColorKey[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new GradientAlphaKey[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.12f), new GradientAlphaKey(0f, 1f) });
+        }
+    }
+
+    private static Mesh ExtractPrimitiveMesh(PrimitiveType type)
+    {
+        GameObject temp = GameObject.CreatePrimitive(type);
+        MeshFilter mf = temp.GetComponent<MeshFilter>();
+        Mesh mesh = mf != null ? mf.sharedMesh : null;
+        if (Application.isPlaying) Destroy(temp);
+        else DestroyImmediate(temp);
+        return mesh;
+    }
+
+    private void BuildMeshHierarchy()
+    {
+        EnsureSharedResources();
+
+        CreateVisualPart("MissileBody", s_capsuleMesh, s_bodyMaterial,
+            Vector3.zero, Quaternion.Euler(90f, 0f, 0f), new Vector3(0.22f, 0.38f, 0.22f));
+        CreateVisualPart("ThrusterGlow", s_sphereMesh, s_glowMaterial,
+            new Vector3(0f, 0f, -0.34f), Quaternion.identity, new Vector3(0.20f, 0.20f, 0.24f));
 
         TrailRenderer trail = gameObject.AddComponent<TrailRenderer>();
         trail.time = 0.42f;
@@ -184,13 +243,69 @@ public class BossMissileVisual : MonoBehaviour
         trail.minVertexDistance = 0.15f;
         trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         trail.receiveShadows = false;
-        if (_trailMaterial != null) trail.sharedMaterial = _trailMaterial;
+        if (s_trailMaterial != null) trail.sharedMaterial = s_trailMaterial;
+
+        if (_smokeMaterial != null)
+        {
+            CreateSmokeTrail();
+        }
     }
 
-    private static void DestroyCollider(GameObject go)
+    private void CreateVisualPart(string partName, Mesh mesh, Material mat, Vector3 localPos, Quaternion localRot, Vector3 localScale)
     {
-        Collider col = go.GetComponent<Collider>();
-        if (col != null) Destroy(col);
+        GameObject part = new GameObject(partName);
+        part.transform.SetParent(transform, false);
+        part.transform.localPosition = localPos;
+        part.transform.localRotation = localRot;
+        part.transform.localScale = localScale;
+
+        MeshFilter mf = part.AddComponent<MeshFilter>();
+        mf.sharedMesh = mesh;
+
+        MeshRenderer mr = part.AddComponent<MeshRenderer>();
+        mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        mr.receiveShadows = false;
+        if (mat != null) mr.sharedMaterial = mat;
+    }
+
+    private void CreateSmokeTrail()
+    {
+        GameObject smokeGo = new GameObject("MissileSmokeTrail");
+        smokeGo.transform.SetParent(transform, false);
+        smokeGo.transform.localPosition = new Vector3(0f, 0f, -0.38f);
+
+        _smokePs = smokeGo.AddComponent<ParticleSystem>();
+        var main = _smokePs.main;
+        main.playOnAwake = true;
+        main.loop = true;
+        main.duration = 1f;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.42f, 0.72f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(0.3f, 0.8f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.24f, 0.44f);
+        main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+        main.startColor = new Color(0.90f, 0.90f, 0.90f, 0.55f);
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+
+        var emission = _smokePs.emission;
+        emission.rateOverTime = 24f;
+
+        var shape = _smokePs.shape;
+        shape.enabled = true;
+        shape.shapeType = ParticleSystemShapeType.Sphere;
+        shape.radius = 0.06f;
+
+        var sizeOverLife = _smokePs.sizeOverLifetime;
+        sizeOverLife.enabled = true;
+        sizeOverLife.size = new ParticleSystem.MinMaxCurve(1f, s_smokeSizeCurve);
+
+        var colOverLife = _smokePs.colorOverLifetime;
+        colOverLife.enabled = true;
+        colOverLife.color = s_smokeGradient;
+
+        var pr = smokeGo.GetComponent<ParticleSystemRenderer>();
+        pr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        pr.receiveShadows = false;
+        pr.sharedMaterial = _smokeMaterial;
     }
 
     private void OnDestroy()
@@ -200,8 +315,5 @@ public class BossMissileVisual : MonoBehaviour
             Destroy(_telegraph.gameObject);
             _telegraph = null;
         }
-        if (_bodyMaterial != null) Destroy(_bodyMaterial);
-        if (_glowMaterial != null) Destroy(_glowMaterial);
-        if (_trailMaterial != null) Destroy(_trailMaterial);
     }
 }

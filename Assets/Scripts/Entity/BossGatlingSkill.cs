@@ -40,6 +40,7 @@ public class BossGatlingSkill : EnemySkill
     private Shooter _shooter;
     private EnemyAnimator _enemyAnimator;
     private Health _health;
+    private BossSkillVfxBridge _vfxBridge;
 
     private GatlingPhase _phase;
     private GameObject _targetObj;
@@ -57,6 +58,7 @@ public class BossGatlingSkill : EnemySkill
         _shooter = GetComponent<Shooter>();
         _enemyAnimator = GetComponent<EnemyAnimator>();
         _health = GetComponent<Health>();
+        _vfxBridge = GetComponent<BossSkillVfxBridge>();
 
         if (_shooter != null) _shooter.Target = BulletTarget.Player;
     }
@@ -141,11 +143,13 @@ public class BossGatlingSkill : EnemySkill
         _phase = GatlingPhase.Firing;
         _phaseEndTime = Time.time + fireDuration;
         _shooter.SetTrigger(true, _currentAimDir);
+        _vfxBridge?.SetGatlingFiringActive(true);
     }
 
     private void BeginSpinDown()
     {
         _shooter.SetTrigger(false);
+        _vfxBridge?.SetGatlingFiringActive(false);
         StopMovementSafe();
         _enemyAnimator.EndUpperBodyAnimation(gatlingEndStateName);
         _phase = GatlingPhase.SpinDown;
@@ -166,6 +170,7 @@ public class BossGatlingSkill : EnemySkill
         if (!IsExecuting) return;
 
         _shooter.SetTrigger(false);
+        _vfxBridge?.SetGatlingFiringActive(false);
         StopMovementSafe();
         RestoreMovementFacing();
         _enemyAnimator?.EndUpperBodyAnimation();

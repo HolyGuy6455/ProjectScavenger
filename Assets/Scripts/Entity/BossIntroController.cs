@@ -92,6 +92,34 @@ public class BossIntroController : NetworkBehaviour
         }
     }
 
+    /// <summary>치트/디버그 용도로 이미 재생한 보스 입장 연출도 다시 강제 재생합니다.</summary>
+    public bool ForcePlayIntro()
+    {
+        if (!isActiveAndEnabled || !IsSpawned || !IsServer || _health == null || _health.IsDead)
+            return false;
+        if (_started && !_finished)
+            return false;
+
+        if (_finished)
+        {
+            foreach (var skill in GetComponents<EnemySkill>())
+                skill?.CancelSkill();
+
+            _started = false;
+            _finished = false;
+            if (!_holdingBoss) HoldBoss();
+            ResetIntroReplayClientRpc();
+        }
+
+        return TryBeginIntro();
+    }
+
+    [ClientRpc]
+    private void ResetIntroReplayClientRpc()
+    {
+        _finished = false;
+    }
+
     /// <summary>서버의 지역 트리거가 호출합니다. 같은 보스는 한 번만 시작할 수 있습니다.</summary>
     public bool TryBeginIntro()
     {

@@ -50,7 +50,7 @@ public class BossMissileSalvoSkill : EnemySkill
     [SerializeField] private Transform[] muzzlePoints;
 
     [Header("Audio")]
-    [SerializeField] private SoundKey launchSoundKey = SoundKey.GrenadeLauncherFire;
+    [SerializeField] private SoundKey launchSoundKey = SoundKey.BossRobotMissileLaunch;
     [SerializeField] private SoundKey impactSoundKey = SoundKey.GrenadeExplosion;
 
     private readonly List<PendingImpact> _pendingImpacts = new List<PendingImpact>(16);

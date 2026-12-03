@@ -92,6 +92,7 @@ public class BossBoosterChargeSkill : EnemySkill
         CurrentPhase = ChargePhase.Preparing;
         _phaseEndTime = Time.time + Mathf.Max(0f, preparationTime);
         _enemyAnimator?.PlaySkillAnimation(prepareStateName);
+        _vfxBridge?.PlayBoosterPrepEffect();
     }
 
     private void Update()
@@ -186,7 +187,7 @@ public class BossBoosterChargeSkill : EnemySkill
 
     private void BeginRecovery(bool hitObstacle)
     {
-        _vfxBridge?.SetBoosterThrustersActive(false, playBrakeSound: true);
+        _vfxBridge?.SetBoosterThrustersActive(false, playBrakeSound: true, hitObstacle: hitObstacle);
 
         CurrentPhase = ChargePhase.Recovering;
         _phaseEndTime = Time.time + Mathf.Max(0.1f, recoveryTime);

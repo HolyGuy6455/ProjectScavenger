@@ -26,7 +26,7 @@ public class BossLeftArmSlamSkill : EnemySkill
 
     [Header("VFX & Audio")]
     [SerializeField, Min(0.1f)] private float impactEffectScale = 1.35f;
-    [SerializeField] private SoundKey impactSoundKey = SoundKey.BoarStomp;
+    [SerializeField] private SoundKey impactSoundKey = SoundKey.BossRobotStomp;
 
     private EntityMovement _movement;
     private Rigidbody _body;

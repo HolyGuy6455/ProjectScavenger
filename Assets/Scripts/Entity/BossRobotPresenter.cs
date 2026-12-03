@@ -1,4 +1,5 @@
 using System.Collections;
+using Cinemachine;
 using Scavenger.Audio;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -29,9 +30,53 @@ public class BossRobotPresenter : MonoBehaviour
     [SerializeField] private GameObject explosionEffectPrefab;
     [SerializeField] private GameObject sparkEffectPrefab;
 
+    [Header("Intro VFX & Shake")]
+    [SerializeField] private Transform introGunVfxPoint;
+    [SerializeField] private Transform introEyeVfxPoint;
+    [SerializeField] private Transform introStompFootPoint;
+    [SerializeField] private Light introEyeLight;
+    [SerializeField, Min(0f)] private float introEyeLightPeakIntensity = 5.5f;
+    [SerializeField] private GameObject introCoreSteamPrefab;
+    [SerializeField] private GameObject introGunSparkPrefab;
+    [SerializeField] private GameObject introEyeFlashPrefab;
+    [SerializeField] private GameObject introStompDustPrefab;
+    [SerializeField] private CinemachineImpulseSource impulseSource;
+    [SerializeField] private Vector3 introCoreWakeShake = new Vector3(0.03f, 0.06f, 0.02f);
+    [SerializeField] private Vector3 introEyeBootShake = Vector3.zero;
+    [SerializeField] private Vector3 introStompShake = new Vector3(0.10f, -0.55f, 0.08f);
+
+    [Header("Cutscene / Combat LOD Renderers")]
+    [SerializeField] private Renderer[] cutsceneOnlyRenderers;
+    [SerializeField] private Renderer[] combatOnlyRenderers;
+
     [Header("Groggy Presentation")]
     [SerializeField, Min(0.1f)] private float groggySparkInterval = 0.65f;
-    [SerializeField] private SoundKey groggyStartSound = SoundKey.BoarStomp;
+    [SerializeField] private SoundKey groggyStartSound = SoundKey.BossRobotGroggy;
+    [SerializeField] private Color staggerMidBaseColor = new Color(1.0f, 0.72f, 0.08f, 1f);
+    [SerializeField, ColorUsage(true, true)] private Color staggerMidEmissionColor = new Color(1.60f, 0.95f, 0.06f, 1f);
+    [SerializeField] private Color staggerFullBaseColor = new Color(1.0f, 0.08f, 0.04f, 1f);
+    [SerializeField, ColorUsage(true, true)] private Color staggerFullEmissionColor = new Color(2.20f, 0.12f, 0.04f, 1f);
+
+    [Header("Phase 2 Presentation")]
+    [SerializeField, Range(0.05f, 0.95f)] private float phase2HealthRatio = 0.5f;
+    [SerializeField, Min(1f)] private float phase2EyeGlowMult = 1.45f;
+    [SerializeField, Min(1f)] private float phase2CoreGlowMult = 1.40f;
+    [SerializeField] private GameObject phase2BurstPrefab;
+    [SerializeField] private GameObject phase2LoopPrefab;
+    [SerializeField] private SoundKey phase2EnterSound = SoundKey.BossRobotCoreWake;
+    [SerializeField] private Vector3 phase2EnterShake = new Vector3(0.10f, -0.35f, 0.10f);
+
+    [Header("Groggy & Death VFX")]
+    [SerializeField] private GameObject groggyLoopPrefab;
+    [SerializeField] private GameObject deathWreckagePrefab;
+    [SerializeField] private Vector3 deathCollapseShake = new Vector3(0.14f, -0.65f, 0.14f);
+
+    [Header("Intro & Death Audio")]
+    [SerializeField] private SoundKey introCoreWakeSound = SoundKey.BossRobotCoreWake;
+    [SerializeField] private SoundKey introMechLatchSound = SoundKey.BossRobotMechLatch;
+    [SerializeField] private SoundKey introEyeBootSound = SoundKey.BossRobotEyeBoot;
+    [SerializeField] private SoundKey introStompSound = SoundKey.BossRobotStomp;
+    [SerializeField] private SoundKey deathCollapseSound = SoundKey.BossRobotStomp;
 
     private Health _health;
     private EnemyGroggyController _groggy;
@@ -44,11 +89,17 @@ public class BossRobotPresenter : MonoBehaviour
 
     private Coroutine _introCoroutine;
     private Coroutine _deathCoroutine;
+    private Transform _phase2LoopRoot;
+    private ParticleSystem[] _phase2LoopSystems;
+    private Transform _groggyLoopRoot;
+    private ParticleSystem[] _groggyLoopSystems;
     private float _nextGroggySparkTime;
     private float _eyeEmissionMult = 1f;
     private float _eyeBaseMult = 1f;
     private float _coreEmissionMult = 1f;
     private float _coreBaseMult = 1f;
+    private float _staggerRatio;
+    private bool _isPhase2;
     private bool _isDying;
 
     private static bool CanRenderVisuals()
@@ -60,24 +111,34 @@ public class BossRobotPresenter : MonoBehaviour
     {
         _health = GetComponent<Health>();
         _groggy = GetComponent<EnemyGroggyController>();
+        if (impulseSource == null) impulseSource = GetComponent<CinemachineImpulseSource>();
         _mpb = new MaterialPropertyBlock();
 
         CacheBaseMaterialColors(eyeLensRenderer, ref _baseEyeEmission, ref _baseEyeColor);
         CacheBaseMaterialColors(backCoreGlowRenderer, ref _baseCoreEmission, ref _baseCoreColor);
+        SetIntroEyeLight(0f);
+        SetCutsceneDetailMode(false);
         HideIntroTitles();
     }
 
     private void OnEnable()
     {
         _isDying = false;
+        _isPhase2 = false;
+        _staggerRatio = _groggy != null ? _groggy.StaggerNormalized : 0f;
+        StopMountedLoop(_phase2LoopSystems);
+        StopMountedLoop(_groggyLoopSystems);
+        SetCutsceneDetailMode(false);
         RestoreNormalGlow();
 
         if (_health != null)
         {
+            _health.OnHealthChanged += HandleHealthChanged;
             _health.OnDeath += HandleDeath;
         }
         if (_groggy != null)
         {
+            _groggy.OnStaggerChanged += HandleStaggerChanged;
             _groggy.OnGroggyStarted += HandleGroggyStarted;
             _groggy.OnGroggyEnded += HandleGroggyEnded;
         }
@@ -87,15 +148,22 @@ public class BossRobotPresenter : MonoBehaviour
     {
         if (_health != null)
         {
+            _health.OnHealthChanged -= HandleHealthChanged;
             _health.OnDeath -= HandleDeath;
         }
         if (_groggy != null)
         {
+            _groggy.OnStaggerChanged -= HandleStaggerChanged;
             _groggy.OnGroggyStarted -= HandleGroggyStarted;
             _groggy.OnGroggyEnded -= HandleGroggyEnded;
         }
 
         StopActiveCoroutines();
+        StopMountedLoop(_phase2LoopSystems);
+        StopMountedLoop(_groggyLoopSystems);
+        _isPhase2 = false;
+        _staggerRatio = 0f;
+        SetIntroEyeLight(0f);
         HideIntroTitles();
     }
 
@@ -110,7 +178,7 @@ public class BossRobotPresenter : MonoBehaviour
         SetEyeGlow(eyeMult, 1f);
         SetCoreGlow(corePulse, 1f);
 
-        if (Time.time >= _nextGroggySparkTime)
+        if (groggyLoopPrefab == null && Time.time >= _nextGroggySparkTime)
         {
             _nextGroggySparkTime = Time.time + groggySparkInterval;
             Vector3 sparkPos = backCoreVfxPoint != null ? backCoreVfxPoint.position : transform.position + Vector3.up * 3.5f;
@@ -123,62 +191,127 @@ public class BossRobotPresenter : MonoBehaviour
     {
         if (_isDying) return;
         StopIntroCoroutine();
+        _staggerRatio = 0f;
+        SetCutsceneDetailMode(true);
         SetEyeGlow(0.04f, 0.65f);
         SetCoreGlow(0.25f, 0.75f);
+        SetIntroEyeLight(0f);
     }
 
     public void OnIntroCoreWake()
     {
         if (_isDying) return;
         StopIntroCoroutine();
-        Vector3 pos = backCoreVfxPoint != null ? backCoreVfxPoint.position : transform.position;
-        SoundManager.PlayAt(SoundKey.InsertMagazine, pos);
+        Vector3 pos = backCoreVfxPoint != null ? backCoreVfxPoint.position : transform.position + Vector3.up * 3.5f;
+        Vector3 ventDir = (-transform.forward + Vector3.up * 0.35f).normalized;
+        SpawnTransientVfx(introCoreSteamPrefab, pos, Quaternion.LookRotation(ventDir), 1f, 2.2f);
+        EmitImpulse(introCoreWakeShake);
+        if (introCoreWakeSound != SoundKey.None) SoundManager.PlayAt(introCoreWakeSound, pos);
         _introCoroutine = StartCoroutine(RampCoreWakeRoutine(0.45f));
     }
 
     public void OnIntroGunCheck()
     {
         if (_isDying) return;
-        Vector3 pos = gatlingBarrelPoint != null ? gatlingBarrelPoint.position : transform.position;
-        SoundManager.PlayAt(SoundKey.RemoveMagazine, pos);
+        Transform pt = introGunVfxPoint != null ? introGunVfxPoint : gatlingBarrelPoint;
+        Vector3 pos = pt != null ? pt.position : transform.position;
+        Quaternion rot = introGunVfxPoint != null
+            ? introGunVfxPoint.rotation
+            : Quaternion.LookRotation((transform.right + Vector3.up * 0.45f).normalized);
+        SpawnTransientVfx(introGunSparkPrefab, pos, rot, 1f, 1.2f);
+        if (introMechLatchSound != SoundKey.None) SoundManager.PlayAt(introMechLatchSound, pos);
     }
 
     public void OnIntroAmmoFeed()
     {
         if (_isDying) return;
-        Vector3 pos = gatlingBarrelPoint != null ? gatlingBarrelPoint.position : transform.position;
-        SoundManager.PlayAt(SoundKey.InsertMagazine, pos);
+        Transform pt = introGunVfxPoint != null ? introGunVfxPoint : gatlingBarrelPoint;
+        Vector3 pos = pt != null ? pt.position : transform.position;
+        Quaternion rot = introGunVfxPoint != null
+            ? introGunVfxPoint.rotation
+            : Quaternion.LookRotation((transform.right + Vector3.up * 0.65f).normalized);
+        SpawnTransientVfx(introGunSparkPrefab, pos, rot, 1.05f, 1.2f);
+        if (introMechLatchSound != SoundKey.None) SoundManager.PlayAt(introMechLatchSound, pos);
     }
 
     public void OnIntroEyeBoot()
     {
         if (_isDying) return;
         StopIntroCoroutine();
-        Vector3 pos = eyeLensRenderer != null ? eyeLensRenderer.transform.position : transform.position + Vector3.up * 2.7f;
-        SoundManager.PlayAt(SoundKey.DroneEntry, pos);
+        Vector3 eyePos = introEyeVfxPoint != null
+            ? introEyeVfxPoint.position
+            : (eyeLensRenderer != null ? eyeLensRenderer.transform.position : transform.position + Vector3.up * 2.4f);
+        Vector3 flashPos = eyePos + transform.forward * 0.22f;
+        SpawnTransientVfx(introEyeFlashPrefab, flashPos, Quaternion.identity, 1f, 1.2f);
+        EmitImpulse(introEyeBootShake);
+        if (introEyeBootSound != SoundKey.None) SoundManager.PlayAt(introEyeBootSound, eyePos);
         _introCoroutine = StartCoroutine(EyeBootRoutine());
     }
 
     public void OnIntroStomp()
     {
         if (_isDying) return;
-        SoundManager.PlayAt(SoundKey.BoarStomp, transform.position);
+        Vector3 footPos = introStompFootPoint != null ? introStompFootPoint.position : transform.position;
+        Vector3 groundPos = new Vector3(footPos.x, transform.position.y + 0.04f, footPos.z);
+        SpawnTransientVfx(introStompDustPrefab, groundPos, Quaternion.identity, 1f, 2.2f);
+        EmitImpulse(introStompShake);
+        if (introStompSound != SoundKey.None) SoundManager.PlayAt(introStompSound, groundPos);
     }
 
     public void OnIntroEnd()
     {
         if (_isDying) return;
         StopIntroCoroutine();
+        SetCutsceneDetailMode(false);
         RestoreNormalGlow();
     }
     #endregion
+
+    private void HandleHealthChanged(float currentHp, float maxHp)
+    {
+        if (_isPhase2 || _isDying || maxHp <= 0f || currentHp <= 0f) return;
+        if ((currentHp / maxHp) <= phase2HealthRatio)
+        {
+            EnterPhase2();
+        }
+    }
+
+    private void EnterPhase2()
+    {
+        _isPhase2 = true;
+
+        Transform mount = backCoreVfxPoint != null ? backCoreVfxPoint : transform;
+        Vector3 burstPos = backCoreVfxPoint != null ? backCoreVfxPoint.position : transform.position + Vector3.up * 3.5f;
+        Quaternion ventRot = Quaternion.LookRotation((-transform.forward + Vector3.up * 0.45f).normalized);
+
+        SpawnTransientVfx(phase2BurstPrefab, burstPos, ventRot, 1.35f, 2.4f);
+        if (phase2EnterSound != SoundKey.None)
+        {
+            SoundManager.PlayAt(phase2EnterSound, burstPos);
+        }
+        EmitImpulse(phase2EnterShake);
+
+        StartMountedLoop(ref _phase2LoopRoot, ref _phase2LoopSystems, phase2LoopPrefab, mount, burstPos, ventRot);
+
+        if (_groggy == null || !_groggy.IsGroggy)
+        {
+            SetEyeGlow(phase2EyeGlowMult, 1f);
+            SetCoreGlow(phase2CoreGlowMult, 1f);
+        }
+    }
 
     private void HandleGroggyStarted()
     {
         if (_isDying) return;
         StopIntroCoroutine();
+        SetCutsceneDetailMode(false);
         HideIntroTitles();
         _nextGroggySparkTime = 0f;
+
+        Transform mount = backCoreVfxPoint != null ? backCoreVfxPoint : transform;
+        Vector3 pos = backCoreVfxPoint != null ? backCoreVfxPoint.position : transform.position + Vector3.up * 3.5f;
+        StartMountedLoop(ref _groggyLoopRoot, ref _groggyLoopSystems, groggyLoopPrefab, mount, pos, Quaternion.identity);
+
         if (groggyStartSound != SoundKey.None)
         {
             SoundManager.PlayAt(groggyStartSound, transform.position);
@@ -188,6 +321,7 @@ public class BossRobotPresenter : MonoBehaviour
     private void HandleGroggyEnded()
     {
         if (_isDying) return;
+        StopMountedLoop(_groggyLoopSystems);
         RestoreNormalGlow();
     }
 
@@ -197,6 +331,10 @@ public class BossRobotPresenter : MonoBehaviour
         _isDying = true;
 
         StopActiveCoroutines();
+        StopMountedLoop(_phase2LoopSystems);
+        StopMountedLoop(_groggyLoopSystems);
+        SetCutsceneDetailMode(false);
+        SetIntroEyeLight(0f);
         HideIntroTitles();
         _deathCoroutine = StartCoroutine(DeathSequenceRoutine());
     }
@@ -227,21 +365,27 @@ public class BossRobotPresenter : MonoBehaviour
         {
             elapsed += Time.deltaTime;
             float t = Mathf.Clamp01(elapsed / flareDuration);
+            float lightT = Mathf.Clamp01(elapsed / 0.16f);
             SetEyeGlow(Mathf.Lerp(startEmission, 1.65f, t), Mathf.Lerp(startBase, 1f, t));
+            SetIntroEyeLight(Mathf.Lerp(0f, introEyeLightPeakIntensity, lightT));
             yield return null;
         }
 
         elapsed = 0f;
         const float settleDuration = 0.28f;
-        while (elapsed < settleDuration)
+        const float lightFadeDuration = 0.42f;
+        while (elapsed < lightFadeDuration)
         {
             elapsed += Time.deltaTime;
-            float t = Mathf.Clamp01(elapsed / settleDuration);
-            SetEyeGlow(Mathf.Lerp(1.65f, 1f, t), 1f);
+            float glowT = Mathf.Clamp01(elapsed / settleDuration);
+            float lightT = Mathf.Clamp01(elapsed / lightFadeDuration);
+            SetEyeGlow(Mathf.Lerp(1.65f, 1f, glowT), 1f);
+            SetIntroEyeLight(Mathf.Lerp(introEyeLightPeakIntensity, 0f, lightT));
             yield return null;
         }
 
         SetEyeGlow(1f, 1f);
+        SetIntroEyeLight(0f);
         _introCoroutine = null;
     }
 
@@ -289,7 +433,9 @@ public class BossRobotPresenter : MonoBehaviour
                 collapseThudDone = true;
                 Vector3 collapsePos = transform.position + Vector3.up * 0.5f;
                 SpawnTransientVfx(explosionEffectPrefab, collapsePos, 1.15f, 2.5f);
-                SoundManager.PlayAt(SoundKey.BoarStomp, transform.position);
+                SpawnTransientVfx(deathWreckagePrefab, collapsePos, Quaternion.identity, 1f, 6.8f);
+                EmitImpulse(deathCollapseShake);
+                if (deathCollapseSound != SoundKey.None) SoundManager.PlayAt(deathCollapseSound, transform.position);
             }
 
             if (elapsed < 1.60f)
@@ -318,8 +464,9 @@ public class BossRobotPresenter : MonoBehaviour
 
     private void RestoreNormalGlow()
     {
-        SetEyeGlow(1f, 1f);
-        SetCoreGlow(1f, 1f);
+        SetEyeGlow(_isPhase2 ? phase2EyeGlowMult : 1f, 1f);
+        SetCoreGlow(_isPhase2 ? phase2CoreGlowMult : 1f, 1f);
+        SetIntroEyeLight(0f);
         HideIntroTitles();
     }
 
@@ -361,11 +508,44 @@ public class BossRobotPresenter : MonoBehaviour
         ApplyRendererGlow(eyeLensRenderer, _baseEyeEmission, _baseEyeColor, emissionMult, baseMult);
     }
 
+    private void HandleStaggerChanged(float currentStagger, float maxStagger)
+    {
+        float nextRatio = maxStagger > 0f ? Mathf.Clamp01(currentStagger / maxStagger) : 0f;
+        if (Mathf.Approximately(nextRatio, _staggerRatio)) return;
+
+        _staggerRatio = nextRatio;
+        if (!_isDying && _introCoroutine == null && (_groggy == null || !_groggy.IsGroggy))
+        {
+            SetCoreGlow(_coreEmissionMult, _coreBaseMult);
+        }
+    }
+
     private void SetCoreGlow(float emissionMult, float baseMult)
     {
         _coreEmissionMult = emissionMult;
         _coreBaseMult = baseMult;
-        ApplyRendererGlow(backCoreGlowRenderer, _baseCoreEmission, _baseCoreColor, emissionMult, baseMult);
+
+        Color coreEmission;
+        Color coreBase;
+        EvaluateCoreStaggerColors(_staggerRatio, out coreEmission, out coreBase);
+        ApplyRendererGlow(backCoreGlowRenderer, coreEmission, coreBase, emissionMult, baseMult);
+    }
+
+    private void EvaluateCoreStaggerColors(float ratio, out Color emission, out Color baseColor)
+    {
+        float t = Mathf.Clamp01(ratio);
+        if (t <= 0.5f)
+        {
+            float u = t * 2f;
+            emission = Color.Lerp(_baseCoreEmission, staggerMidEmissionColor, u);
+            baseColor = Color.Lerp(_baseCoreColor, staggerMidBaseColor, u);
+        }
+        else
+        {
+            float u = (t - 0.5f) * 2f;
+            emission = Color.Lerp(staggerMidEmissionColor, staggerFullEmissionColor, u);
+            baseColor = Color.Lerp(staggerMidBaseColor, staggerFullBaseColor, u);
+        }
     }
 
     private void ApplyRendererGlow(Renderer targetRenderer, Color baseEmission, Color baseColor, float emissionMult, float baseMult)
@@ -392,11 +572,79 @@ public class BossRobotPresenter : MonoBehaviour
         if (mat.HasProperty(BaseColorId)) baseColor = mat.GetColor(BaseColorId);
     }
 
+    private void SetIntroEyeLight(float intensity)
+    {
+        if (introEyeLight == null || !CanRenderVisuals()) return;
+        introEyeLight.intensity = intensity;
+        introEyeLight.enabled = intensity > 0.001f;
+    }
+
+    private void SetCutsceneDetailMode(bool cutsceneActive)
+    {
+        SetRenderersEnabled(cutsceneOnlyRenderers, cutsceneActive);
+        SetRenderersEnabled(combatOnlyRenderers, !cutsceneActive);
+    }
+
+    private static void SetRenderersEnabled(Renderer[] renderers, bool enabled)
+    {
+        if (renderers == null) return;
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            if (renderers[i] != null)
+            {
+                renderers[i].enabled = enabled;
+            }
+        }
+    }
+
+    private void EmitImpulse(Vector3 velocity)
+    {
+        if (impulseSource == null || !CanRenderVisuals() || velocity.sqrMagnitude < 0.00001f) return;
+        impulseSource.GenerateImpulseWithVelocity(velocity);
+    }
+
+    private static void StartMountedLoop(ref Transform loopRoot, ref ParticleSystem[] systems, GameObject prefab, Transform parent, Vector3 worldPos, Quaternion worldRot)
+    {
+        if (prefab == null || !CanRenderVisuals()) return;
+        if (loopRoot == null)
+        {
+            GameObject fx = Instantiate(prefab, worldPos, worldRot, parent);
+            loopRoot = fx.transform;
+            systems = fx.GetComponentsInChildren<ParticleSystem>(true);
+        }
+        else
+        {
+            loopRoot.SetPositionAndRotation(worldPos, worldRot);
+        }
+        SetParticlesPlaying(systems, true);
+    }
+
+    private static void StopMountedLoop(ParticleSystem[] systems)
+    {
+        SetParticlesPlaying(systems, false);
+    }
+
+    private static void SetParticlesPlaying(ParticleSystem[] systems, bool play)
+    {
+        if (systems == null) return;
+        for (int i = 0; i < systems.Length; i++)
+        {
+            if (systems[i] == null) continue;
+            if (play) systems[i].Play(true);
+            else systems[i].Stop(true, ParticleSystemStopBehavior.StopEmitting);
+        }
+    }
+
     private static void SpawnTransientVfx(GameObject prefab, Vector3 position, float scale, float lifetime)
+    {
+        SpawnTransientVfx(prefab, position, Quaternion.identity, scale, lifetime);
+    }
+
+    private static void SpawnTransientVfx(GameObject prefab, Vector3 position, Quaternion rotation, float scale, float lifetime)
     {
         if (prefab == null || !CanRenderVisuals()) return;
 
-        GameObject fx = Instantiate(prefab, position, Quaternion.identity);
+        GameObject fx = Instantiate(prefab, position, rotation);
         if (scale > 0.01f && !Mathf.Approximately(scale, 1f))
         {
             fx.transform.localScale = Vector3.one * scale;

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Cinemachine;
 using Scavenger.Audio;
 using Unity.Netcode;
 using UnityEngine;
@@ -9,6 +10,8 @@ using UnityEngine;
 [DisallowMultipleComponent]
 public class BossSkillVfxBridge : NetworkBehaviour
 {
+    private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
+
     private struct TimedTelegraph
     {
         public SectorIndicator Indicator;
@@ -19,21 +22,57 @@ public class BossSkillVfxBridge : NetworkBehaviour
     [SerializeField, ColorUsage(true, true)] private Color hostileBorderColor = new Color(1.85f, 0.22f, 0.14f, 0.96f);
     [SerializeField] private Color hostileFillColor = new Color(1.0f, 0.18f, 0.12f, 0.22f);
 
+    [Header("Impact & Shake")]
+    [SerializeField] private GameObject slamImpactPrefab;
+    [SerializeField] private CinemachineImpulseSource impulseSource;
+    [SerializeField] private Vector3 slamImpactShake = new Vector3(0.12f, -0.60f, 0.12f);
+    [SerializeField] private Vector3 brakeShake = new Vector3(0.08f, -0.28f, 0.08f);
+    [SerializeField] private Vector3 wallHitShake = new Vector3(0.18f, -0.45f, 0.18f);
+    [SerializeField] private Vector3 missileImpactShake = new Vector3(0.06f, -0.18f, 0.06f);
+
     [Header("Booster Thruster VFX")]
     [SerializeField] private Transform[] boosterNozzlePoints;
-    [SerializeField] private SoundKey boosterIgniteSound = SoundKey.GrenadeLauncherFire;
-    [SerializeField] private SoundKey boosterLoopSound = SoundKey.BoarCharge;
-    [SerializeField] private SoundKey boosterBrakeSound = SoundKey.BoarStomp;
+    [SerializeField] private GameObject boosterJetPrefab;
+    [SerializeField] private GameObject boosterPrepPrefab;
+    [SerializeField] private GameObject brakeSparksPrefab;
+    [SerializeField] private Transform brakeVfxPoint;
+    [SerializeField] private SoundKey boosterIgniteSound = SoundKey.BossRobotBoosterIgnite;
+    [SerializeField] private SoundKey boosterLoopSound = SoundKey.BossRobotBoosterLoop;
+    [SerializeField] private SoundKey boosterBrakeSound = SoundKey.BossRobotBoosterBrake;
+
+    [Header("Gatling VFX")]
+    [SerializeField] private Transform gatlingFirePoint;
+    [SerializeField] private Transform gatlingEjectPoint;
+    [SerializeField] private Renderer gatlingBarrelRenderer;
+    [SerializeField] private GameObject gatlingMuzzlePrefab;
+    [SerializeField] private GameObject gatlingShellPrefab;
+    [SerializeField, ColorUsage(true, true)] private Color barrelHeatColor = new Color(0.50f, 0.12f, 0.02f, 1f);
+    [SerializeField, Min(0.05f)] private float barrelHeatUpRate = 0.45f;
+    [SerializeField, Min(0.05f)] private float barrelCoolDownRate = 0.35f;
+
+    [Header("Missile VFX")]
+    [SerializeField] private GameObject missileLaunchPrefab;
+    [SerializeField] private Material missileSmokeMaterial;
 
     private readonly List<TimedTelegraph> _activeTelegraphs = new List<TimedTelegraph>();
-    private readonly List<ParticleSystem> _boosterParticles = new List<ParticleSystem>();
-    private Material _boosterParticleMat;
+    private readonly List<ParticleSystem[]> _boosterParticleGroups = new List<ParticleSystem[]>();
+    private ParticleSystem[] _gatlingMuzzleSystems;
+    private ParticleSystem[] _gatlingShellSystems;
+    private MaterialPropertyBlock _barrelMpb;
     private SoundHandle _boosterLoopHandle;
+    private float _barrelHeat;
+    private float _appliedBarrelHeat = -1f;
     private bool _boosterActive;
+    private bool _gatlingFiring;
 
     private static bool CanRenderClientVisuals()
     {
         return !Application.isBatchMode && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null;
+    }
+
+    private void Awake()
+    {
+        if (impulseSource == null) impulseSource = GetComponent<CinemachineImpulseSource>();
     }
 
     public void ShowCircleTelegraph(Vector3 center, float radius, float duration)
@@ -70,10 +109,22 @@ public class BossSkillVfxBridge : NetworkBehaviour
             explosionRadius, launchSound, impactSound);
     }
 
-    public void SetBoosterThrustersActive(bool active, bool playBrakeSound = false)
+    public void PlayBoosterPrepEffect()
     {
         if (!IsSpawned || !IsServer) return;
-        SetBoosterThrustersActiveClientRpc(active, playBrakeSound);
+        PlayBoosterPrepEffectClientRpc();
+    }
+
+    public void SetBoosterThrustersActive(bool active, bool playBrakeSound = false, bool hitObstacle = false)
+    {
+        if (!IsSpawned || !IsServer) return;
+        SetBoosterThrustersActiveClientRpc(active, playBrakeSound, hitObstacle);
+    }
+
+    public void SetGatlingFiringActive(bool active)
+    {
+        if (!IsSpawned || !IsServer) return;
+        SetGatlingFiringActiveClientRpc(active);
     }
 
     [ClientRpc]
@@ -111,12 +162,9 @@ public class BossSkillVfxBridge : NetworkBehaviour
             SoundManager.PlayAt(soundKey, position);
         }
 
-        if (explosionEffectPrefab != null)
-        {
-            GameObject fx = Instantiate(explosionEffectPrefab, position, Quaternion.identity);
-            if (scale > 0.01f) fx.transform.localScale = Vector3.one * scale;
-            Destroy(fx, 2.5f);
-        }
+        GameObject prefabToSpawn = slamImpactPrefab != null ? slamImpactPrefab : explosionEffectPrefab;
+        SpawnOneShotVfx(prefabToSpawn, position, Quaternion.identity, scale, 2.5f);
+        EmitImpulseAt(position, slamImpactShake);
     }
 
     [ClientRpc]
@@ -137,6 +185,11 @@ public class BossSkillVfxBridge : NetworkBehaviour
             SoundManager.PlayAt(launchSound, startPos);
         }
 
+        if (missileLaunchPrefab != null)
+        {
+            SpawnOneShotVfx(missileLaunchPrefab, startPos, Quaternion.LookRotation(Vector3.up), 1f, 1.5f);
+        }
+
         BossMissileVisual.Spawn(
             startPos,
             targetPos,
@@ -147,16 +200,40 @@ public class BossSkillVfxBridge : NetworkBehaviour
             hostileBorderColor,
             hostileFillColor,
             explosionEffectPrefab,
-            impactSound);
+            impactSound,
+            missileSmokeMaterial,
+            impulseSource,
+            missileImpactShake);
     }
 
     [ClientRpc]
-    private void SetBoosterThrustersActiveClientRpc(bool active, bool playBrakeSound)
+    private void PlayBoosterPrepEffectClientRpc()
     {
-        SetBoosterThrustersLocal(active, playBrakeSound);
+        if (!CanRenderClientVisuals() || boosterPrepPrefab == null || boosterNozzlePoints == null) return;
+
+        for (int i = 0; i < boosterNozzlePoints.Length; i++)
+        {
+            Transform nozzle = boosterNozzlePoints[i];
+            if (nozzle != null)
+            {
+                SpawnOneShotVfx(boosterPrepPrefab, nozzle.position, nozzle.rotation, 1f, 1.5f);
+            }
+        }
     }
 
-    private void SetBoosterThrustersLocal(bool active, bool playBrakeSound)
+    [ClientRpc]
+    private void SetBoosterThrustersActiveClientRpc(bool active, bool playBrakeSound, bool hitObstacle)
+    {
+        SetBoosterThrustersLocal(active, playBrakeSound, hitObstacle);
+    }
+
+    [ClientRpc]
+    private void SetGatlingFiringActiveClientRpc(bool active)
+    {
+        SetGatlingFiringLocal(active);
+    }
+
+    private void SetBoosterThrustersLocal(bool active, bool playBrakeSound, bool hitObstacle)
     {
         _boosterActive = active;
 
@@ -164,10 +241,10 @@ public class BossSkillVfxBridge : NetworkBehaviour
         {
             if (CanRenderClientVisuals())
             {
-                EnsureBoosterParticles();
-                for (int i = 0; i < _boosterParticles.Count; i++)
+                EnsureBoosterParticleGroups();
+                for (int i = 0; i < _boosterParticleGroups.Count; i++)
                 {
-                    if (_boosterParticles[i] != null) _boosterParticles[i].Play();
+                    SetParticleGroupPlaying(_boosterParticleGroups[i], true);
                 }
             }
 
@@ -179,88 +256,94 @@ public class BossSkillVfxBridge : NetworkBehaviour
             {
                 _boosterLoopHandle = SoundManager.PlayLoopAttached(boosterLoopSound, transform);
             }
+            return;
         }
-        else
+
+        for (int i = 0; i < _boosterParticleGroups.Count; i++)
         {
-            for (int i = 0; i < _boosterParticles.Count; i++)
-            {
-                if (_boosterParticles[i] != null)
-                {
-                    _boosterParticles[i].Stop(true, ParticleSystemStopBehavior.StopEmitting);
-                }
-            }
-
-            _boosterLoopHandle?.Stop();
-            _boosterLoopHandle = null;
-
-            if (playBrakeSound && boosterBrakeSound != SoundKey.None)
-            {
-                SoundManager.PlayAt(boosterBrakeSound, transform.position);
-            }
+            SetParticleGroupPlaying(_boosterParticleGroups[i], false);
         }
+
+        _boosterLoopHandle?.Stop();
+        _boosterLoopHandle = null;
+
+        if (!playBrakeSound) return;
+
+        if (boosterBrakeSound != SoundKey.None)
+        {
+            SoundManager.PlayAt(boosterBrakeSound, transform.position);
+        }
+
+        if (!CanRenderClientVisuals()) return;
+
+        if (brakeSparksPrefab != null)
+        {
+            Vector3 sparkPos;
+            Quaternion sparkRot;
+            if (hitObstacle)
+            {
+                sparkPos = transform.position + transform.forward * 1.6f + Vector3.up * 1.1f;
+                sparkRot = Quaternion.LookRotation((-transform.forward + Vector3.up * 0.35f).normalized);
+            }
+            else
+            {
+                Vector3 anchor = brakeVfxPoint != null ? brakeVfxPoint.position : transform.position;
+                sparkPos = new Vector3(anchor.x, transform.position.y + 0.08f, anchor.z);
+                sparkRot = Quaternion.LookRotation((transform.forward + Vector3.up * 0.25f).normalized);
+            }
+            SpawnOneShotVfx(brakeSparksPrefab, sparkPos, sparkRot, hitObstacle ? 1.25f : 1f, 1.5f);
+        }
+
+        EmitImpulseAt(transform.position, hitObstacle ? wallHitShake : brakeShake);
     }
 
-    private void EnsureBoosterParticles()
+    private void SetGatlingFiringLocal(bool active)
     {
-        if (_boosterParticles.Count > 0 || boosterNozzlePoints == null || boosterNozzlePoints.Length == 0) return;
+        _gatlingFiring = active;
+        if (!CanRenderClientVisuals() && active) return;
 
-        if (_boosterParticleMat == null)
+        if (active)
         {
-            Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
-            if (shader == null) shader = Shader.Find("Sprites/Default");
-            if (shader != null)
+            if (_gatlingMuzzleSystems == null && gatlingMuzzlePrefab != null && gatlingFirePoint != null)
             {
-                _boosterParticleMat = new Material(shader) { name = "BoosterJetParticle_Mat" };
+                _gatlingMuzzleSystems = InstantiateLoopingGroup(gatlingMuzzlePrefab, gatlingFirePoint);
+            }
+            if (_gatlingShellSystems == null && gatlingShellPrefab != null && gatlingEjectPoint != null)
+            {
+                _gatlingShellSystems = InstantiateLoopingGroup(gatlingShellPrefab, gatlingEjectPoint);
             }
         }
+
+        SetParticleGroupPlaying(_gatlingMuzzleSystems, active);
+        SetParticleGroupPlaying(_gatlingShellSystems, active);
+    }
+
+    private void EnsureBoosterParticleGroups()
+    {
+        if (_boosterParticleGroups.Count > 0 || boosterJetPrefab == null || boosterNozzlePoints == null) return;
 
         for (int i = 0; i < boosterNozzlePoints.Length; i++)
         {
             Transform anchor = boosterNozzlePoints[i];
             if (anchor == null) continue;
+            _boosterParticleGroups.Add(InstantiateLoopingGroup(boosterJetPrefab, anchor));
+        }
+    }
 
-            GameObject fxGo = new GameObject("BoosterJetFX");
-            fxGo.transform.SetParent(anchor, false);
+    private static ParticleSystem[] InstantiateLoopingGroup(GameObject prefab, Transform parent)
+    {
+        GameObject fxGo = Instantiate(prefab, parent, false);
+        return fxGo.GetComponentsInChildren<ParticleSystem>(true);
+    }
 
-            ParticleSystem ps = fxGo.AddComponent<ParticleSystem>();
-            var main = ps.main;
-            main.playOnAwake = false;
-            main.loop = true;
-            main.duration = 1f;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.16f, 0.26f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(7.5f, 11.5f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.30f, 0.52f);
-            main.startColor = new ParticleSystem.MinMaxGradient(
-                new Color(1.0f, 0.72f, 0.22f, 0.95f),
-                new Color(0.95f, 0.32f, 0.08f, 0.85f));
-            main.simulationSpace = ParticleSystemSimulationSpace.World;
-            main.maxParticles = 64;
-
-            var emission = ps.emission;
-            emission.rateOverTime = 55f;
-
-            var shape = ps.shape;
-            shape.enabled = true;
-            shape.shapeType = ParticleSystemShapeType.Cone;
-            shape.angle = 12f;
-            shape.radius = 0.14f;
-
-            var sizeOverLife = ps.sizeOverLifetime;
-            sizeOverLife.enabled = true;
-            sizeOverLife.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
-                new Keyframe(0f, 0.85f),
-                new Keyframe(0.35f, 1.15f),
-                new Keyframe(1f, 0.1f)));
-
-            ParticleSystemRenderer pr = fxGo.GetComponent<ParticleSystemRenderer>();
-            if (pr != null)
-            {
-                pr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                pr.receiveShadows = false;
-                if (_boosterParticleMat != null) pr.sharedMaterial = _boosterParticleMat;
-            }
-
-            _boosterParticles.Add(ps);
+    private static void SetParticleGroupPlaying(ParticleSystem[] group, bool play)
+    {
+        if (group == null) return;
+        for (int i = 0; i < group.Length; i++)
+        {
+            if (group[i] == null) continue;
+            if (play) group[i].Play(true);
+            else group[i].Stop(true, ParticleSystemStopBehavior.StopEmitting);
         }
     }
 
@@ -275,6 +358,49 @@ public class BossSkillVfxBridge : NetworkBehaviour
                 _activeTelegraphs.RemoveAt(i);
             }
         }
+
+        UpdateBarrelHeat();
+    }
+
+    private void UpdateBarrelHeat()
+    {
+        if (gatlingBarrelRenderer == null || !CanRenderClientVisuals()) return;
+
+        float target = _gatlingFiring ? 1f : 0f;
+        float rate = _gatlingFiring ? barrelHeatUpRate : barrelCoolDownRate;
+        _barrelHeat = Mathf.MoveTowards(_barrelHeat, target, rate * Time.deltaTime);
+
+        if (Mathf.Approximately(_barrelHeat, _appliedBarrelHeat)) return;
+        ApplyBarrelHeat(_barrelHeat);
+    }
+
+    private void ApplyBarrelHeat(float heat)
+    {
+        _appliedBarrelHeat = heat;
+        if (gatlingBarrelRenderer == null || !CanRenderClientVisuals()) return;
+
+        if (_barrelMpb == null) _barrelMpb = new MaterialPropertyBlock();
+        gatlingBarrelRenderer.GetPropertyBlock(_barrelMpb);
+        _barrelMpb.SetColor(EmissionColorId, barrelHeatColor * heat);
+        gatlingBarrelRenderer.SetPropertyBlock(_barrelMpb);
+    }
+
+    private void EmitImpulseAt(Vector3 position, Vector3 velocity)
+    {
+        if (impulseSource == null || !CanRenderClientVisuals() || velocity.sqrMagnitude < 0.00001f) return;
+        impulseSource.GenerateImpulseAtPositionWithVelocity(position, velocity);
+    }
+
+    private static void SpawnOneShotVfx(GameObject prefab, Vector3 position, Quaternion rotation, float scale, float lifetime)
+    {
+        if (prefab == null || !CanRenderClientVisuals()) return;
+
+        GameObject fx = Instantiate(prefab, position, rotation);
+        if (scale > 0.01f && !Mathf.Approximately(scale, 1f))
+        {
+            fx.transform.localScale = Vector3.one * scale;
+        }
+        Destroy(fx, lifetime);
     }
 
     private void ClearAllTelegraphs()
@@ -289,28 +415,30 @@ public class BossSkillVfxBridge : NetworkBehaviour
         _activeTelegraphs.Clear();
     }
 
-    public override void OnNetworkDespawn()
+    private void CleanupTransientStates()
     {
         ClearAllTelegraphs();
-        if (_boosterActive || _boosterLoopHandle != null) SetBoosterThrustersLocal(false, false);
+        if (_boosterActive || _boosterLoopHandle != null) SetBoosterThrustersLocal(false, false, false);
+        if (_gatlingFiring) SetGatlingFiringLocal(false);
+        _barrelHeat = 0f;
+        ApplyBarrelHeat(0f);
+    }
+
+    public override void OnNetworkDespawn()
+    {
+        CleanupTransientStates();
         base.OnNetworkDespawn();
     }
 
     private void OnDisable()
     {
-        ClearAllTelegraphs();
-        if (_boosterActive || _boosterLoopHandle != null) SetBoosterThrustersLocal(false, false);
+        CleanupTransientStates();
     }
 
     public override void OnDestroy()
     {
         _boosterLoopHandle?.Stop();
         _boosterLoopHandle = null;
-        if (_boosterParticleMat != null)
-        {
-            Destroy(_boosterParticleMat);
-            _boosterParticleMat = null;
-        }
         base.OnDestroy();
     }
 }
