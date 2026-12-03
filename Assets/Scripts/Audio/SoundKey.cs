@@ -47,6 +47,15 @@ namespace Scavenger.Audio
         EnemyDeath = 38,
         UIPopupOpen = 39,
         LevelUpCelebration = 40,
-        UIEquip = 41
+        UIEquip = 41,
+        BossRobotCoreWake = 42,
+        BossRobotMechLatch = 43,
+        BossRobotEyeBoot = 44,
+        BossRobotStomp = 45,
+        BossRobotBoosterIgnite = 46,
+        BossRobotBoosterLoop = 47,
+        BossRobotBoosterBrake = 48,
+        BossRobotMissileLaunch = 49,
+        BossRobotGroggy = 50
     }
 }

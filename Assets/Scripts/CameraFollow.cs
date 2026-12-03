@@ -170,7 +170,14 @@ public class CameraFollow : MonoBehaviour
         }
 
         // CameraUpdatedEvent는 최종 위치, 회전, 렌즈와 블렌드 적용 후 호출됩니다.
-        Vector3 focus = SoundListenerFocus.Calculate(_camera, _playerController.transform.position);
+        // 시네마틱 카메라 활성(또는 진입 블렌드) 중에는 연출 카메라 위치를 감쇠 기준점으로 사용합니다.
+        bool useCinematicFocus = _virtualCamera != null
+            && (!brain.IsLive(_virtualCamera)
+                || (brain.ActiveVirtualCamera != null
+                    && !ReferenceEquals(brain.ActiveVirtualCamera, _virtualCamera)));
+        Vector3 focus = useCinematicFocus
+            ? _camera.transform.position
+            : SoundListenerFocus.Calculate(_camera, _playerController.transform.position);
         SoundManager.SetWorldListener(_camera, focus);
     }
 
