@@ -74,17 +74,14 @@ namespace Scavenger.UI
 
             LocalizationManager.OnLanguageChanged += RefreshUI;
 
-            if (Scavenger.Network.NetworkPartyManager.Instance == null)
+            var partyManager = Scavenger.Network.NetworkPartyManager.EnsureInstance();
+            if (!partyManager.IsConnected)
             {
-                var partySessionObj = new GameObject("PartySession");
-                var partyManager = partySessionObj.AddComponent<Scavenger.Network.NetworkPartyManager>();
                 partyManager.Connect();
             }
 
-            if (Scavenger.Network.NetworkPartyManager.Instance != null)
-            {
-                Scavenger.Network.NetworkPartyManager.Instance.OnPartyMembersUpdated += RefreshUI;
-            }
+            partyManager.OnPartyMembersUpdated -= RefreshUI;
+            partyManager.OnPartyMembersUpdated += RefreshUI;
 
             RefreshUI();
         }
@@ -115,7 +112,7 @@ namespace Scavenger.UI
                 bool isMyReady = _isMyReady;
                 if (isMultiplay && Scavenger.Network.NetworkPartyManager.Instance.PartyMembers != null)
                 {
-                    var myInfo = Scavenger.Network.NetworkPartyManager.Instance.PartyMembers.Find(m => m.username == Scavenger.Network.NetworkAuthManager.Instance.Username);
+                    var myInfo = Scavenger.Network.NetworkPartyManager.Instance.PartyMembers.Find(Scavenger.Network.NetworkPartyManager.IsLocalUser);
                     if (myInfo != null)
                     {
                         isMyReady = myInfo.isReady;
@@ -127,7 +124,11 @@ namespace Scavenger.UI
 
             if (supportButtonObject != null)
             {
-                supportButtonObject.SetActive(!isMultiplay);
+                int partyCount = Scavenger.Network.NetworkPartyManager.HasInstance
+                    && Scavenger.Network.NetworkPartyManager.Instance.PartyMembers != null
+                    ? Scavenger.Network.NetworkPartyManager.Instance.PartyMembers.Count
+                    : 0;
+                supportButtonObject.SetActive(partyCount < 4);
             }
 
             // 2. 파티 멤버들의 덱 정보 갱신
@@ -151,7 +152,7 @@ namespace Scavenger.UI
                         var otherMembers = new List<Scavenger.Network.UserInfo>();
                         foreach (var m in partyMembers)
                         {
-                            if (m.username != Scavenger.Network.NetworkAuthManager.Instance.Username)
+                            if (!Scavenger.Network.NetworkPartyManager.IsLocalUser(m))
                             {
                                 otherMembers.Add(m);
                             }

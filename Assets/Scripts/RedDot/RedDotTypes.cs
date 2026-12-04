@@ -12,7 +12,8 @@ namespace Scavenger.RedDot
         Shop = 3,
         Mail = 4,
         Notice = 5,
-        Profile = 6
+        Profile = 6,
+        Friend = 7
     }
 
     public static class QuestRedDotGroup

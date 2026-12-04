@@ -38,6 +38,7 @@ namespace Scavenger.RedDot
         private UserDataManager _boundUserData;
         private StoryProgressManager _boundStoryProgress;
         private OutGameUIManager _boundOutGameUI;
+        private FriendManager _boundFriendManager;
 
         public IRedDotSeenStore SeenStore { get; private set; }
 
@@ -67,6 +68,7 @@ namespace Scavenger.RedDot
             RegisterEvaluator(new QuestRedDotEvaluator());
             RegisterEvaluator(new StoryRedDotEvaluator());
             RegisterEvaluator(new ShopRedDotEvaluator());
+            RegisterEvaluator(new FriendRedDotEvaluator());
             EnsureBound();
         }
 
@@ -140,6 +142,14 @@ namespace Scavenger.RedDot
                 _boundOutGameUI = targetUI;
                 if (_boundOutGameUI != null) _boundOutGameUI.OnOutGameRefreshed += HandleOutGameRefreshed;
             }
+
+            FriendManager friendManager = FriendManager.HasInstance ? FriendManager.Instance : null;
+            if (_boundFriendManager != friendManager)
+            {
+                if (_boundFriendManager != null) _boundFriendManager.OnOverviewUpdated -= HandleFriendOverviewChanged;
+                _boundFriendManager = friendManager;
+                if (_boundFriendManager != null) _boundFriendManager.OnOverviewUpdated += HandleFriendOverviewChanged;
+            }
         }
 
         private void UnbindSources()
@@ -169,6 +179,12 @@ namespace Scavenger.RedDot
             {
                 _boundOutGameUI.OnOutGameRefreshed -= HandleOutGameRefreshed;
                 _boundOutGameUI = null;
+            }
+
+            if (_boundFriendManager != null)
+            {
+                _boundFriendManager.OnOverviewUpdated -= HandleFriendOverviewChanged;
+                _boundFriendManager = null;
             }
         }
 
@@ -285,5 +301,7 @@ namespace Scavenger.RedDot
         private void HandleOutGameRefreshed() => RecalculateAll();
 
         private void HandleSeenStatesUpdated() => RecalculateAll();
+
+        private void HandleFriendOverviewChanged() => Recalculate(RedDotCategory.Friend);
     }
 }

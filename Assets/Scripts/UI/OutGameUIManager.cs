@@ -19,7 +19,8 @@ namespace Scavenger.UI
         QuestBoard,
         Setting,
         StorySelect,
-        Shop
+        Shop,
+        Friend
     }
 
     public enum OutGamePopupType
@@ -37,7 +38,8 @@ namespace Scavenger.UI
         DefaultInput,
         ProfileIcon,
         RewardClaim,
-        StoryUnlock
+        StoryUnlock,
+        PartyInvite
     }
 
     public class OutGameUIManager : MonoBehaviour
@@ -176,6 +178,7 @@ namespace Scavenger.UI
         [SerializeField] private GameObject settingPanelPrefab;
         [SerializeField] private GameObject storySelectPanelPrefab;
         [SerializeField] private GameObject shopPanelPrefab;
+        [SerializeField] private GameObject friendPanelPrefab;
 
         [Header("Popup Prefabs")]
         [SerializeField] private GameObject characterSelectPopupPrefab;
@@ -192,6 +195,7 @@ namespace Scavenger.UI
         [SerializeField] private GameObject profileIconPopupPrefab;
         [SerializeField] private GameObject rewardClaimPopupPrefab;
         [SerializeField] private GameObject storyUnlockPopupPrefab;
+        [SerializeField] private GameObject partyInvitePopupPrefab;
 
         // [Header("Persistent UI")]
         // [SerializeField] private GameObject persistentPartyListUI; // 파티 리스트 패널
@@ -228,7 +232,16 @@ namespace Scavenger.UI
         private void Awake()
         {
             if (Instance == null) Instance = this;
-            else Destroy(gameObject);
+            else
+            {
+                Destroy(gameObject);
+                return;
+            }
+
+            if (GetComponent<PartyInviteController>() == null)
+            {
+                gameObject.AddComponent<PartyInviteController>();
+            }
         }
 
         private void OnDestroy()
@@ -276,9 +289,11 @@ namespace Scavenger.UI
         {
             CompleteActivePanelTransitionImmediate();
 
-            if (!IsPartyScope(panelType))
+            if (!IsPartyScope(panelType)
+                && Scavenger.Network.NetworkPartyManager.HasInstance
+                && Scavenger.Network.NetworkPartyManager.Instance.IsMultiplay)
             {
-                Scavenger.Network.NetworkPartyManager.Instance?.LeavePartyAndDestroy();
+                _ = Scavenger.Network.NetworkPartyManager.Instance.LeavePartyAsync();
             }
 
             bool hasActiveOutgoing = _cachedPanels.TryGetValue(_currentPanelType, out GameObject outgoingPanel)
@@ -803,9 +818,11 @@ namespace Scavenger.UI
                 {
                     _currentPanelType = previousPanelType;
 
-                    if (!IsPartyScope(previousPanelType))
+                    if (!IsPartyScope(previousPanelType)
+                        && Scavenger.Network.NetworkPartyManager.HasInstance
+                        && Scavenger.Network.NetworkPartyManager.Instance.IsMultiplay)
                     {
-                        Scavenger.Network.NetworkPartyManager.Instance?.LeavePartyAndDestroy();
+                        _ = Scavenger.Network.NetworkPartyManager.Instance.LeavePartyAsync();
                     }
 
                     // 1) 직전 패널을 밑에 즉시 불투명 상태로 활성화
@@ -958,6 +975,10 @@ namespace Scavenger.UI
                     if (shopPanelPrefab == null)
                         shopPanelPrefab = Resources.Load<GameObject>("UIPrefabs/Panels/ShopPanel");
                     return shopPanelPrefab;
+                case OutGamePanelType.Friend:
+                    if (friendPanelPrefab == null)
+                        friendPanelPrefab = Resources.Load<GameObject>("UIPrefabs/Panels/FriendPanel");
+                    return friendPanelPrefab;
             }
             return null;
         }
@@ -1022,6 +1043,24 @@ namespace Scavenger.UI
         private void HandleMainLobbyReady(bool isReturnFromOtherPanel)
         {
             TryClaimPendingRewardsOnLobbyReady();
+
+            var auth = Scavenger.Network.NetworkAuthManager.Instance;
+            if (auth != null && !string.IsNullOrEmpty(auth.AuthToken))
+            {
+                var partyManager = Scavenger.Network.NetworkPartyManager.EnsureInstance();
+                if (!partyManager.IsConnected)
+                {
+                    partyManager.Connect();
+                }
+
+                var friendManager = FriendManager.EnsureInstance();
+                friendManager.BindPartyHub();
+                if (!friendManager.HasLoadedOverview)
+                {
+                    friendManager.RefreshOverview(showLoading: false, showErrorToast: false);
+                }
+                Scavenger.RedDot.RedDotManager.Instance.EnsureBound(this);
+            }
 
             if (isReturnFromOtherPanel
                 || (UserDataManager.Instance != null && UserDataManager.Instance.IsInitialDataLoaded))
@@ -1106,6 +1145,10 @@ namespace Scavenger.UI
                     if (storyUnlockPopupPrefab == null)
                         storyUnlockPopupPrefab = Resources.Load<GameObject>("UIPrefabs/Popups/StoryUnlockPopup");
                     return storyUnlockPopupPrefab;
+                case OutGamePopupType.PartyInvite:
+                    if (partyInvitePopupPrefab == null)
+                        partyInvitePopupPrefab = Resources.Load<GameObject>("UIPrefabs/Popups/PartyInvitePopup");
+                    return partyInvitePopupPrefab;
             }
             return null;
         }
@@ -1121,6 +1164,15 @@ namespace Scavenger.UI
                     selectPanel.SetStageTypeForNextOpen(SelectedStageType);
                 }
             });
+        }
+
+        public void OpenStageInfo(int stageId, StageType stageType)
+        {
+            if (stageType != StageType.None)
+            {
+                SelectedStageType = stageType;
+            }
+            OpenStageInfo(stageId);
         }
 
         public void OpenStageInfo(int stageId)

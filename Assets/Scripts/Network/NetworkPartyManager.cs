@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.SignalR.Client;
+using Scavenger.Network.DTOs;
 using UnityEngine;
 
 namespace Scavenger.Network
@@ -28,18 +29,55 @@ namespace Scavenger.Network
     public class NetworkPartyManager : MonoBehaviour
     {
         public static NetworkPartyManager Instance { get; private set; }
+        public static bool HasInstance => Instance != null;
 
         private HubConnection _hubConnection;
+        private bool _isConnecting;
 
         public List<UserInfo> OnlineUsers { get; private set; } = new List<UserInfo>();
         public List<UserInfo> PartyMembers { get; private set; } = new List<UserInfo>();
-        
+
+        public bool IsConnected => _hubConnection != null && _hubConnection.State == HubConnectionState.Connected;
         public bool IsMultiplay => PartyMembers != null && PartyMembers.Count > 0;
 
         public event Action OnOnlineUsersUpdated;
         public event Action OnPartyMembersUpdated;
         public event Action<string, int, string> OnGameStartBroadcasted;
         public event Action<string> OnHostGameStartBroadcasted;
+        public event Action<PartyInviteDto> OnPartyInviteReceived;
+        public event Action<PartyInviteAcceptedDto> OnPartyInviteAccepted;
+        public event Action<PartyInviteDeclinedDto> OnPartyInviteDeclined;
+        public event Action<FriendStateChangedDto> OnFriendStateChanged;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            Instance = null;
+        }
+
+        public static NetworkPartyManager EnsureInstance()
+        {
+            if (Instance != null) return Instance;
+
+            var existing = FindFirstObjectByType<NetworkPartyManager>();
+            if (existing != null)
+            {
+                Instance = existing;
+                return Instance;
+            }
+
+            var partySessionObj = new GameObject("PartySession");
+            Instance = partySessionObj.AddComponent<NetworkPartyManager>();
+            return Instance;
+        }
+
+        public static bool IsLocalUser(UserInfo user)
+        {
+            if (user == null || NetworkAuthManager.Instance == null) return false;
+            int myUserId = NetworkAuthManager.Instance.UserId;
+            if (user.id > 0 && myUserId > 0) return user.id == myUserId;
+            return !string.IsNullOrEmpty(user.username) && user.username == NetworkAuthManager.Instance.Username;
+        }
 
         private void Awake()
         {
@@ -48,7 +86,7 @@ namespace Scavenger.Network
                 Instance = this;
                 DontDestroyOnLoad(gameObject);
             }
-            else
+            else if (Instance != this)
             {
                 Destroy(gameObject);
             }
@@ -56,7 +94,10 @@ namespace Scavenger.Network
 
         private void Start()
         {
-            // 수동으로 접속(Connect)을 호출하도록 변경됨
+            if (FriendManager.HasInstance)
+            {
+                FriendManager.Instance.BindPartyHub();
+            }
         }
 
         private void OnDestroy()
@@ -64,58 +105,99 @@ namespace Scavenger.Network
             if (_hubConnection != null)
             {
                 _ = _hubConnection.StopAsync();
+                _hubConnection = null;
+            }
+
+            if (Instance == this)
+            {
+                Instance = null;
             }
         }
 
         public async void Connect()
         {
-            if (_hubConnection != null && _hubConnection.State != HubConnectionState.Disconnected)
+            var auth = NetworkAuthManager.Instance;
+            if (auth == null || string.IsNullOrEmpty(auth.AuthToken))
+            {
+                Debug.Log("[Party] 인증 토큰이 없어 파티 허브 연결을 건너뜁니다.");
+                return;
+            }
+
+            if (_isConnecting || (_hubConnection != null && _hubConnection.State != HubConnectionState.Disconnected))
             {
                 Debug.Log("[Party] 이미 연결되어 있거나 연결 중입니다.");
                 return;
             }
 
-            string url = NetworkAuthManager.Instance.ServerUrl + "/partyHub";
+            _isConnecting = true;
+            string url = auth.ServerUrl + "/partyHub";
 
             _hubConnection = new HubConnectionBuilder()
                 .WithUrl(url, options =>
                 {
-                    options.AccessTokenProvider = () => Task.FromResult(NetworkAuthManager.Instance.AuthToken);
+                    options.AccessTokenProvider = () => Task.FromResult(NetworkAuthManager.Instance != null ? NetworkAuthManager.Instance.AuthToken : string.Empty);
                 })
+                .WithAutomaticReconnect()
                 .Build();
 
-            // 디버깅 및 안전한 파싱: 원시 데이터로 받아서 Unity JsonUtility로 직접 파싱
-            _hubConnection.On<object>("UpdateOnlineUsers", (rawData) =>
+            RegisterHubHandlers(_hubConnection);
+
+            try
+            {
+                Debug.Log($"[Party] 파티 허브({url})에 연결 시도 중...");
+                await _hubConnection.StartAsync();
+                Debug.Log("[Party] 파티 허브(서버)에 연결 성공!");
+
+                if (FriendManager.HasInstance)
+                {
+                    FriendManager.Instance.BindPartyHub();
+                    FriendManager.Instance.RefreshOverview(showLoading: false, showErrorToast: false);
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[Party] 파티 허브 연결 실패!!! 상세 에러: {ex}");
+            }
+            finally
+            {
+                _isConnecting = false;
+            }
+        }
+
+        private void RegisterHubHandlers(HubConnection connection)
+        {
+            connection.Reconnected += _ =>
+            {
+                UnityMainThreadDispatcher.Enqueue(() =>
+                {
+                    if (FriendManager.HasInstance)
+                    {
+                        FriendManager.Instance.RefreshOverview(showLoading: false, showErrorToast: false);
+                    }
+                });
+                return Task.CompletedTask;
+            };
+
+            connection.On<object>("UpdateOnlineUsers", rawData =>
             {
                 UnityMainThreadDispatcher.Enqueue(() =>
                 {
                     try
                     {
                         string rawString = rawData?.ToString();
-                        // JsonUtility는 최상위 배열을 지원하지 않으므로 Wrapper 형태로 감싸서 파싱
                         string wrappedJson = $"{{\"items\":{rawString}}}";
                         var wrapper = JsonUtility.FromJson<UserInfoListWrapper>(wrappedJson);
-                        
-                        var users = wrapper?.items ?? new List<UserInfo>();
-
-                        Debug.Log($"[Party] JsonUtility 파싱 완료! 총 {users.Count}명");
-                        if (users.Count > 0)
-                        {
-                            Debug.Log($"[Party] 첫 번째 유저 정보 - Name: {users[0].username}, ConnID: {users[0].connectionId}");
-                        }
-                        
-                        OnlineUsers = users;
+                        OnlineUsers = wrapper?.items ?? new List<UserInfo>();
                         OnOnlineUsersUpdated?.Invoke();
                     }
                     catch (Exception ex)
                     {
-                        Debug.LogError($"[Party] JSON 파싱 에러: {ex.Message}");
+                        Debug.LogError($"[Party] 온라인 친구 파싱 에러: {ex.Message}");
                     }
                 });
             });
 
-            // 서버에서 "UpdatePartyMembers" 브로드캐스트가 올 때 실행됨
-            _hubConnection.On<object>("UpdatePartyMembers", (rawData) =>
+            connection.On<object>("UpdatePartyMembers", rawData =>
             {
                 UnityMainThreadDispatcher.Enqueue(() =>
                 {
@@ -134,50 +216,160 @@ namespace Scavenger.Network
                 });
             });
 
-            // 서버에서 "OnGameStart" 브로드캐스트가 올 때 실행됨
-            _hubConnection.On<string, int, string>("OnGameStart", (ip, port, matchToken) =>
+            connection.On<string, int, string>("OnGameStart", (ip, port, matchToken) =>
+            {
+                UnityMainThreadDispatcher.Enqueue(() => OnGameStartBroadcasted?.Invoke(ip, port, matchToken));
+            });
+
+            connection.On<string>("OnHostGameStart", matchToken =>
+            {
+                UnityMainThreadDispatcher.Enqueue(() => OnHostGameStartBroadcasted?.Invoke(matchToken));
+            });
+
+            connection.On<object>("OnPartyInviteReceived", rawData =>
             {
                 UnityMainThreadDispatcher.Enqueue(() =>
                 {
-                    OnGameStartBroadcasted?.Invoke(ip, port, matchToken);
+                    var invite = ParseJsonObject<PartyInviteDto>(rawData, "OnPartyInviteReceived");
+                    if (invite != null && !string.IsNullOrEmpty(invite.inviteId))
+                    {
+                        OnPartyInviteReceived?.Invoke(invite);
+                    }
                 });
             });
 
-            // 서버에서 "OnHostGameStart" 브로드캐스트가 올 때 실행됨
-            _hubConnection.On<string>("OnHostGameStart", (matchToken) =>
+            connection.On<object>("OnPartyInviteAccepted", rawData =>
             {
                 UnityMainThreadDispatcher.Enqueue(() =>
                 {
-                    OnHostGameStartBroadcasted?.Invoke(matchToken);
+                    var accepted = ParseJsonObject<PartyInviteAcceptedDto>(rawData, "OnPartyInviteAccepted");
+                    if (accepted != null)
+                    {
+                        OnPartyInviteAccepted?.Invoke(accepted);
+                    }
                 });
             });
 
+            connection.On<object>("OnPartyInviteDeclined", rawData =>
+            {
+                UnityMainThreadDispatcher.Enqueue(() =>
+                {
+                    var declined = ParseJsonObject<PartyInviteDeclinedDto>(rawData, "OnPartyInviteDeclined");
+                    if (declined != null)
+                    {
+                        OnPartyInviteDeclined?.Invoke(declined);
+                    }
+                });
+            });
+
+            connection.On<object>("OnFriendStateChanged", rawData =>
+            {
+                UnityMainThreadDispatcher.Enqueue(() =>
+                {
+                    var changed = ParseJsonObject<FriendStateChangedDto>(rawData, "OnFriendStateChanged");
+                    if (changed != null)
+                    {
+                        OnFriendStateChanged?.Invoke(changed);
+                    }
+                });
+            });
+        }
+
+        private static T ParseJsonObject<T>(object rawData, string label) where T : class
+        {
+            if (rawData == null) return null;
             try
             {
-                Debug.Log($"[Party] 파티 허브({url})에 연결 시도 중...");
-                await _hubConnection.StartAsync();
-                Debug.Log("[Party] 파티 허브(서버)에 연결 성공!");
+                string rawString = rawData.ToString();
+                if (string.IsNullOrEmpty(rawString)) return null;
+                return JsonUtility.FromJson<T>(rawString);
             }
             catch (Exception ex)
             {
-                Debug.LogError($"[Party] 파티 허브 연결 실패!!! 상세 에러: {ex.ToString()}");
+                Debug.LogError($"[Party] {label} JSON 파싱 에러: {ex.Message}");
+                return null;
             }
         }
 
-        // 친구(타겟)를 파티에 즉시 초대(가입) 시키는 함수
-        public async void InviteToParty(string targetConnectionId)
+        public async void InviteToParty(
+            int targetUserId,
+            int stageId = 1,
+            int stageType = 0,
+            Action<PartyInviteResultDto> onResult = null)
         {
-            if (_hubConnection != null && _hubConnection.State == HubConnectionState.Connected)
+            if (!IsConnected)
             {
-                try
+                onResult?.Invoke(new PartyInviteResultDto
                 {
-                    await _hubConnection.InvokeAsync("InviteToParty", targetConnectionId);
-                    Debug.Log($"[Party] 초대 요청 완료: {targetConnectionId}");
-                }
-                catch (Exception ex)
+                    success = false,
+                    errorCode = PartyInviteErrorCode.NotConnected,
+                    message = "파티 서버에 연결되어 있지 않습니다.",
+                    targetUserId = targetUserId
+                });
+                return;
+            }
+
+            try
+            {
+                object rawResult = await _hubConnection.InvokeAsync<object>("InviteToParty", targetUserId, stageId, stageType);
+                var result = ParseJsonObject<PartyInviteResultDto>(rawResult, "InviteToParty") ?? new PartyInviteResultDto
                 {
-                    Debug.LogError($"[Party] 초대 실패: {ex.Message}");
-                }
+                    success = false,
+                    errorCode = PartyInviteErrorCode.None,
+                    message = "초대 응답을 처리하지 못했습니다.",
+                    targetUserId = targetUserId
+                };
+                onResult?.Invoke(result);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[Party] 초대 실패: {ex.Message}");
+                onResult?.Invoke(new PartyInviteResultDto
+                {
+                    success = false,
+                    errorCode = PartyInviteErrorCode.None,
+                    message = "파티 초대 전송 중 오류가 발생했습니다.",
+                    targetUserId = targetUserId
+                });
+            }
+        }
+
+        public async void RespondPartyInvite(string inviteId, bool accept, Action<PartyInviteResultDto> onResult = null)
+        {
+            if (!IsConnected)
+            {
+                onResult?.Invoke(new PartyInviteResultDto
+                {
+                    success = false,
+                    errorCode = PartyInviteErrorCode.NotConnected,
+                    message = "파티 서버에 연결되어 있지 않습니다.",
+                    inviteId = inviteId
+                });
+                return;
+            }
+
+            try
+            {
+                object rawResult = await _hubConnection.InvokeAsync<object>("RespondPartyInvite", inviteId, accept);
+                var result = ParseJsonObject<PartyInviteResultDto>(rawResult, "RespondPartyInvite") ?? new PartyInviteResultDto
+                {
+                    success = false,
+                    errorCode = PartyInviteErrorCode.None,
+                    message = "초대 응답을 처리하지 못했습니다.",
+                    inviteId = inviteId
+                };
+                onResult?.Invoke(result);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[Party] 초대 응답 실패: {ex.Message}");
+                onResult?.Invoke(new PartyInviteResultDto
+                {
+                    success = false,
+                    errorCode = PartyInviteErrorCode.None,
+                    message = "초대 응답 처리 중 오류가 발생했습니다.",
+                    inviteId = inviteId
+                });
             }
         }
 
@@ -198,7 +390,7 @@ namespace Scavenger.Network
             }
         }
 
-        // 파티를 떠날 때 호출하는 함수
+        // 파티를 떠날 때 호출하는 함수 (Hub 연결은 유지하고 현재 파티에서만 탈퇴)
         public async Task LeavePartyAsync()
         {
             if (_hubConnection != null && _hubConnection.State == HubConnectionState.Connected)
@@ -213,25 +405,83 @@ namespace Scavenger.Network
                     Debug.LogError($"[Party] 파티 떠나기 실패: {ex.Message}");
                 }
             }
+
+            if (this != null && PartyMembers.Count > 0)
+            {
+                PartyMembers.Clear();
+                OnPartyMembersUpdated?.Invoke();
+            }
         }
 
-        // 파티 스코프를 벗어날 때 호출되어 모든 상태를 정리하고 객체를 파괴하는 함수
+        // 로그아웃/계정 초기화 등에서 모든 상태를 정리하고 Hub 연결 및 객체를 종료하는 함수
         public async void LeavePartyAndDestroy()
         {
             await LeavePartyAsync();
-            
+
             // await 도중 오브젝트가 파괴되었는지 검사 (Unity C++ 객체 소멸 확인)
             if (this == null) return;
-            
+
             if (_hubConnection != null)
             {
-                await _hubConnection.StopAsync();
+                try
+                {
+                    await _hubConnection.StopAsync();
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"[Party] 허브 연결 종료 중 경고: {ex.Message}");
+                }
                 _hubConnection = null;
             }
 
-            if (this != null && gameObject != null)
+            if (this == null) return;
+
+            OnlineUsers.Clear();
+            PartyMembers.Clear();
+
+            if (Instance == this)
+            {
+                Instance = null;
+            }
+
+            if (gameObject != null)
             {
                 Destroy(gameObject);
+            }
+        }
+
+        public static string GetInviteErrorMessage(PartyInviteResultDto result)
+        {
+            if (result == null) return "파티 초대 처리에 실패했습니다.";
+
+            switch (result.errorCode)
+            {
+                case PartyInviteErrorCode.NotConnected:
+                    return "파티 서버에 연결되어 있지 않습니다.";
+                case PartyInviteErrorCode.InvalidTarget:
+                    return "초대할 수 없는 대상입니다.";
+                case PartyInviteErrorCode.NotFriends:
+                    return "친구만 파티에 초대할 수 있습니다.";
+                case PartyInviteErrorCode.TargetOffline:
+                    return "친구가 현재 오프라인 상태입니다.";
+                case PartyInviteErrorCode.TargetAlreadyInParty:
+                    return "친구가 이미 다른 파티에 참여 중입니다.";
+                case PartyInviteErrorCode.PartyFull:
+                    return "파티 정원(4명)이 가득 찼습니다.";
+                case PartyInviteErrorCode.AlreadyInvited:
+                    return "이미 파티 초대를 보냈습니다.";
+                case PartyInviteErrorCode.InviteNotFound:
+                    return "초대 정보를 찾을 수 없습니다.";
+                case PartyInviteErrorCode.InviteExpired:
+                    return "파티 초대가 만료되었습니다.";
+                case PartyInviteErrorCode.InviterUnavailable:
+                    return "초대한 플레이어를 찾을 수 없습니다.";
+                case PartyInviteErrorCode.AlreadyInParty:
+                    return "이미 다른 파티에 참여 중입니다.";
+                default:
+                    return !string.IsNullOrEmpty(result.message)
+                        ? result.message
+                        : "파티 초대 처리에 실패했습니다.";
             }
         }
 

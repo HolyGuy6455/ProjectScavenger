@@ -28,10 +28,9 @@ namespace Scavenger.UI
             _isReady = false;
             if (NetworkPartyManager.Instance != null &&
                 NetworkPartyManager.Instance.IsMultiplay &&
-                NetworkPartyManager.Instance.PartyMembers != null &&
-                NetworkAuthManager.Instance != null)
+                NetworkPartyManager.Instance.PartyMembers != null)
             {
-                var myInfo = NetworkPartyManager.Instance.PartyMembers.Find(m => m.username == NetworkAuthManager.Instance.Username);
+                var myInfo = NetworkPartyManager.Instance.PartyMembers.Find(NetworkPartyManager.IsLocalUser);
                 if (myInfo != null) _isReady = myInfo.isReady;
             }
 

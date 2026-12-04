@@ -87,6 +87,10 @@ namespace Scavenger.Network
         public void ResetGuestAccount()
         {
             NetworkPartyManager.Instance?.LeavePartyAndDestroy();
+            if (FriendManager.HasInstance)
+            {
+                FriendManager.Instance.ClearState();
+            }
             AuthToken = null;
             UserId = 0;
             Username = null;

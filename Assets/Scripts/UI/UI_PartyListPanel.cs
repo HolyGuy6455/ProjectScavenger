@@ -18,7 +18,7 @@ namespace Scavenger.UI
                 {
                     if (NetworkPartyManager.Instance != null)
                     {
-                        NetworkPartyManager.Instance.LeavePartyAndDestroy();
+                        _ = NetworkPartyManager.Instance.LeavePartyAsync();
                     }
                 });
             }

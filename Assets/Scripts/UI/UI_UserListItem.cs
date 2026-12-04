@@ -32,14 +32,25 @@ namespace Scavenger.UI
 
         private void OnInviteButtonClicked()
         {
-            if (_targetUser != null && NetworkPartyManager.Instance != null)
+            if (_targetUser == null || NetworkPartyManager.Instance == null) return;
+
+            int stageId = OutGameUIManager.Instance != null ? OutGameUIManager.Instance.SelectedStageId : 1;
+            int stageType = OutGameUIManager.Instance != null ? (int)OutGameUIManager.Instance.SelectedStageType : 0;
+            inviteButton.interactable = false;
+
+            NetworkPartyManager.Instance.InviteToParty(_targetUser.id, stageId, stageType, result =>
             {
-                // 이 버튼을 누르면 NetworkPartyManager를 통해 서버에 "이 사람 파티로 납치해줘" 라고 요청함
-                NetworkPartyManager.Instance.InviteToParty(_targetUser.connectionId);
-                
-                // 연속 클릭 방지용으로 잠시 비활성화 (선택 사항)
-                inviteButton.interactable = false;
-            }
+                if (this == null) return;
+                if (result != null && result.success)
+                {
+                    OutGameUIManager.Instance?.ShowToast($"{_targetUser.username}님에게 파티 초대를 보냈습니다.");
+                }
+                else
+                {
+                    if (inviteButton != null) inviteButton.interactable = true;
+                    OutGameUIManager.Instance?.ShowToast(NetworkPartyManager.GetInviteErrorMessage(result));
+                }
+            });
         }
     }
 }

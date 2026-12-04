@@ -22,6 +22,10 @@ namespace Scavenger.UI
         [SerializeField] private Button cancelButton;
         [SerializeField] private Button requestButton;
 
+        [Header("빈 상태 안내")]
+        [SerializeField] private GameObject emptyStateRoot;
+        [SerializeField] private Button openFriendPanelButton;
+
         private readonly List<InviteFriendNode> _nodes = new List<InviteFriendNode>();
         private readonly List<InviteFriendNode> _selectedNodes = new List<InviteFriendNode>();
 
@@ -48,6 +52,12 @@ namespace Scavenger.UI
             {
                 closeButton.onClick.RemoveListener(OnClickCancel);
                 closeButton.onClick.AddListener(OnClickCancel);
+            }
+
+            if (openFriendPanelButton != null)
+            {
+                openFriendPanelButton.onClick.RemoveListener(OnClickOpenFriendPanel);
+                openFriendPanelButton.onClick.AddListener(OnClickOpenFriendPanel);
             }
         }
 
@@ -124,10 +134,8 @@ namespace Scavenger.UI
                 nodeContainer != null &&
                 nodePrefab != null)
             {
-                string myUsername = NetworkAuthManager.Instance != null
-                    ? NetworkAuthManager.Instance.Username
-                    : string.Empty;
-
+                int maxSelectable = GetMaxSelectableCount();
+                bool filterByFriendCache = FriendManager.HasInstance && FriendManager.Instance.HasLoadedOverview;
                 var users = NetworkPartyManager.Instance.OnlineUsers;
                 for (int i = 0; i < users.Count; i++)
                 {
@@ -135,7 +143,13 @@ namespace Scavenger.UI
                     if (user == null) continue;
 
                     // 본인 제외
-                    if (!string.IsNullOrEmpty(myUsername) && user.username == myUsername)
+                    if (NetworkPartyManager.IsLocalUser(user))
+                    {
+                        continue;
+                    }
+
+                    // 친구만 초대 가능 (로컬 캐시 기준 2차 방어)
+                    if (filterByFriendCache && !FriendManager.Instance.IsFriend(user.id))
                     {
                         continue;
                     }
@@ -151,7 +165,7 @@ namespace Scavenger.UI
 
                     bool isPrevSelected = !string.IsNullOrEmpty(user.connectionId) &&
                                           prevSelectedConnIds.Contains(user.connectionId) &&
-                                          _selectedNodes.Count < MAX_INVITE_COUNT;
+                                          _selectedNodes.Count < maxSelectable;
                     node.SetSelected(isPrevSelected);
                     if (isPrevSelected)
                     {
@@ -160,6 +174,11 @@ namespace Scavenger.UI
 
                     _nodes.Add(node);
                 }
+            }
+
+            if (emptyStateRoot != null)
+            {
+                emptyStateRoot.SetActive(_nodes.Count == 0);
             }
 
             UpdateSelectedFriendView();
@@ -173,6 +192,11 @@ namespace Scavenger.UI
                 {
                     _nodes[i].RefreshLocalizedTexts();
                 }
+            }
+
+            if (emptyStateRoot != null)
+            {
+                emptyStateRoot.SetActive(_nodes.Count == 0);
             }
 
             UpdateSelectedFriendView();
@@ -190,14 +214,19 @@ namespace Scavenger.UI
             }
             else
             {
-                // 최대 인원(3명)까지만 선택 가능
-                if (_selectedNodes.Count >= MAX_INVITE_COUNT)
+                // 남은 파티 슬롯 수까지만 선택 가능
+                if (_selectedNodes.Count >= GetMaxSelectableCount())
                 {
                     return;
                 }
 
                 _selectedNodes.Add(node);
                 node.SetSelected(true);
+            }
+
+            if (emptyStateRoot != null)
+            {
+                emptyStateRoot.SetActive(_nodes.Count == 0);
             }
 
             UpdateSelectedFriendView();
@@ -212,10 +241,11 @@ namespace Scavenger.UI
 
             if (inviteCountText != null)
             {
+                int maxSelectable = GetMaxSelectableCount();
                 var loc = inviteCountText.GetComponent<LocalizedText>();
                 if (loc != null)
                 {
-                    loc.SetKey("UI_INVITEFRIEND_INVITE_COUNT_FORMAT", _selectedNodes.Count, MAX_INVITE_COUNT);
+                    loc.SetKey("UI_INVITEFRIEND_INVITE_COUNT_FORMAT", _selectedNodes.Count, maxSelectable);
                 }
                 else
                 {
@@ -223,7 +253,7 @@ namespace Scavenger.UI
                     inviteCountText.text = LocalizationManager.Get(
                         "UI_INVITEFRIEND_INVITE_COUNT_FORMAT",
                         _selectedNodes.Count,
-                        MAX_INVITE_COUNT);
+                        maxSelectable);
                 }
             }
 
@@ -276,17 +306,71 @@ namespace Scavenger.UI
             }
         }
 
+        private int GetMaxSelectableCount()
+        {
+            int currentPartyCount = NetworkPartyManager.HasInstance && NetworkPartyManager.Instance.PartyMembers != null
+                ? NetworkPartyManager.Instance.PartyMembers.Count
+                : 0;
+            int remainingSlots = currentPartyCount > 0 ? Mathf.Max(0, 4 - currentPartyCount) : MAX_INVITE_COUNT;
+            return Mathf.Clamp(remainingSlots, 0, MAX_INVITE_COUNT);
+        }
+
         private void OnClickRequest()
         {
             if (_selectedNodes.Count > 0 && NetworkPartyManager.Instance != null)
             {
+                int stageId = OutGameUIManager.Instance != null ? OutGameUIManager.Instance.SelectedStageId : 1;
+                int stageType = OutGameUIManager.Instance != null ? (int)OutGameUIManager.Instance.SelectedStageType : 0;
+
+                var targets = new List<UserInfo>(_selectedNodes.Count);
                 for (int i = 0; i < _selectedNodes.Count; i++)
                 {
                     InviteFriendNode node = _selectedNodes[i];
-                    if (node != null && !string.IsNullOrEmpty(node.ConnectionId))
+                    if (node != null && node.TargetUser != null && node.TargetUser.id > 0)
                     {
-                        NetworkPartyManager.Instance.InviteToParty(node.ConnectionId);
+                        targets.Add(node.TargetUser);
                     }
+                }
+
+                int total = targets.Count;
+                int completed = 0;
+                int successCount = 0;
+                string firstError = null;
+
+                for (int i = 0; i < targets.Count; i++)
+                {
+                    UserInfo target = targets[i];
+                    NetworkPartyManager.Instance.InviteToParty(target.id, stageId, stageType, result =>
+                    {
+                        completed++;
+                        if (result != null && result.success)
+                        {
+                            successCount++;
+                        }
+                        else if (string.IsNullOrEmpty(firstError))
+                        {
+                            firstError = NetworkPartyManager.GetInviteErrorMessage(result);
+                        }
+
+                        if (completed >= total && OutGameUIManager.Instance != null)
+                        {
+                            if (successCount > 0 && string.IsNullOrEmpty(firstError))
+                            {
+                                OutGameUIManager.Instance.ShowToast(
+                                    successCount == 1
+                                        ? $"{targets[0].username}님에게 파티 초대를 보냈습니다."
+                                        : $"{successCount}명에게 파티 초대를 보냈습니다.");
+                            }
+                            else if (successCount > 0)
+                            {
+                                OutGameUIManager.Instance.ShowToast($"{successCount}건 초대 전송 / 일부 실패: {firstError}");
+                            }
+                            else if (!string.IsNullOrEmpty(firstError))
+                            {
+                                OutGameUIManager.Instance.ShowToast(firstError);
+                            }
+                        }
+                    });
                 }
             }
 
@@ -296,6 +380,12 @@ namespace Scavenger.UI
         private void OnClickCancel()
         {
             Close();
+        }
+
+        private void OnClickOpenFriendPanel()
+        {
+            Close();
+            OutGameUIManager.Instance?.ShowPanel(OutGamePanelType.Friend);
         }
 
         public void Close()

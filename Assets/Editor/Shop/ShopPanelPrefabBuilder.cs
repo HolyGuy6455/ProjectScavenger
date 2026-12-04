@@ -19,7 +19,7 @@ public static class ShopPanelPrefabBuilder
 {
     public const string CardPrefabAssetPath = "Assets/Resources/UIPrefabs/Node/ShopOfferCard.prefab";
     public const string PrefabAssetPath = "Assets/Resources/UIPrefabs/Panels/ShopPanel.prefab";
-    public const string PreviewScenePath = "Assets/Scenes/ShopPreview.unity";
+    public const string PreviewScenePath = "Assets/Scenes/Previews/ShopPreview.unity";
 
     private const string BackButtonPrefabPath = "Assets/Resources/UIPrefabs/Node/BackButton.prefab";
     private const string ScreenTitleBannerPrefabPath = "Assets/Resources/UIPrefabs/Node/ScreenTitleBanner.prefab";
