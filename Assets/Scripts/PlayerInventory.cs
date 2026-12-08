@@ -8,32 +8,24 @@ public class PlayerInventory : NetworkBehaviour
 {
     public static PlayerInventory Instance { get; private set; }
 
-    public const int MaxSlots = 4;
-    
-    private Dictionary<int, CharacterInventory> charInventories = new Dictionary<int, CharacterInventory>();
-    private CharacterInventory currentInventory;
-    private CharacterStateManager _subscribedStateManager;
+    public const int MaxSlots = 16;
 
-    public InventoryItem[] Items => currentInventory?.Items;
+    private readonly InventoryItem[] _items = new InventoryItem[MaxSlots];
+
+    public InventoryItem[] Items => _items;
 
     public IEnumerable<InventoryItem> GetAllItems()
     {
-        foreach (var inventory in charInventories.Values)
-            foreach (var item in inventory.Items)
-                yield return item;
+        for (int i = 0; i < _items.Length; i++)
+        {
+            yield return _items[i];
+        }
     }
 
     public event Action OnInventoryChanged;
     public event Action<int> OnSlotSelected;
 
-    public int SelectedSlotIndex 
-    { 
-        get => currentInventory?.SelectedSlotIndex ?? -1; 
-        private set 
-        {
-            if (currentInventory != null) currentInventory.SelectedSlotIndex = value;
-        }
-    }
+    public int SelectedSlotIndex { get; private set; } = -1;
 
     public override void OnNetworkSpawn()
     {
@@ -46,8 +38,8 @@ public class PlayerInventory : NetworkBehaviour
                 Debug.LogWarning("[PlayerInventory] 로컬 플레이어 인벤토리가 이미 존재하여 기존 Instance를 덮어씁니다.");
             }
             Instance = this;
-            if (CharacterStateManager.Instance.CurrentCharData != null)
-                HandleCharacterChanged(CharacterStateManager.Instance.CurrentCharData);
+            OnInventoryChanged?.Invoke();
+            OnSlotSelected?.Invoke(SelectedSlotIndex);
         }
     }
 
@@ -60,60 +52,8 @@ public class PlayerInventory : NetworkBehaviour
         }
     }
 
-    private void OnEnable()
-    {
-        _subscribedStateManager = CharacterStateManager.Instance;
-        if (_subscribedStateManager != null)
-        {
-            _subscribedStateManager.OnCharacterChanged += HandleCharacterChanged;
-        }
-    }
-
-    private void OnDisable()
-    {
-        if (_subscribedStateManager != null)
-        {
-            _subscribedStateManager.OnCharacterChanged -= HandleCharacterChanged;
-            _subscribedStateManager = null;
-        }
-    }
-
-    private void HandleCharacterChanged(CharData charData)
-    {
-        if (!IsOwner) return;
-        if (!charInventories.TryGetValue(charData.id, out CharacterInventory inv))
-        {
-            inv = new CharacterInventory(charData.id, MaxSlots);
-            charInventories[charData.id] = inv;
-            
-            // Set current context first so AddItem works properly
-            currentInventory = inv;
-
-            // Initialize given items
-            // if (charData.item != null && charData.itemAmount != null)
-            // {
-            //     for (int i = 0; i < charData.item.Length; i++)
-            //     {
-            //         if (charData.item[i] != 0)
-            //         {
-            //             int amount = i < charData.itemAmount.Length ? charData.itemAmount[i] : 1;
-            //             AddItem(charData.item[i], amount); 
-            //         }
-            //     }
-            // }
-        }
-        else
-        {
-            currentInventory = inv;
-        }
-
-        OnInventoryChanged?.Invoke();
-        OnSlotSelected?.Invoke(SelectedSlotIndex);
-    }
-
     public bool AddItemToSlot(int itemId, int totalQuantity, int targetSlotIndex)
     {
-        EnsureCurrentInventoryInitialized();
         if (Items == null || totalQuantity <= 0) return false;
 
         if (targetSlotIndex < 0 || targetSlotIndex >= MaxSlots) 
@@ -159,7 +99,6 @@ public class PlayerInventory : NetworkBehaviour
 
     public bool AddItem(int itemId, int totalQuantity)
     {
-        EnsureCurrentInventoryInitialized();
         if (Items == null || totalQuantity <= 0) return false;
 
         ItemData data = DataManager.Instance.GetData<ItemData>("Item", itemId);
@@ -413,20 +352,11 @@ public class PlayerInventory : NetworkBehaviour
 
     #region Pickup Capacity & Network Sync
 
-    private void EnsureCurrentInventoryInitialized()
-    {
-        if (currentInventory == null && IsOwner && _subscribedStateManager != null && _subscribedStateManager.CurrentCharData != null)
-        {
-            HandleCharacterChanged(_subscribedStateManager.CurrentCharData);
-        }
-    }
-
     /// <summary>
     /// 현재 인벤토리에 해당 아이템을 최대 몇 개까지 추가할 수 있는지 반환합니다.
     /// </summary>
     public int GetAddableQuantity(int itemId, int maxNeeded = int.MaxValue)
     {
-        EnsureCurrentInventoryInitialized();
         if (Items == null || maxNeeded <= 0 || DataManager.Instance == null) return 0;
 
         ItemData data = DataManager.Instance.GetData<ItemData>("Item", itemId);
@@ -473,6 +403,56 @@ public class PlayerInventory : NetworkBehaviour
             : AddItem(itemId, addable);
 
         return success ? addable : 0;
+    }
+
+    /// <summary>
+    /// 통합 인벤토리에 지정 수량 이상의 아이템이 있는지 확인합니다.
+    /// </summary>
+    public bool HasItem(int itemId, int quantity = 1)
+    {
+        if (Items == null || itemId <= 0 || quantity <= 0) return false;
+
+        int found = 0;
+        for (int i = 0; i < MaxSlots; i++)
+        {
+            InventoryItem slotItem = Items[i];
+            if (slotItem == null || slotItem.IsEmpty || slotItem.Data == null) continue;
+            if (slotItem.Data.id != itemId) continue;
+
+            found += slotItem.Quantity;
+            if (found >= quantity) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// 통합 인벤토리에서 지정 수량의 아이템을 소모합니다.
+    /// </summary>
+    public bool TryConsumeItem(int itemId, int quantity = 1)
+    {
+        if (!HasItem(itemId, quantity)) return false;
+
+        int remaining = quantity;
+        for (int i = 0; i < MaxSlots && remaining > 0; i++)
+        {
+            InventoryItem slotItem = Items[i];
+            if (slotItem == null || slotItem.IsEmpty || slotItem.Data == null) continue;
+            if (slotItem.Data.id != itemId) continue;
+
+            int take = Mathf.Min(slotItem.Quantity, remaining);
+            slotItem.Quantity -= take;
+            remaining -= take;
+
+            if (slotItem.Quantity <= 0)
+            {
+                Items[i] = null;
+                if (SelectedSlotIndex == i) SelectedSlotIndex = -1;
+            }
+        }
+
+        OnInventoryChanged?.Invoke();
+        return true;
     }
 
     [ClientRpc]

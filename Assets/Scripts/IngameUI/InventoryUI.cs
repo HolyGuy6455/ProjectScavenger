@@ -1,9 +1,11 @@
 using UnityEngine;
 using System.Collections.Generic;
+using TMPro;
 
 public class InventoryUI : MonoBehaviour
 {
     [SerializeField] private List<InventorySlot> slots = new List<InventorySlot>();
+    [SerializeField] private TMP_Text slotCountText;
     private PlayerInventory _boundInventory;
 
     private void Start()
@@ -68,23 +70,39 @@ public class InventoryUI : MonoBehaviour
                     slots[i].UpdateSlot(null, null, false);
                 }
             }
+            if (slotCountText != null)
+            {
+                slotCountText.text = $"0 / {PlayerInventory.MaxSlots}";
+            }
             return;
         }
 
-        for (int i = 0; i < slots.Count && i < PlayerInventory.MaxSlots; i++)
+        int usedCount = 0;
+        int itemLimit = Mathf.Min(PlayerInventory.MaxSlots, _boundInventory.Items.Length);
+        for (int i = 0; i < slots.Count; i++)
         {
-            InventoryItem item = _boundInventory.Items[i];
-            bool isSelected = (_boundInventory.SelectedSlotIndex == i);
-            
-            if (item != null && !item.IsEmpty)
+            if (slots[i] == null) continue;
+
+            if (i < itemLimit)
             {
-                Sprite iconSprite = SpriteManager.Instance.LoadSprite(item.Data.uiResource);
-                slots[i].UpdateSlot(item, iconSprite, isSelected);
+                InventoryItem item = _boundInventory.Items[i];
+                bool isSelected = (_boundInventory.SelectedSlotIndex == i);
+
+                if (item != null && !item.IsEmpty)
+                {
+                    usedCount++;
+                    Sprite iconSprite = SpriteManager.Instance.LoadSprite(item.Data.uiResource);
+                    slots[i].UpdateSlot(item, iconSprite, isSelected);
+                    continue;
+                }
             }
-            else
-            {
-                slots[i].UpdateSlot(null, null, false);
-            }
+
+            slots[i].UpdateSlot(null, null, false);
+        }
+
+        if (slotCountText != null)
+        {
+            slotCountText.text = $"{usedCount} / {PlayerInventory.MaxSlots}";
         }
     }
 }

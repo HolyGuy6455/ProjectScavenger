@@ -184,7 +184,8 @@ public class InventorySlot : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
         if (FieldItem.IsAnyItemDragging) return;
         if (_activeDraggingSlot != null && _activeDraggingSlot != this && _activeDraggingSlot.isActiveAndEnabled) return;
         if (_activeDraggingSlot == this && _draggingPointerId != int.MinValue && _draggingPointerId != eventData.pointerId) return;
-        if (PlayerInventory.Instance == null) return;
+        if (PlayerInventory.Instance == null || PlayerInventory.Instance.Items == null) return;
+        if (SlotIndex < 0 || SlotIndex >= PlayerInventory.Instance.Items.Length) return;
         InventoryItem item = PlayerInventory.Instance.Items[SlotIndex];
         if (item == null || item.IsEmpty || iconImage.sprite == null) return;
 

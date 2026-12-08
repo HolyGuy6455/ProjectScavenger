@@ -1,6 +1,7 @@
-using UnityEngine;
 using System.Collections.Generic;
+using Scavenger.Environment;
 using Unity.Netcode;
+using UnityEngine;
 
 public class ItemInstanceManager : NetworkBehaviour
 {
@@ -10,7 +11,7 @@ public class ItemInstanceManager : NetworkBehaviour
     private const float GroundClearanceY = 0.35f;
     private const float WallMargin = 0.25f;
 
-    private static readonly RaycastHit[] _envRaycastHits = new RaycastHit[16];
+    private static readonly RaycastHit[] _envRaycastHits = new RaycastHit[32];
 
     private NetworkObject _itemContainerNetObj;
 
@@ -86,9 +87,8 @@ public class ItemInstanceManager : NetworkBehaviour
     /// </summary>
     public static bool TryResolveWorldDropPoint(Ray screenRay, Vector3 fallbackPlanePoint, out Vector3 dropPoint)
     {
-        int hitCount = Physics.RaycastNonAlloc(
+        RaycastHit[] hits = Physics.RaycastAll(
             screenRay,
-            _envRaycastHits,
             100f,
             Physics.DefaultRaycastLayers,
             QueryTriggerInteraction.Ignore);
@@ -97,10 +97,11 @@ public class ItemInstanceManager : NetworkBehaviour
         float nearestDist = float.MaxValue;
         Vector3 bestPoint = default;
 
-        for (int i = 0; i < hitCount; i++)
+        for (int i = 0; i < hits.Length; i++)
         {
-            RaycastHit hit = _envRaycastHits[i];
+            RaycastHit hit = hits[i];
             if (!IsEnvironmentCollider(hit.collider) || hit.normal.y < 0.4f) continue;
+            if (hit.collider.GetComponentInParent<ObscurableCeiling>() != null) continue;
 
             if (hit.distance < nearestDist)
             {
@@ -159,6 +160,7 @@ public class ItemInstanceManager : NetworkBehaviour
         {
             RaycastHit hit = _envRaycastHits[i];
             if (!IsEnvironmentCollider(hit.collider) || hit.normal.y < 0.5f) continue;
+            if (hit.collider.GetComponentInParent<ObscurableCeiling>() != null) continue;
             if (hit.point.y > probePosition.y + 0.65f) continue;
 
             if (hit.point.y > bestY)
