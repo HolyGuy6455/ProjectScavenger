@@ -1,4 +1,5 @@
 using System.Collections;
+using Scavenger.Audio;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.AI;
@@ -26,8 +27,21 @@ namespace Scavenger.Environment
         [SerializeField, Min(0f)] private float shakeAmplitude = 0.08f;
         [SerializeField, Min(0.05f)] private float collapseDuration = 0.25f;
 
+        [Header("Break Animation")]
+        [SerializeField] private Transform breakVisualRoot;
+        [SerializeField] private Animator breakAnimator;
+        [SerializeField] private string breakTriggerName = "Break";
+        [SerializeField] private Vector3 breakReferenceSize = new Vector3(2.66f, 2.55f, 0.14f);
+        [SerializeField, Min(0.1f)] private float breakAnimDuration = 0.95f;
+        [SerializeField, Min(0f)] private float debrisHoldDuration = 0.65f;
+        [SerializeField, Min(0.05f)] private float debrisSinkDuration = 0.35f;
+
+        [Header("Audio")]
+        [SerializeField] private SoundKey breakSoundKey = SoundKey.None;
+
         public NetworkVariable<Vector3> SyncedSize = new NetworkVariable<Vector3>(new Vector3(4f, 2.6f, 0.25f));
         public NetworkVariable<float> SyncedMaxHealth = new NetworkVariable<float>(0f);
+        public NetworkVariable<sbyte> SyncedBreakDirection = new NetworkVariable<sbyte>(1);
 
         private Health _health;
         private NavMeshObstacle _navObstacle;
@@ -36,8 +50,10 @@ namespace Scavenger.Environment
         private HitFlashEffect _hitFlash;
         private MaterialPropertyBlock _basePropBlock;
         private Vector3 _visualBasePos;
+        private Vector3 _breakVisualBasePos;
         private float _shakeTimer;
         private bool _collapsed;
+        private sbyte _lastBreakDirection = 1;
 
         private void Awake()
         {
@@ -49,6 +65,11 @@ namespace Scavenger.Environment
             if (visualRoot != null)
             {
                 _visualBasePos = visualRoot.localPosition;
+            }
+            if (breakVisualRoot != null)
+            {
+                _breakVisualBasePos = breakVisualRoot.localPosition;
+                breakVisualRoot.gameObject.SetActive(false);
             }
             if (basePart != null)
             {
@@ -78,6 +99,18 @@ namespace Scavenger.Environment
             base.OnNetworkSpawn();
             _collapsed = false;
             _shakeTimer = 0f;
+            _lastBreakDirection = 1;
+            if (visualRoot != null)
+            {
+                visualRoot.gameObject.SetActive(true);
+                visualRoot.localPosition = _visualBasePos;
+            }
+            if (breakVisualRoot != null)
+            {
+                breakVisualRoot.gameObject.SetActive(false);
+                breakVisualRoot.localPosition = _breakVisualBasePos;
+                breakVisualRoot.localEulerAngles = Vector3.zero;
+            }
 
             SyncedSize.OnValueChanged += HandleSizeChanged;
             if (_health != null)
@@ -149,6 +182,13 @@ namespace Scavenger.Environment
                 upperPart.localPosition = new Vector3(0f, bh + uh * 0.5f, 0f);
             }
 
+            if (breakVisualRoot != null)
+            {
+                float sx = w / Mathf.Max(0.1f, breakReferenceSize.x);
+                float sy = h / Mathf.Max(0.1f, breakReferenceSize.y);
+                breakVisualRoot.localScale = new Vector3(sx, sy, 1f);
+            }
+
             if (_navObstacle != null)
             {
                 _navObstacle.shape = NavMeshObstacleShape.Box;
@@ -169,9 +209,44 @@ namespace Scavenger.Environment
         {
             if (_collapsed) return;
             _shakeTimer = shakeDuration;
+            UpdateBreakDirectionFromHit(info);
             if (_health != null)
             {
                 UpdateDamageTint(_health.CurrentHealth, _health.MaxHealth);
+            }
+        }
+
+        private void UpdateBreakDirectionFromHit(DamageInfo info)
+        {
+            Vector3? origin = info.sourcePosition;
+            if (!origin.HasValue && info.attacker != null)
+            {
+                origin = info.attacker.transform.position;
+            }
+
+            float dot = 0f;
+            if (origin.HasValue)
+            {
+                Vector3 pushDir = transform.position - origin.Value;
+                pushDir.y = 0f;
+                if (pushDir.sqrMagnitude > 0.0001f)
+                {
+                    dot = Vector3.Dot(pushDir, transform.forward);
+                }
+            }
+            else if (info.hitNormal.sqrMagnitude > 0.0001f)
+            {
+                // hitNormal points toward attacker, so debris bursts opposite to hitNormal
+                dot = Vector3.Dot(-info.hitNormal, transform.forward);
+            }
+
+            if (Mathf.Abs(dot) > 0.001f)
+            {
+                _lastBreakDirection = dot >= 0f ? (sbyte)1 : (sbyte)-1;
+                if (IsServer && IsSpawned)
+                {
+                    SyncedBreakDirection.Value = _lastBreakDirection;
+                }
             }
         }
 
@@ -186,20 +261,24 @@ namespace Scavenger.Environment
             float ratio = maxHp > 0.001f ? Mathf.Clamp01(currentHp / maxHp) : 1f;
             Color tint = Color.Lerp(damagedTint, Color.white, ratio);
 
-            if (_baseRenderer != null && _baseRenderer.sharedMaterial != null)
+            if (_baseRenderer != null)
             {
-                Material mat = _baseRenderer.sharedMaterial;
-                string prop = mat.HasProperty("_BaseColor")
-                    ? "_BaseColor"
-                    : (mat.HasProperty("_Color") ? "_Color" : null);
-                if (prop != null)
+                Material[] sharedMats = _baseRenderer.sharedMaterials;
+                for (int i = 0; i < sharedMats.Length; i++)
                 {
+                    Material mat = sharedMats[i];
+                    if (mat == null) continue;
+                    string prop = mat.HasProperty("_BaseColor")
+                        ? "_BaseColor"
+                        : (mat.HasProperty("_Color") ? "_Color" : null);
+                    if (prop == null) continue;
+                    _basePropBlock.Clear();
                     Color c = mat.GetColor(prop);
                     c.r *= tint.r;
                     c.g *= tint.g;
                     c.b *= tint.b;
                     _basePropBlock.SetColor(prop, c);
-                    _baseRenderer.SetPropertyBlock(_basePropBlock);
+                    _baseRenderer.SetPropertyBlock(_basePropBlock, i);
                 }
             }
 
@@ -213,7 +292,12 @@ namespace Scavenger.Environment
         {
             if (_collapsed) return;
             _collapsed = true;
+            if (breakSoundKey != SoundKey.None && SoundManager.IsWorldListenerReady)
+            {
+                SoundManager.PlayAt(breakSoundKey, transform.position);
+            }
             _shakeTimer = 0f;
+            UpdateBreakDirectionFromHit(info);
 
             foreach (var col in GetComponentsInChildren<Collider>(true))
             {
@@ -230,7 +314,73 @@ namespace Scavenger.Environment
                 _hitFlash.StopFlash();
             }
 
+            if (breakVisualRoot != null && breakAnimator != null)
+            {
+                sbyte breakDir = IsSpawned ? SyncedBreakDirection.Value : _lastBreakDirection;
+                if (breakDir == 0) breakDir = 1;
+
+                if (visualRoot != null)
+                {
+                    visualRoot.gameObject.SetActive(false);
+                }
+
+                breakVisualRoot.gameObject.SetActive(true);
+                breakVisualRoot.localPosition = _breakVisualBasePos;
+                // FBX break animations burst along local -Z (Blender +Y -> Unity -Z), so rotate 180 deg when pushing along +Z
+                breakVisualRoot.localEulerAngles = breakDir > 0 ? new Vector3(0f, 180f, 0f) : Vector3.zero;
+
+                breakAnimator.Rebind();
+                breakAnimator.Update(0f);
+                if (!string.IsNullOrEmpty(breakTriggerName))
+                {
+                    breakAnimator.SetTrigger(breakTriggerName);
+                }
+
+                StartCoroutine(BreakAnimationRoutine());
+                return;
+            }
+
             StartCoroutine(CollapseRoutine());
+        }
+
+        private IEnumerator BreakAnimationRoutine()
+        {
+            float waitTime = breakAnimDuration + debrisHoldDuration;
+            if (waitTime > 0f)
+            {
+                yield return new WaitForSeconds(waitTime);
+            }
+
+            if (breakVisualRoot != null && debrisSinkDuration > 0.01f)
+            {
+                Vector3 startPos = breakVisualRoot.localPosition;
+                Vector3 startScale = breakVisualRoot.localScale;
+                float elapsed = 0f;
+                while (elapsed < debrisSinkDuration)
+                {
+                    elapsed += Time.deltaTime;
+                    float t = Mathf.Clamp01(elapsed / debrisSinkDuration);
+                    breakVisualRoot.localPosition = startPos + new Vector3(0f, -0.35f * t, 0f);
+                    breakVisualRoot.localScale = new Vector3(startScale.x, Mathf.Lerp(startScale.y, 0.05f, t), startScale.z);
+                    yield return null;
+                }
+            }
+
+            if (IsServer)
+            {
+                if (IsSpawned)
+                {
+                    NetworkObject.Despawn();
+                }
+                else
+                {
+                    Destroy(gameObject);
+                }
+            }
+            else if (!IsSpawned)
+            {
+                Destroy(gameObject);
+            }
         }
 
         private IEnumerator CollapseRoutine()

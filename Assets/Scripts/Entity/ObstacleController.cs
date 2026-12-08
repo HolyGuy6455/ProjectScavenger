@@ -1,10 +1,63 @@
-using UnityEngine;
+using System.Collections;
+using Scavenger.Audio;
 using Unity.Netcode;
+using UnityEngine;
 
 [RequireComponent(typeof(Health))]
 public class ObstacleController : NetworkBehaviour, ILootTableProvider
 {
+    [Header("Break Feedback")]
+    [SerializeField] private SoundKey breakSoundKey = SoundKey.DestructibleDoorBreak;
+    [SerializeField, Min(0.2f)] private float deathDespawnDelay = 1.25f;
+
     private ObstacleData myData;
+    private Health _health;
+    private bool _isBroken;
+
+    private void Awake()
+    {
+        _health = GetComponent<Health>();
+        if (_health != null)
+        {
+            _health.OnDeath += HandleDeath;
+        }
+    }
+
+    public override void OnDestroy()
+    {
+        if (_health != null)
+        {
+            _health.OnDeath -= HandleDeath;
+        }
+        base.OnDestroy();
+    }
+
+    private void HandleDeath(DamageInfo info)
+    {
+        if (_isBroken) return;
+        _isBroken = true;
+
+        foreach (Collider col in GetComponentsInChildren<Collider>(true))
+        {
+            col.enabled = false;
+        }
+
+        if (breakSoundKey != SoundKey.None && SoundManager.IsWorldListenerReady)
+        {
+            SoundManager.PlayAt(breakSoundKey, transform.position);
+        }
+
+        StartCoroutine(DespawnAfterBreakRoutine());
+    }
+
+    private IEnumerator DespawnAfterBreakRoutine()
+    {
+        yield return new WaitForSeconds(deathDespawnDelay);
+        if (this != null && _health != null)
+        {
+            _health.DeathAnimationDone();
+        }
+    }
 
     public override void OnNetworkSpawn()
     {
