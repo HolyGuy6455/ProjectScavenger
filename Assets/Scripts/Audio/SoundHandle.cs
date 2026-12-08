@@ -51,6 +51,18 @@ namespace Scavenger.Audio
             && instance.getPlaybackState(out PLAYBACK_STATE state) == FMOD.RESULT.OK
             && state != PLAYBACK_STATE.STOPPED && state != PLAYBACK_STATE.STOPPING;
 
+        internal void SetVolume(float volume)
+        {
+            if (IsValid && !stopping)
+                instance.setVolume(Mathf.Clamp01(volume));
+        }
+
+        internal void SetPaused(bool paused)
+        {
+            if (IsValid && !stopping)
+                instance.setPaused(paused);
+        }
+
         /// <summary>Allows the event's authored fade-out by default.</summary>
         public void Stop(bool immediately = false)
         {

@@ -63,9 +63,26 @@ namespace Scavenger.Audio
         private static bool dedicatedServer;
         private static bool sceneTransition;
 
+        private sealed class FadingMusic
+        {
+            public readonly SoundKey Key;
+            public readonly SoundHandle Handle;
+            public readonly float FadeRate;
+            public float Volume;
+
+            public FadingMusic(SoundKey key, SoundHandle handle, float volume, float fadeRate)
+            {
+                Key = key;
+                Handle = handle;
+                Volume = volume;
+                FadeRate = fadeRate;
+            }
+        }
+
         private readonly List<SoundHandle> loops = new List<SoundHandle>();
         // These have already been released to FMOD, but remain stoppable while playing.
         private readonly List<EventInstance> spatialOneShots = new List<EventInstance>();
+        private readonly List<FadingMusic> fadingOutMusic = new List<FadingMusic>();
         private readonly List<string> ownedBanks = new List<string>();
         private readonly HashSet<string> warnings = new HashSet<string>();
         private Dictionary<SoundKey, EventReference> events;
@@ -77,6 +94,11 @@ namespace Scavenger.Audio
         private SoundListenerRig listenerRig;
         private SoundKey musicKey;
         private SoundHandle music;
+        private float musicVolume = 1f;
+        private float musicTargetVolume = 1f;
+        private float musicFadeRate;
+        private bool musicPauseOnZero;
+        private bool musicStopOnZero;
 
         public static bool IsAudioEnabled => Application.isPlaying && !quitting && !dedicatedServer;
 
@@ -85,6 +107,10 @@ namespace Scavenger.Audio
 
         public static bool IsInitialized => current != null && current.initialized
             && !quitting && RuntimeManager.IsInitialized;
+
+        public static SoundKey CurrentMusicKey => current != null && current.music != null && current.music.IsPlaying
+            ? current.musicKey
+            : SoundKey.None;
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         public static event Action<SoundDebugPlaybackEvent> OnDebugPlayback;
@@ -281,16 +307,131 @@ namespace Scavenger.Audio
                 return false;
             }
             if (manager.musicKey == key && manager.music != null && manager.music.IsPlaying)
+            {
+                manager.music.SetPaused(false);
+                manager.music.SetVolume(1f);
+                manager.ResetMusicFade(1f);
                 return true;
+            }
 
+            manager.StopFadingOutMusic(key);
             SoundHandle next = StartLoop(key, false, default, null, SoundLifetime.Scene, ownerScene.handle, isMusic: true);
             if (!next.IsValid)
                 return false;
 
+            manager.StopFadingOutMusic();
             manager.music?.Stop();
             manager.musicKey = key;
             manager.music = next;
+            manager.ResetMusicFade(1f);
             return true;
+        }
+
+        /// <summary>
+        /// Plays a scene-owned music track or resumes it with a volume fade-in when already loaded.
+        /// Optionally crossfades out the previous music track over fadeOutSeconds.
+        /// </summary>
+        public static bool PlayOrResumeMusic(SoundKey key, Scene ownerScene, float fadeInSeconds = 0.5f, float fadeOutSeconds = 0f)
+        {
+            if (!ownerScene.IsValid() || !ownerScene.isLoaded)
+            {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                NotifyDebugPlayback(current, key, SoundDebugPlaybackKind.Music, false, false, "InvalidScene");
+#endif
+                return false;
+            }
+            SoundManager manager = GetManager();
+            if (manager == null)
+            {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                NotifyDebugPlayback(null, key, SoundDebugPlaybackKind.Music, false, false);
+#endif
+                return false;
+            }
+            if (manager.musicKey == key && manager.music != null && manager.music.IsPlaying)
+            {
+                manager.music.SetPaused(false);
+                manager.musicPauseOnZero = false;
+                manager.musicStopOnZero = false;
+                if (fadeInSeconds <= 0f)
+                {
+                    manager.ResetMusicFade(1f);
+                    manager.music.SetVolume(1f);
+                }
+                else
+                {
+                    manager.musicTargetVolume = 1f;
+                    manager.musicFadeRate = 1f / fadeInSeconds;
+                }
+                return true;
+            }
+
+            manager.StopFadingOutMusic(key);
+            float startVol = fadeInSeconds > 0f ? 0f : 1f;
+            SoundHandle next = StartLoop(key, false, default, null, SoundLifetime.Scene, ownerScene.handle, isMusic: true, initialVolume: startVol);
+            if (!next.IsValid)
+                return false;
+
+            if (fadeOutSeconds > 0f && manager.music != null && manager.music.IsPlaying && manager.musicVolume > 0.001f)
+            {
+                manager.fadingOutMusic.Add(new FadingMusic(
+                    manager.musicKey,
+                    manager.music,
+                    manager.musicVolume,
+                    manager.musicVolume / fadeOutSeconds));
+            }
+            else
+            {
+                manager.music?.Stop();
+            }
+
+            manager.musicKey = key;
+            manager.music = next;
+            manager.ResetMusicFade(startVol);
+            if (fadeInSeconds > 0f)
+            {
+                manager.musicTargetVolume = 1f;
+                manager.musicFadeRate = 1f / fadeInSeconds;
+            }
+            return true;
+        }
+
+        /// <summary>Fades out the matching music track and pauses it so it can resume from its timeline position.</summary>
+        public static void PauseMusic(SoundKey key, float fadeOutSeconds = 1f)
+        {
+            if (current == null || current.musicKey != key || current.music == null || !current.music.IsPlaying)
+                return;
+
+            if (fadeOutSeconds <= 0f)
+            {
+                current.ResetMusicFade(0f);
+                current.music.SetVolume(0f);
+                current.music.SetPaused(true);
+                return;
+            }
+
+            current.musicTargetVolume = 0f;
+            current.musicFadeRate = 1f / fadeOutSeconds;
+            current.musicPauseOnZero = true;
+            current.musicStopOnZero = false;
+        }
+
+        /// <summary>Fades out the matching music track and stops it cleanly regardless of event AHDSR.</summary>
+        public static void FadeOutAndStopMusic(SoundKey key, float fadeOutSeconds = 1f)
+        {
+            if (current == null || current.musicKey != key || current.music == null || !current.music.IsPlaying)
+                return;
+
+            if (fadeOutSeconds <= 0f || current.musicVolume <= 0.001f)
+            {
+                StopMusic(immediately: true);
+                return;
+            }
+
+            current.musicTargetVolume = 0f;
+            current.musicFadeRate = 1f / fadeOutSeconds;
+            current.musicPauseOnZero = false;
+            current.musicStopOnZero = true;
         }
 
         /// <summary>Stops the current music, allowing its authored fade-out by default.</summary>
@@ -298,6 +439,7 @@ namespace Scavenger.Audio
         {
             if (current == null)
                 return;
+            current.StopFadingOutMusic(immediately: immediately);
             current.music?.Stop(immediately);
             current.ClearMusic();
         }
@@ -306,12 +448,36 @@ namespace Scavenger.Audio
         {
             musicKey = SoundKey.None;
             music = null;
+            ResetMusicFade();
+        }
+
+        private void StopFadingOutMusic(SoundKey? onlyKey = null, bool immediately = true)
+        {
+            for (int i = fadingOutMusic.Count - 1; i >= 0; i--)
+            {
+                FadingMusic entry = fadingOutMusic[i];
+                if (onlyKey.HasValue && entry.Key != onlyKey.Value)
+                    continue;
+                entry.Handle?.Stop(immediately);
+                fadingOutMusic.RemoveAt(i);
+            }
+        }
+
+        private void ResetMusicFade(float initialVolume = 1f)
+        {
+            float clamped = Mathf.Clamp01(initialVolume);
+            musicVolume = clamped;
+            musicTargetVolume = clamped;
+            musicFadeRate = 0f;
+            musicPauseOnZero = false;
+            musicStopOnZero = false;
         }
 
         public static void StopAllLoops(bool immediately = false)
         {
             if (current == null)
                 return;
+            current.fadingOutMusic.Clear();
             foreach (SoundHandle handle in current.loops)
                 handle.Stop(immediately);
             current.ClearMusic();
@@ -473,7 +639,7 @@ namespace Scavenger.Audio
         }
 
         private bool TryCreate(SoundKey key, bool spatial, bool loop, Vector3 position,
-            Transform emitter, out EventInstance instance)
+            Transform emitter, out EventInstance instance, bool isMusic = false)
         {
             instance = default;
             if (spatial && !IsWorldListenerReady)
@@ -481,7 +647,7 @@ namespace Scavenger.Audio
             if (!EnsureInitialized())
                 return false;
             // Keep UI and gameplay audio available when the optional BGM is not distributed.
-            if (key == SoundKey.LobbyMusic && !RuntimeManager.HasBankLoaded("Music"))
+            if (isMusic && !RuntimeManager.HasBankLoaded("Music"))
                 return false;
             if (!events.TryGetValue(key, out EventReference reference))
             {
@@ -550,7 +716,8 @@ namespace Scavenger.Audio
         }
 
         private static SoundHandle StartLoop(SoundKey key, bool spatial, Vector3 position,
-            Transform emitter, SoundLifetime lifetime, int? ownerSceneHandle = null, bool isMusic = false)
+            Transform emitter, SoundLifetime lifetime, int? ownerSceneHandle = null, bool isMusic = false,
+            float initialVolume = 1f)
         {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             SoundDebugPlaybackKind kind = isMusic
@@ -565,13 +732,15 @@ namespace Scavenger.Audio
                 return SoundHandle.Invalid;
             }
             SoundManager manager = GetManager();
-            if (manager == null || !manager.TryCreate(key, spatial, true, position, emitter, out EventInstance instance))
+            if (manager == null || !manager.TryCreate(key, spatial, true, position, emitter, out EventInstance instance, isMusic))
             {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
                 NotifyDebugPlayback(manager, key, kind, spatial, false);
 #endif
                 return SoundHandle.Invalid;
             }
+            if (initialVolume < 1f)
+                instance.setVolume(Mathf.Clamp01(initialVolume));
             if (!manager.Check(instance.start(), $"Start loop: {key}"))
             {
                 instance.release();
@@ -606,7 +775,7 @@ namespace Scavenger.Audio
                     reason = "NoWorldListener";
                 else if (!manager.initialized)
                     reason = "NotInitialized";
-                else if (key == SoundKey.LobbyMusic && !RuntimeManager.HasBankLoaded("Music"))
+                else if (kind == SoundDebugPlaybackKind.Music && !RuntimeManager.HasBankLoaded("Music"))
                     reason = "MusicBankMissing";
                 else if (manager.events != null && !manager.events.ContainsKey(key))
                     reason = "UnknownKey";
@@ -625,18 +794,71 @@ namespace Scavenger.Audio
         }
 #endif
 
+        private void TickMusicFade()
+        {
+            for (int i = fadingOutMusic.Count - 1; i >= 0; i--)
+            {
+                FadingMusic fading = fadingOutMusic[i];
+                if (fading.Handle == null || !fading.Handle.IsPlaying)
+                {
+                    fadingOutMusic.RemoveAt(i);
+                    continue;
+                }
+
+                fading.Volume = Mathf.MoveTowards(fading.Volume, 0f, fading.FadeRate * Time.unscaledDeltaTime);
+                fading.Handle.SetVolume(fading.Volume);
+                if (fading.Volume <= 0f)
+                {
+                    fading.Handle.Stop(true);
+                    fadingOutMusic.RemoveAt(i);
+                }
+            }
+
+            if (music == null || !music.IsPlaying || musicFadeRate <= 0f)
+                return;
+
+            musicVolume = Mathf.MoveTowards(musicVolume, musicTargetVolume, musicFadeRate * Time.unscaledDeltaTime);
+            music.SetVolume(musicVolume);
+            if (!Mathf.Approximately(musicVolume, musicTargetVolume))
+                return;
+
+            musicFadeRate = 0f;
+            if (musicVolume > 0f)
+                return;
+
+            if (musicStopOnZero)
+            {
+                musicStopOnZero = false;
+                musicPauseOnZero = false;
+                music.Stop(true);
+                ClearMusic();
+            }
+            else if (musicPauseOnZero)
+            {
+                musicPauseOnZero = false;
+                music.SetPaused(true);
+            }
+        }
+
         private void Update()
         {
             if (listenerRig != null && listenerRig.HasWorldListener && !listenerRig.IsWorldReady)
                 ClearWorldListener();
             if (!initialized && !initializationFailed && (catalogLoad.IsValid() || events != null))
                 EnsureInitialized();
+            TickMusicFade();
             for (int i = loops.Count - 1; i >= 0; i--)
             {
-                if (!loops[i].Tick())
+                SoundHandle handle = loops[i];
+                if (!handle.Tick())
                 {
-                    if (ReferenceEquals(loops[i], music))
+                    if (ReferenceEquals(handle, music))
                         ClearMusic();
+                    for (int j = fadingOutMusic.Count - 1; j >= 0; j--)
+                    {
+                        if (ReferenceEquals(fadingOutMusic[j].Handle, handle))
+                            fadingOutMusic.RemoveAt(j);
+                    }
                     loops.RemoveAt(i);
                 }
             }
@@ -709,6 +931,7 @@ namespace Scavenger.Audio
             foreach (SoundHandle handle in loops)
                 handle.Stop(true);
             loops.Clear();
+            fadingOutMusic.Clear();
             ClearMusic();
             // Releasing a pending handle also releases its asset when the asynchronous load completes.
             ReleaseCatalogLoad();
