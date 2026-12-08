@@ -76,22 +76,92 @@ public class SimpleCheater : MonoBehaviour
     /// </summary>
     public void AddPotatoToInventory()
     {
-        if (PlayerInventory.Instance != null)
-        {
-            bool success = PlayerInventory.Instance.AddItem(2, 1);
-            if (success)
-            {
-                Debug.Log("[SimpleCheater] 인벤토리에 감자(ID: 2) 1개를 추가했습니다.");
-            }
-            else
-            {
-                Debug.LogWarning("[SimpleCheater] 감자 추가 실패 (인벤토리가 꽉 찼거나 아이템 데이터가 없습니다).");
-            }
-        }
-        else
+        AddItemToInventory(2, "감자");
+    }
+
+    /// <summary>
+    /// 플레이어의 인벤토리에 카드키(아이템 ID: 3)를 1개 추가합니다.
+    /// 디버그 UI 버튼의 OnClick()에 이 메서드를 연결하세요.
+    /// </summary>
+    public void AddKeycardToInventory()
+    {
+        AddItemToInventory(3, "카드키");
+    }
+
+    private static void AddItemToInventory(int itemId, string itemLabel)
+    {
+        if (PlayerInventory.Instance == null)
         {
             Debug.LogWarning("[SimpleCheater] PlayerInventory.Instance를 찾을 수 없습니다.");
+            return;
         }
+
+        bool success = PlayerInventory.Instance.AddItem(itemId, 1);
+        if (success)
+            Debug.Log($"[SimpleCheater] 인벤토리에 {itemLabel}(ID: {itemId}) 1개를 추가했습니다.");
+        else
+            Debug.LogWarning($"[SimpleCheater] {itemLabel} 추가 실패 (인벤토리가 꽉 찼거나 아이템 데이터가 없습니다).");
+    }
+
+    /// <summary>
+    /// 보스 입장 연출(BossIntroController)을 즉시 재생/재재생합니다.
+    /// 디버그 UI 버튼의 OnClick()에 이 메서드를 연결하세요.
+    /// </summary>
+    public void PlayBossIntro()
+    {
+        var intros = FindObjectsByType<BossIntroController>(FindObjectsSortMode.None);
+        BossIntroController bestTarget = null;
+        float bestDistSqr = float.MaxValue;
+        Transform refTr = PlayerController.LocalInstance != null
+            ? PlayerController.LocalInstance.transform
+            : (playerHealth != null ? playerHealth.transform : null);
+
+        for (int i = 0; i < intros.Length; i++)
+        {
+            var intro = intros[i];
+            if (intro == null || !intro.isActiveAndEnabled || !intro.IsSpawned) continue;
+
+            var health = intro.GetComponent<Health>();
+            if (health != null && health.IsDead) continue;
+
+            float distSqr = refTr != null
+                ? (intro.transform.position - refTr.position).sqrMagnitude
+                : 0f;
+            if (bestTarget == null || distSqr < bestDistSqr)
+            {
+                bestTarget = intro;
+                bestDistSqr = distSqr;
+            }
+        }
+
+        if (bestTarget == null)
+        {
+            Debug.LogWarning("[Cheat] 씬에서 스폰된 살아있는 보스(BossIntroController)를 찾지 못했습니다.");
+            return;
+        }
+
+        if (bestTarget.ForcePlayIntro())
+            Debug.Log($"[Cheat] '{bestTarget.name}' 보스 입장 연출을 재생합니다.");
+        else
+            Debug.LogWarning($"[Cheat] '{bestTarget.name}' 보스 입장 연출 재생에 실패했습니다. (서버 권한 또는 재생 중 여부 확인)");
+    }
+
+    /// <summary>
+    /// 플레이어의 Y 좌표를 즉시 +100 위로 올립니다.
+    /// 디버그 UI 버튼의 OnClick()에 이 메서드를 연결하세요.
+    /// </summary>
+    public void SuperJump()
+    {
+        Transform target = ResolvePlayerTransform();
+        if (target == null)
+        {
+            Debug.LogWarning("[Cheat] 씬에서 플레이어를 찾지 못했습니다.");
+            return;
+        }
+
+        Vector3 targetPos = target.position + Vector3.up * 100f;
+        TeleportPlayerTo(target, targetPos);
+        Debug.Log($"[Cheat] 슈퍼점프! 플레이어를 {targetPos} 위치로 이동했습니다.");
     }
 
     /// <summary>
@@ -100,43 +170,73 @@ public class SimpleCheater : MonoBehaviour
     /// </summary>
     public void TeleportToSpawnPoint()
     {
-        if (playerHealth == null)
+        Transform target = ResolvePlayerTransform();
+        if (target == null)
         {
             Debug.LogWarning("[Cheat] 씬에서 플레이어의 Health 컴포넌트를 찾지 못했습니다.");
             return;
         }
 
-        GameObject spawnObj = GameObject.Find("PlayerSpawnPosition");
-        if (spawnObj == null)
+        Vector3? destination = null;
+        if (PlayerController.LocalInstance != null && PlayerController.LocalInstance.HasAssignedSpawnPosition)
         {
-            Debug.LogWarning("[Cheat] 씬에서 'PlayerSpawnPosition' 오브젝트를 찾지 못했습니다.");
+            destination = PlayerController.LocalInstance.AssignedSpawnPosition;
+        }
+        else if (Scavenger.Environment.StageSpawnSelector.OfflineSelectedSpawnPoint != null)
+        {
+            destination = Scavenger.Environment.StageSpawnSelector.OfflineSelectedSpawnPoint.GetSlotWorldPosition(0);
+        }
+        else
+        {
+            GameObject spawnObj = GameObject.Find("PlayerSpawnPosition");
+            if (spawnObj != null)
+            {
+                destination = spawnObj.transform.position;
+            }
+        }
+
+        if (!destination.HasValue)
+        {
+            Debug.LogWarning("[Cheat] 씬에서 스폰 포인트를 찾지 못했습니다.");
             return;
         }
 
-        var nt = playerHealth.GetComponent<Unity.Netcode.Components.NetworkTransform>();
+        TeleportPlayerTo(target, destination.Value);
+        Debug.Log($"[Cheat] 플레이어를 스폰 포인트({destination.Value})로 텔레포트했습니다.");
+    }
+
+    private Transform ResolvePlayerTransform()
+    {
+        if (PlayerController.LocalInstance != null) return PlayerController.LocalInstance.transform;
+        if (playerHealth != null) return playerHealth.transform;
+        var player = FindFirstObjectByType<PlayerController>();
+        return player != null ? player.transform : null;
+    }
+
+    private static void TeleportPlayerTo(Transform target, Vector3 destination)
+    {
+        var nt = target.GetComponent<Unity.Netcode.Components.NetworkTransform>();
         if (nt != null)
         {
             // 네트워크 환경이라면 NetworkTransform.Teleport를 사용합니다.
-            nt.Teleport(spawnObj.transform.position, playerHealth.transform.rotation, playerHealth.transform.localScale);
+            nt.Teleport(destination, target.rotation, target.localScale);
         }
         else
         {
             // 싱글플레이나 권한 문제 등으로 NetworkTransform이 없으면 직접 이동
-            playerHealth.transform.position = spawnObj.transform.position;
+            target.position = destination;
         }
 
         // NetworkTransform의 Teleport만 호출할 경우, 물리 엔진(Rigidbody)이 변경된 transform.position을
         // 즉각 반영하지 못해 FixedUpdate에서 과거 위치를 기준으로 연산하게 되고, 
         // 결과적으로 원래 자리로 되돌아가면서 바닥을 뚫고 떨어지는 현상이 발생할 수 있습니다.
         // 이를 방지하기 위해 Rigidbody의 position도 명시적으로 변경해줍니다.
-        var rb = playerHealth.GetComponent<Rigidbody>();
+        var rb = target.GetComponent<Rigidbody>();
         if (rb != null)
         {
-            rb.position = spawnObj.transform.position;
+            rb.position = destination;
             rb.linearVelocity = Vector3.zero;
         }
-
-        Debug.Log($"[Cheat] 플레이어를 스폰 포인트({spawnObj.transform.position})로 텔레포트했습니다.");
     }
 
     /// <summary>
