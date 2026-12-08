@@ -16,13 +16,22 @@ public sealed class StageVisualEnvironment : MonoBehaviour
     private static readonly int CloudParamsId = Shader.PropertyToID("_ScavengerCloudParams");
     private static readonly int CloudAnimId = Shader.PropertyToID("_ScavengerCloudAnim");
     private static readonly int CloudStrengthId = Shader.PropertyToID("_ScavengerCloudStrength");
+    private static readonly int IndoorModeId = Shader.PropertyToID("_ScavengerIndoorMode");
 
     private static StageVisualEnvironment s_ActiveInstance;
+
+    public static bool IsIndoorLightingEnabled => s_ActiveInstance != null && s_ActiveInstance.enableIndoorLighting;
+    public static bool IsPlayerFlashlightEnabled => s_ActiveInstance != null && s_ActiveInstance.enablePlayerFlashlight;
+    public static event System.Action OnEnvironmentChanged;
 
     private static bool IsHeadless => SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null;
 
     [Header("Ink Outline")]
     [SerializeField] private bool enableInkOutline = true;
+
+    [Header("Indoor Mode")]
+    [SerializeField] private bool enableIndoorLighting = false;
+    [SerializeField] private bool enablePlayerFlashlight = false;
 
     [Header("Procedural Cloud Shadows")]
     [SerializeField] private bool enableCloudShadows = true;
@@ -61,6 +70,7 @@ public sealed class StageVisualEnvironment : MonoBehaviour
         s_ActiveInstance = this;
         ApplyEnvironment();
         ApplyShaderGlobals();
+        OnEnvironmentChanged?.Invoke();
     }
 
     private void OnValidate()
@@ -70,6 +80,7 @@ public sealed class StageVisualEnvironment : MonoBehaviour
 
         ApplyEnvironment();
         ApplyShaderGlobals();
+        OnEnvironmentChanged?.Invoke();
     }
 
     private void Update()
@@ -90,7 +101,9 @@ public sealed class StageVisualEnvironment : MonoBehaviour
             s_ActiveInstance = null;
             Shader.SetGlobalFloat(InkOutlineEnabledId, 0f);
             Shader.SetGlobalFloat(GlobalOverrideEnabledId, 0f);
+            Shader.SetGlobalFloat(IndoorModeId, 0f);
             Shader.SetGlobalVector(CloudParamsId, Vector4.zero);
+            OnEnvironmentChanged?.Invoke();
         }
     }
 
@@ -120,6 +133,7 @@ public sealed class StageVisualEnvironment : MonoBehaviour
 
         Shader.SetGlobalFloat(InkOutlineEnabledId, enableInkOutline ? 1f : 0f);
         Shader.SetGlobalFloat(GlobalOverrideEnabledId, 1f);
+        Shader.SetGlobalFloat(IndoorModeId, enableIndoorLighting ? 1f : 0f);
         Shader.SetGlobalColor(SunTintId, sunlitTint);
         Shader.SetGlobalColor(ShadowTintId, shadowTint);
         Shader.SetGlobalVector(CloudParamsId, new Vector4(

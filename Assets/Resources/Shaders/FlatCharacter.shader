@@ -54,6 +54,9 @@ Shader "ProjectScavenger/FlatCharacter"
             #pragma fragment FragForward
 
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
+            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile_fog
             #pragma multi_compile_instancing
@@ -62,6 +65,7 @@ Shader "ProjectScavenger/FlatCharacter"
             #include "ScavengerCloudNoise.hlsl"
 
             float _ScavengerGlobalOverrideEnabled;
+            float _ScavengerIndoorMode;
             half4 _ScavengerSunTint;
             half4 _ScavengerShadowTint;
             float4 _ScavengerCloudParams;
@@ -111,6 +115,36 @@ Shader "ProjectScavenger/FlatCharacter"
                 if (_ScavengerGlobalOverrideEnabled < 0.5)
                 {
                     return half4(baseCol * _SunTint.rgb + emission, 1.0h);
+                }
+
+                if (_ScavengerIndoorMode > 0.5)
+                {
+                    // Readable dark silhouette base even in unlit corners
+                    half3 baseShadeTint = max(_ScavengerShadowTint.rgb * 1.15h, half3(0.28h, 0.32h, 0.40h));
+                    float3 rawLight = float3(0.0, 0.0, 0.0);
+
+                    #if defined(_ADDITIONAL_LIGHTS)
+                        InputData inputData = (InputData)0;
+                        inputData.positionWS = input.positionWS;
+                        inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.positionCS);
+
+                        uint pixelLightCount = GetAdditionalLightsCount();
+                        LIGHT_LOOP_BEGIN(pixelLightCount)
+                            Light light = GetAdditionalLight(lightIndex, input.positionWS, half4(1.0h, 1.0h, 1.0h, 1.0h));
+                            float att = min(light.distanceAttenuation, 2.5) * (float)light.shadowAttenuation;
+                            rawLight += (float3)light.color * att;
+                        LIGHT_LOOP_END
+                    #endif
+
+                    float lum = dot(rawLight, float3(0.299, 0.587, 0.114));
+                    float stepped = smoothstep(0.05, 0.18, lum) * 0.45 + smoothstep(0.40, 0.62, lum) * 0.55;
+                    float3 boostF = (lum > 0.0005) ? rawLight * ((stepped * min(lum * 0.55 + 0.65, 1.55)) / max(lum, 0.0005)) : float3(0.0, 0.0, 0.0);
+                    boostF = boostF / (1.0 + boostF * 0.35);
+                    half3 lightBoost = min((half3)boostF, half3(2.0h, 2.0h, 2.0h));
+
+                    half3 indoorCol = baseCol * (baseShadeTint + lightBoost * _ShadeResponse) + emission;
+                    indoorCol = MixFog(indoorCol, input.fogFactor);
+                    return half4(indoorCol, 1.0h);
                 }
 
                 Light mainLight = GetMainLight();

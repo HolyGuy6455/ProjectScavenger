@@ -12,6 +12,10 @@ Shader "ProjectScavenger/FlatSunlitMap"
         _PlanarSeparation("Planar Step", Range(0.0, 0.2)) = 0.07
         _CreviceStrength("SSAO Crevice Strength", Range(0.0, 1.0)) = 0.38
         _Cutoff("Alpha Cutoff", Range(0.0, 1.0)) = 0.5
+        _Surface("Surface", Float) = 0.0
+        [Enum(UnityEngine.Rendering.BlendMode)] _SrcBlend("Src Blend", Float) = 1.0
+        [Enum(UnityEngine.Rendering.BlendMode)] _DstBlend("Dst Blend", Float) = 0.0
+        _ZWrite("ZWrite", Float) = 1.0
         [Enum(UnityEngine.Rendering.CullMode)] _Cull("Cull", Float) = 2.0
     }
 
@@ -41,6 +45,10 @@ Shader "ProjectScavenger/FlatSunlitMap"
             half _PlanarSeparation;
             half _CreviceStrength;
             half _Cutoff;
+            half _Surface;
+            half _SrcBlend;
+            half _DstBlend;
+            half _ZWrite;
             half _Cull;
         CBUFFER_END
         ENDHLSL
@@ -51,7 +59,8 @@ Shader "ProjectScavenger/FlatSunlitMap"
             Tags { "LightMode" = "UniversalForward" }
 
             Cull [_Cull]
-            ZWrite On
+            Blend [_SrcBlend] [_DstBlend]
+            ZWrite [_ZWrite]
             ZTest LEqual
 
             HLSLPROGRAM
@@ -117,7 +126,8 @@ Shader "ProjectScavenger/FlatSunlitMap"
                 UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
 
-                half3 baseCol = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv).rgb * _BaseColor.rgb;
+                half4 baseSample = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv) * _BaseColor;
+                half3 baseCol = baseSample.rgb;
                 half3 normalWS = SafeNormalize(input.normalWS);
 
                 float4 shadowCoord = TransformWorldToShadowCoord(input.positionWS);
@@ -159,7 +169,8 @@ Shader "ProjectScavenger/FlatSunlitMap"
                 #endif
 
                 finalCol = MixFog(finalCol, input.fogFactor);
-                return half4(finalCol, 1.0h);
+                half alpha = (_Surface > 0.5h) ? baseSample.a : 1.0h;
+                return half4(finalCol, alpha);
             }
             ENDHLSL
         }

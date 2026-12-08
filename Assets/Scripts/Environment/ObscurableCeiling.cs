@@ -18,8 +18,8 @@ namespace Scavenger.Environment
         }
 
         private MeshRenderer meshRenderer;
-        private Material originalMaterial;
-        private Material transparentMaterial;
+        private Material[] originalMaterials;
+        private Material[] transparentMaterials;
         private MaterialPropertyBlock propertyBlock;
 
         private bool isObscured = false;
@@ -33,10 +33,17 @@ namespace Scavenger.Environment
         {
             meshRenderer = GetComponent<MeshRenderer>();
             propertyBlock = new MaterialPropertyBlock();
-            if (meshRenderer != null && meshRenderer.sharedMaterial != null)
+            if (meshRenderer == null) return;
+
+            Material[] shared = meshRenderer.sharedMaterials;
+            if (shared == null || shared.Length == 0) return;
+
+            originalMaterials = new Material[shared.Length];
+            transparentMaterials = new Material[shared.Length];
+            for (int i = 0; i < shared.Length; i++)
             {
-                originalMaterial = meshRenderer.sharedMaterial;
-                transparentMaterial = GetOrCreateTransparentMaterial(originalMaterial);
+                originalMaterials[i] = shared[i];
+                transparentMaterials[i] = shared[i] != null ? GetOrCreateTransparentMaterial(shared[i]) : null;
             }
         }
 
@@ -67,6 +74,13 @@ namespace Scavenger.Environment
             isObscured = state;
         }
 
+        public void SetObscuredImmediate(bool state)
+        {
+            isObscured = state;
+            currentAlpha = state ? targetAlpha : 1f;
+            ApplyVisualState();
+        }
+
         public void SetTintMultiplier(Color tint)
         {
             tintMultiplier = tint;
@@ -75,7 +89,7 @@ namespace Scavenger.Environment
 
         private void Update()
         {
-            if (meshRenderer == null || originalMaterial == null || transparentMaterial == null) return;
+            if (meshRenderer == null || originalMaterials == null || originalMaterials.Length == 0) return;
 
             float target = isObscured ? targetAlpha : 1f;
             if (Mathf.Abs(currentAlpha - target) > 0.01f)
@@ -91,7 +105,7 @@ namespace Scavenger.Environment
 
         private void ApplyVisualState()
         {
-            if (meshRenderer == null || originalMaterial == null || transparentMaterial == null) return;
+            if (meshRenderer == null || originalMaterials == null || originalMaterials.Length == 0) return;
             if (propertyBlock == null) propertyBlock = new MaterialPropertyBlock();
 
             bool isOpaque = currentAlpha >= 0.99f;
@@ -99,34 +113,53 @@ namespace Scavenger.Environment
                 && Mathf.Approximately(tintMultiplier.g, 1f)
                 && Mathf.Approximately(tintMultiplier.b, 1f);
 
-            if (isOpaque)
+            Material[] targetMats = isOpaque ? originalMaterials : transparentMaterials;
+            Material[] currentMats = meshRenderer.sharedMaterials;
+            bool needsSwap = currentMats == null || currentMats.Length != targetMats.Length;
+            if (!needsSwap)
             {
-                if (meshRenderer.sharedMaterial != originalMaterial)
-                    meshRenderer.sharedMaterial = originalMaterial;
-
-                if (isNeutralTint)
+                for (int i = 0; i < targetMats.Length; i++)
                 {
-                    meshRenderer.SetPropertyBlock(null);
-                    return;
+                    if (currentMats[i] != targetMats[i])
+                    {
+                        needsSwap = true;
+                        break;
+                    }
                 }
             }
-            else if (meshRenderer.sharedMaterial != transparentMaterial)
+            if (needsSwap)
             {
-                meshRenderer.sharedMaterial = transparentMaterial;
+                meshRenderer.sharedMaterials = targetMats;
             }
 
-            string colorProp = originalMaterial.HasProperty("_BaseColor")
-                ? "_BaseColor"
-                : (originalMaterial.HasProperty("_Color") ? "_Color" : null);
-            if (colorProp == null) return;
+            if (isOpaque && isNeutralTint)
+            {
+                for (int i = 0; i < originalMaterials.Length; i++)
+                {
+                    meshRenderer.SetPropertyBlock(null, i);
+                }
+                return;
+            }
 
-            Color c = originalMaterial.GetColor(colorProp);
-            c.r *= tintMultiplier.r;
-            c.g *= tintMultiplier.g;
-            c.b *= tintMultiplier.b;
-            c.a = isOpaque ? c.a : currentAlpha;
-            propertyBlock.SetColor(colorProp, c);
-            meshRenderer.SetPropertyBlock(propertyBlock);
+            for (int i = 0; i < originalMaterials.Length; i++)
+            {
+                Material orig = originalMaterials[i];
+                if (orig == null) continue;
+
+                string colorProp = orig.HasProperty("_BaseColor")
+                    ? "_BaseColor"
+                    : (orig.HasProperty("_Color") ? "_Color" : null);
+                if (colorProp == null) continue;
+
+                Color c = orig.GetColor(colorProp);
+                c.r *= tintMultiplier.r;
+                c.g *= tintMultiplier.g;
+                c.b *= tintMultiplier.b;
+                c.a = isOpaque ? c.a : currentAlpha;
+                propertyBlock.Clear();
+                propertyBlock.SetColor(colorProp, c);
+                meshRenderer.SetPropertyBlock(propertyBlock, i);
+            }
         }
     }
 }

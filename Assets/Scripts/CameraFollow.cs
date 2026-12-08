@@ -26,7 +26,8 @@ public class CameraFollow : MonoBehaviour
 
     [Header("Wall Occlusion Settings")]
     [SerializeField, Min(0.1f)] private float wallOcclusionRadius = 1.6f;
-    [SerializeField, Min(0.5f)] private float wallLookAheadDistance = 5.0f;
+    [SerializeField, Min(0.5f)] private float wallLookAheadDistance = 7.0f;
+    [SerializeField] private float wallLookAheadRayHeightOffset = 0.6f;
 
     private Vector3 _offset;
     private Camera _camera;
@@ -37,6 +38,10 @@ public class CameraFollow : MonoBehaviour
     private readonly HashSet<Object> _ultimateZoomSources = new HashSet<Object>();
     private CinemachineBrain _listenerBrain;
     private PlayerController _playerController;
+    private Camera _activeOutputCamera;
+    private bool _isCinematicCameraActive;
+    private Vector3 _lastOcclusionCamPos;
+    private bool _hasLastOcclusionCamPos;
     private System.Collections.Generic.HashSet<Scavenger.Environment.ObscurableCeiling> obscuredCeilings = new System.Collections.Generic.HashSet<Scavenger.Environment.ObscurableCeiling>();
 
     private void Awake()
@@ -116,8 +121,12 @@ public class CameraFollow : MonoBehaviour
         }
 
         transform.position = Vector3.Lerp(transform.position, desiredPos, smoothSpeed * Time.deltaTime);
-        
-        HandleOcclusion();
+
+        if (_activeOutputCamera == null || !_activeOutputCamera.isActiveAndEnabled)
+        {
+            HandleOcclusion(Camera.main != null ? Camera.main.transform : transform);
+        }
+
         // Brain이 꺼져 갱신 콜백이 오지 않는 경우에도 기존 리스너를 해제합니다.
         if (!CanOwnSoundListener()
             || ((_camera != null || _listenerBrain != null)
@@ -137,6 +146,13 @@ public class CameraFollow : MonoBehaviour
 
     private void OnCameraUpdated(CinemachineBrain brain)
     {
+        if (brain != null && brain.isActiveAndEnabled && brain.OutputCamera != null && brain.OutputCamera.isActiveAndEnabled)
+        {
+            _activeOutputCamera = brain.OutputCamera;
+            _isCinematicCameraActive = _virtualCamera != null && !brain.IsLive(_virtualCamera);
+            HandleOcclusion(brain.OutputCamera.transform);
+        }
+
         if (!CanOwnSoundListener())
         {
             ClearSoundListener();
@@ -191,6 +207,14 @@ public class CameraFollow : MonoBehaviour
         }
         CinemachineCore.CameraUpdatedEvent.RemoveListener(OnCameraUpdated);
         ClearSoundListener();
+        foreach (var oc in obscuredCeilings)
+        {
+            if (oc != null) oc.SetObscured(false);
+        }
+        obscuredCeilings.Clear();
+        _activeOutputCamera = null;
+        _isCinematicCameraActive = false;
+        _hasLastOcclusionCamPos = false;
     }
 
     private void UpdateUltimateZoom()
@@ -219,34 +243,29 @@ public class CameraFollow : MonoBehaviour
         _listenerBrain = null;
     }
 
-    private void HandleOcclusion()
+    private void HandleOcclusion(Transform viewTransform)
     {
-        if (target == null) return;
+        if (target == null || viewTransform == null) return;
 
-        Vector3 camPos = transform.position;
+        Vector3 camPos = viewTransform.position;
         Vector3 playerPos = target.position + Vector3.up * 1.5f; // Aim at chest/head
         Vector3 dir = playerPos - camPos;
         float dist = dir.magnitude;
         if (dist <= 0.001f) return;
 
+        bool isCameraCut = _hasLastOcclusionCamPos && (camPos - _lastOcclusionCamPos).sqrMagnitude > 25f;
+        _lastOcclusionCamPos = camPos;
+        _hasLastOcclusionCamPos = true;
+
         Vector3 dirNorm = dir / dist;
-        Vector3 camHorizFwd = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
+        Vector3 camHorizFwd = Vector3.ProjectOnPlane(viewTransform.forward, Vector3.up);
         if (camHorizFwd.sqrMagnitude < 0.0001f)
             camHorizFwd = Vector3.ProjectOnPlane(dirNorm, Vector3.up);
         camHorizFwd.Normalize();
 
         var currentHits = new HashSet<Scavenger.Environment.ObscurableCeiling>();
 
-        foreach (var hit in Physics.RaycastAll(camPos, dirNorm, dist, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide))
-        {
-            var oc = hit.collider.GetComponent<Scavenger.Environment.ObscurableCeiling>();
-            if (oc == null) continue;
-            if (oc.useWideOcclusionCheck && hit.distance >= dist - 0.1f) continue;
-            if (currentHits.Add(oc))
-            {
-                oc.SetObscured(true);
-            }
-        }
+        AddRayObscuredCeilings(camPos, dirNorm, dist, dist - 0.1f, currentHits);
 
         float playerSphereDist = Mathf.Max(0.1f, dist - wallOcclusionRadius - 0.1f);
         foreach (var hit in Physics.SphereCastAll(camPos, wallOcclusionRadius, dirNorm, playerSphereDist))
@@ -260,32 +279,47 @@ public class CameraFollow : MonoBehaviour
             }
         }
 
-        if (_playerController != null && _playerController.JoystickRotationInput.sqrMagnitude > 0.01f)
+        if (!_isCinematicCameraActive)
         {
-            Vector2 rotInput = _playerController.JoystickRotationInput.normalized;
-            Vector3 aimHorizDir = new Vector3(rotInput.x, 0f, rotInput.y);
-            float lookDist = wallLookAheadDistance;
-            foreach (var wallHit in Physics.RaycastAll(playerPos, aimHorizDir, wallLookAheadDistance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-            {
-                if (wallHit.collider.transform.IsChildOf(target)) continue;
-                lookDist = Mathf.Min(lookDist, Mathf.Max(0f, wallHit.distance - 0.4f));
-            }
+            Vector3 aimRayOrigin = target.position + Vector3.up * wallLookAheadRayHeightOffset;
+            AddUpwardObscuredCeilings(aimRayOrigin, 8f, currentHits);
 
-            Vector3 aimPoint = playerPos + aimHorizDir * lookDist;
-            Vector3 aimDir = aimPoint - camPos;
-            float aimDist = aimDir.magnitude;
-            if (aimDist > 0.001f)
+            if (_playerController != null && _playerController.JoystickRotationInput.sqrMagnitude > 0.01f)
             {
-                float aimRadius = wallOcclusionRadius * 0.85f;
-                float aimSphereDist = Mathf.Max(0.1f, aimDist - aimRadius - 0.1f);
-                foreach (var hit in Physics.SphereCastAll(camPos, aimRadius, aimDir / aimDist, aimSphereDist))
+                Vector2 rotInput = _playerController.JoystickRotationInput.normalized;
+                Vector3 aimHorizDir = new Vector3(rotInput.x, 0f, rotInput.y);
+                float lookDist = wallLookAheadDistance;
+                foreach (var wallHit in Physics.RaycastAll(aimRayOrigin, aimHorizDir, wallLookAheadDistance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                 {
-                    var oc = hit.collider.GetComponent<Scavenger.Environment.ObscurableCeiling>();
-                    if (oc == null || !oc.useWideOcclusionCheck) continue;
-                    if (Vector3.Dot(hit.point - aimPoint, camHorizFwd) >= -0.2f) continue;
-                    if (currentHits.Add(oc))
+                    if (wallHit.collider.transform.IsChildOf(target)) continue;
+                    if (wallHit.collider.GetComponentInParent<Health>() != null) continue;
+                    lookDist = Mathf.Min(lookDist, Mathf.Max(0f, wallHit.distance - 0.4f));
+                }
+
+                Vector3 aimPoint = aimRayOrigin + aimHorizDir * lookDist;
+                Vector3 aimDir = aimPoint - camPos;
+                float aimDist = aimDir.magnitude;
+                if (aimDist > 0.001f)
+                {
+                    Vector3 aimDirNorm = aimDir / aimDist;
+
+                    // Fade ceilings between camera and aimed look-ahead position
+                    AddRayObscuredCeilings(camPos, aimDirNorm, aimDist, aimDist - 0.1f, currentHits);
+
+                    // Fade room ceiling directly above unobstructed aimPoint (even when camera rays enter sideways)
+                    AddUpwardObscuredCeilings(aimPoint, 8f, currentHits);
+
+                    float aimRadius = wallOcclusionRadius * 0.85f;
+                    float aimSphereDist = Mathf.Max(0.1f, aimDist - aimRadius - 0.1f);
+                    foreach (var hit in Physics.SphereCastAll(camPos, aimRadius, aimDirNorm, aimSphereDist))
                     {
-                        oc.SetObscured(true);
+                        var oc = hit.collider.GetComponent<Scavenger.Environment.ObscurableCeiling>();
+                        if (oc == null || !oc.useWideOcclusionCheck) continue;
+                        if (Vector3.Dot(hit.point - aimPoint, camHorizFwd) >= -0.2f) continue;
+                        if (currentHits.Add(oc))
+                        {
+                            oc.SetObscured(true);
+                        }
                     }
                 }
             }
@@ -295,10 +329,52 @@ public class CameraFollow : MonoBehaviour
         {
             if (!currentHits.Contains(oc) && oc != null)
             {
-                oc.SetObscured(false);
+                if (isCameraCut)
+                {
+                    oc.SetObscuredImmediate(false);
+                }
+                else
+                {
+                    oc.SetObscured(false);
+                }
             }
         }
 
         obscuredCeilings = currentHits;
+    }
+
+    private static void AddUpwardObscuredCeilings(
+        Vector3 origin,
+        float maxDist,
+        HashSet<Scavenger.Environment.ObscurableCeiling> currentHits)
+    {
+        foreach (var hit in Physics.RaycastAll(origin, Vector3.up, maxDist, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide))
+        {
+            var oc = hit.collider.GetComponent<Scavenger.Environment.ObscurableCeiling>();
+            if (oc == null || oc.useWideOcclusionCheck) continue;
+            if (currentHits.Add(oc))
+            {
+                oc.SetObscured(true);
+            }
+        }
+    }
+
+    private static void AddRayObscuredCeilings(
+        Vector3 origin,
+        Vector3 dirNorm,
+        float maxDist,
+        float wideSkipMinDist,
+        HashSet<Scavenger.Environment.ObscurableCeiling> currentHits)
+    {
+        foreach (var hit in Physics.RaycastAll(origin, dirNorm, maxDist, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide))
+        {
+            var oc = hit.collider.GetComponent<Scavenger.Environment.ObscurableCeiling>();
+            if (oc == null) continue;
+            if (oc.useWideOcclusionCheck && hit.distance >= wideSkipMinDist) continue;
+            if (currentHits.Add(oc))
+            {
+                oc.SetObscured(true);
+            }
+        }
     }
 }
