@@ -8,6 +8,7 @@ public class EnemyDeathHandler : MonoBehaviour
 {
     [SerializeField] private string deathStateName = "Death";
     [SerializeField, Min(0f)] private float deathNoiseRadius = 7f;
+    [SerializeField] private SoundKey deathSoundKey = SoundKey.EnemyDeath;
 
     private Health _health;
     private EnemyAnimator _enemyAnimator;
@@ -45,7 +46,10 @@ public class EnemyDeathHandler : MonoBehaviour
     {
         if (_isDying || !_health.IsDead) return;
         _isDying = true;
-        SoundManager.PlayAt(SoundKey.EnemyDeath, transform.position);
+        if (deathSoundKey != SoundKey.None)
+        {
+            SoundManager.PlayAt(deathSoundKey, transform.position);
+        }
         if (_health != null && _health.IsServer && deathNoiseRadius > 0f)
         {
             AINoiseSystem.EmitNoise(transform.position, deathNoiseRadius, gameObject);

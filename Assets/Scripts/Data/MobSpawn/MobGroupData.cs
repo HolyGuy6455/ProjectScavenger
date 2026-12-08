@@ -14,6 +14,7 @@ public class MobGroupData
     public string GroupID;
     public string Memo;
     public MobCategory Category;
+    public string SpawnTag = "";
     public int DangerLevel;
     public float AreaSize;
     public List<MobSpawnInfo> SpawnInfos = new List<MobSpawnInfo>();

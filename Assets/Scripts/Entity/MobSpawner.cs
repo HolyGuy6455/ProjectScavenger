@@ -15,6 +15,13 @@ public class MobSpawner : MonoBehaviour
     [Tooltip("지정하면 랜덤 카테고리 매칭 대신 해당 GroupID의 몹 그룹을 확정 소환합니다. (보스 스포너 등)")]
     public string FixedGroupId = "";
 
+    [Tooltip("지정하면 일반 카테고리 매칭 대신 해당 SpawnTag를 가진 몹 그룹들 중에서만 랜덤 소환합니다. (예: Stage002_Warehouse)")]
+    public string RequiredTag = "";
+
+    [Header("Patrol Settings (Optional)")]
+    [Tooltip("2~4개의 순찰 지점 Transform을 지정하면 스폰된 몹 중 순찰 블랙보드를 가진 개체가 해당 경로를 순찰합니다.")]
+    public List<Transform> PatrolWaypoints = new List<Transform>();
+
     private readonly List<GameObject> _spawnedMobs = new List<GameObject>();
     public IReadOnlyList<GameObject> SpawnedMobs => _spawnedMobs;
 
@@ -26,6 +33,34 @@ public class MobSpawner : MonoBehaviour
         
         // 스폰 가능 반경 표시
         Gizmos.DrawSphere(transform.position, SpawnRadius);
+
+        DrawPatrolGizmos();
+    }
+
+    private void DrawPatrolGizmos()
+    {
+        if (PatrolWaypoints == null || PatrolWaypoints.Count == 0) return;
+
+        Gizmos.color = Color.cyan;
+        Transform first = null;
+        Transform prev = null;
+        int validCount = 0;
+
+        for (int i = 0; i < PatrolWaypoints.Count; i++)
+        {
+            Transform wp = PatrolWaypoints[i];
+            if (wp == null) continue;
+
+            Gizmos.DrawSphere(wp.position, 0.35f);
+            if (prev != null) Gizmos.DrawLine(prev.position, wp.position);
+            else first = wp;
+
+            prev = wp;
+            validCount++;
+        }
+
+        if (validCount >= 3 && first != null && prev != null)
+            Gizmos.DrawLine(prev.position, first.position);
     }
 
     /// <summary>
@@ -50,7 +85,51 @@ public class MobSpawner : MonoBehaviour
         _spawnedMobs.RemoveAll(mob => mob == null);
         List<GameObject> spawned = !string.IsNullOrWhiteSpace(FixedGroupId)
             ? MobManager.Instance.SpawnMobGroupById(FixedGroupId.Trim(), transform.position)
-            : MobManager.Instance.SpawnMobGroup(AllowedCategories, MaxDangerLevel, SpawnRadius, transform.position);
+            : MobManager.Instance.SpawnMobGroup(AllowedCategories, MaxDangerLevel, SpawnRadius, transform.position, RequiredTag);
         _spawnedMobs.AddRange(spawned);
+        ApplyPatrolWaypoints(spawned);
+    }
+
+    private void ApplyPatrolWaypoints(List<GameObject> spawned)
+    {
+        if (spawned == null || spawned.Count == 0 || PatrolWaypoints == null || PatrolWaypoints.Count < 2)
+            return;
+
+        Vector3[] points = new Vector3[4];
+        int count = 0;
+        for (int i = 0; i < PatrolWaypoints.Count && count < points.Length; i++)
+        {
+            if (PatrolWaypoints[i] != null)
+                points[count++] = PatrolWaypoints[i].position;
+        }
+        if (count < 2) return;
+
+        for (int i = 0; i < spawned.Count; i++)
+        {
+            GameObject mob = spawned[i];
+            if (mob == null) continue;
+
+            AIBrain brain = mob.GetComponent<AIBrain>();
+            if (brain == null) continue;
+
+            var hasRoute = brain.GetVariable<BTSharedBoolean>("Patrol/HasRoute");
+            var countVar = brain.GetVariable<BTSharedNumeric>("Patrol/Count");
+            if (hasRoute == null || countVar == null) continue;
+
+            for (int p = 0; p < count; p++)
+            {
+                var ptVar = brain.GetVariable<BTSharedVector3>($"Patrol/Point{p}");
+                if (ptVar != null) ptVar.value = points[p];
+            }
+
+            var indexVar = brain.GetVariable<BTSharedNumeric>("Patrol/Index");
+            if (indexVar != null) indexVar.value = 0;
+
+            var hasTarget = brain.GetVariable<BTSharedBoolean>("Patrol/HasTarget");
+            if (hasTarget != null) hasTarget.value = false;
+
+            countVar.value = count;
+            hasRoute.value = true;
+        }
     }
 }

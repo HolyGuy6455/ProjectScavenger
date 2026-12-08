@@ -12,19 +12,29 @@ public class BTActPickPatrolPoint : BTActionLogic
     public string point2Key = "Patrol/Offset2";
     public string point3Key = "Patrol/Offset3";
     public string indexKey = "Patrol/Index";
+    public string pointCountKey = "";
     public string outPositionKey = "Patrol/TargetPos";
     public bool useRelativeOffset = true;
+    public bool pickRandom = false;
     [Min(0f)] public float navMeshSampleRadius = 6f;
 
     [NonSerialized] private List<Vector3> _pointsBuffer;
+    [NonSerialized] private int _lastRandomIndex = -1;
+
+    public override void ResetState()
+    {
+        base.ResetState();
+        _lastRandomIndex = -1;
+    }
 
     public override string GetDescription(AIBrain brain)
     {
         string modeStr = useRelativeOffset
             ? $"기준점 {GetKeyValueString<BTSharedVector3>(brain, anchorPositionKey)} 기준 오프셋"
             : "월드 좌표";
+        string orderStr = pickRandom ? "랜덤으로" : "순서대로";
         string outStr = GetKeyValueString<BTSharedVector3>(brain, outPositionKey);
-        return $"순찰 지점 4개를 순서대로 선택해 {modeStr}으로 계산한 좌표를 {outStr}에 저장하고 인덱스를 전진시킵니다.";
+        return $"순찰 지점 4개를 {orderStr} 선택해 {modeStr}으로 계산한 좌표를 {outStr}에 저장하고 인덱스를 갱신합니다.";
     }
 
     public override NodeState Evaluate(AIBrain brain)
@@ -62,7 +72,32 @@ public class BTActPickPatrolPoint : BTActionLogic
             return NodeState.FAILURE;
         }
 
-        int idx = Mathf.Abs((int)indexProp.value) % _pointsBuffer.Count;
+        int activeCount = _pointsBuffer.Count;
+        if (!string.IsNullOrEmpty(pointCountKey))
+        {
+            var countProp = brain.GetVariable<BTSharedNumeric>(pointCountKey);
+            if (countProp != null)
+            {
+                activeCount = Mathf.Clamp((int)countProp.value, 0, _pointsBuffer.Count);
+                if (activeCount == 0) return NodeState.FAILURE;
+            }
+        }
+
+        int idx;
+        if (pickRandom)
+        {
+            if (activeCount <= 1)
+                idx = 0;
+            else if (_lastRandomIndex < 0 || _lastRandomIndex >= activeCount)
+                idx = UnityEngine.Random.Range(0, activeCount);
+            else
+                idx = (_lastRandomIndex + UnityEngine.Random.Range(1, activeCount)) % activeCount;
+        }
+        else
+        {
+            idx = Mathf.Abs((int)indexProp.value) % activeCount;
+        }
+
         Vector3 candidate = useRelativeOffset ? anchorPos + _pointsBuffer[idx] : _pointsBuffer[idx];
 
         if (navMeshSampleRadius > 0f && NavMesh.SamplePosition(candidate, out NavMeshHit hit, navMeshSampleRadius, NavMesh.AllAreas))
@@ -71,7 +106,15 @@ public class BTActPickPatrolPoint : BTActionLogic
         }
 
         outPosProp.value = candidate;
-        indexProp.value = (idx + 1) % _pointsBuffer.Count;
+        if (pickRandom)
+        {
+            _lastRandomIndex = idx;
+            indexProp.value = idx;
+        }
+        else
+        {
+            indexProp.value = (idx + 1) % activeCount;
+        }
         return NodeState.SUCCESS;
     }
 

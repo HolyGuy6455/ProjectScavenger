@@ -16,6 +16,7 @@ public class MobGroupEditorWindow : EditorWindow
     private string editGroupID = "";
     private string editMemo = "";
     private MobCategory editCategory = MobCategory.None;
+    private string editSpawnTag = "";
     private int editDangerLevel = 1;
     private float editAreaSize = 5f;
 
@@ -84,7 +85,8 @@ public class MobGroupEditorWindow : EditorWindow
         foreach (var group in cachedGroups)
         {
             GUI.backgroundColor = (selectedGroup == group) ? Color.cyan : Color.white;
-            if (GUILayout.Button($"{group.GroupID} ({group.Category})"))
+            string tagBadge = string.IsNullOrWhiteSpace(group.SpawnTag) ? "" : $" [{group.SpawnTag.Trim()}]";
+            if (GUILayout.Button($"{group.GroupID} ({group.Category}){tagBadge}"))
             {
                 SelectGroup(group);
             }
@@ -100,6 +102,7 @@ public class MobGroupEditorWindow : EditorWindow
         editGroupID = group.GroupID;
         editMemo = group.Memo;
         editCategory = group.Category;
+        editSpawnTag = group.SpawnTag ?? "";
         editDangerLevel = group.DangerLevel;
         editAreaSize = group.AreaSize;
     }
@@ -116,6 +119,9 @@ public class MobGroupEditorWindow : EditorWindow
         editMemo = EditorGUILayout.TextArea(editMemo, GUILayout.Height(60));
         
         editCategory = (MobCategory)EditorGUILayout.EnumFlagsField("Category", editCategory);
+        editSpawnTag = EditorGUILayout.TextField(
+            new GUIContent("Spawn Tag (Optional)", "비워두면 일반 스포너에서 Category/Danger/AreaSize로 매칭됩니다. 태그(예: Stage002_Warehouse)를 입력하면 같은 RequiredTag를 가진 스포너에서만 소환됩니다."),
+            editSpawnTag);
         editDangerLevel = EditorGUILayout.IntSlider("Danger Level", editDangerLevel, 1, 10);
         editAreaSize = EditorGUILayout.FloatField("Area Size", editAreaSize);
 
@@ -167,6 +173,7 @@ public class MobGroupEditorWindow : EditorWindow
             GroupID = editGroupID,
             Memo = editMemo,
             Category = editCategory,
+            SpawnTag = string.IsNullOrWhiteSpace(editSpawnTag) ? "" : editSpawnTag.Trim(),
             DangerLevel = editDangerLevel,
             AreaSize = authoringRoot.radius,
             SpawnInfos = new List<MobSpawnInfo>()

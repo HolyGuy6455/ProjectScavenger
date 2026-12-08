@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using Unity.Netcode;
 
@@ -27,6 +28,9 @@ public class EnemyAnimator : NetworkBehaviour, IShooterAnimationReceiver
 
     private static readonly int MoveXHash = Animator.StringToHash("MoveX");
     private static readonly int MoveZHash = Animator.StringToHash("MoveZ");
+
+    public event Action<string> OnSkillAnimationStarted;
+    public event Action OnSkillAnimationEnded;
 
     private Animator _animator;
     private EnemySkill[] _skills;
@@ -70,6 +74,7 @@ public class EnemyAnimator : NetworkBehaviour, IShooterAnimationReceiver
 
     private void OnDisable()
     {
+        OnSkillAnimationEnded?.Invoke();
         _audio?.StopAll();
     }
 
@@ -79,6 +84,7 @@ public class EnemyAnimator : NetworkBehaviour, IShooterAnimationReceiver
         _isDead = false;
         _isSkillAnimationPlaying = false;
         _isUpperBodySkillPlaying = false;
+        OnSkillAnimationEnded?.Invoke();
         ResetMovementTracking();
         _audio?.Reset();
     }
@@ -282,6 +288,7 @@ public class EnemyAnimator : NetworkBehaviour, IShooterAnimationReceiver
         PlayConfiguredAnimation(shootEmptyStateName, shootLayer);
         PlayConfiguredAnimation(stateName, 0);
         _audio?.OnSkillAnimationStarted(stateName);
+        OnSkillAnimationStarted?.Invoke(stateName);
     }
 
     public void EndSkillAnimation()
@@ -302,6 +309,7 @@ public class EnemyAnimator : NetworkBehaviour, IShooterAnimationReceiver
     private void EndSkillAnimationLocal()
     {
         _audio?.StopAll();
+        OnSkillAnimationEnded?.Invoke();
         if (!_isSkillAnimationPlaying) return;
 
         _isSkillAnimationPlaying = false;
@@ -339,6 +347,7 @@ public class EnemyAnimator : NetworkBehaviour, IShooterAnimationReceiver
     public bool PlayDeathAnimation(string stateName)
     {
         _audio?.StopAll();
+        OnSkillAnimationEnded?.Invoke();
         if (_isDead) return true;
 
         PlayConfiguredAnimation(shootEmptyStateName, shootLayer);

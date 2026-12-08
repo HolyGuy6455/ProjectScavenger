@@ -1,0 +1,1294 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1001 &2752280532229891226
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 707153037375409095, guid: b1814072350556545bda0be52dcfda4f, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 707153037375409095, guid: b1814072350556545bda0be52dcfda4f, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 707153037375409095, guid: b1814072350556545bda0be52dcfda4f, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 707153037375409095, guid: b1814072350556545bda0be52dcfda4f, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 707153037375409095, guid: b1814072350556545bda0be52dcfda4f, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 707153037375409095, guid: b1814072350556545bda0be52dcfda4f, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 707153037375409095, guid: b1814072350556545bda0be52dcfda4f, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 707153037375409095, guid: b1814072350556545bda0be52dcfda4f, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 707153037375409095, guid: b1814072350556545bda0be52dcfda4f, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 707153037375409095, guid: b1814072350556545bda0be52dcfda4f, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2561071825743088134, guid: b1814072350556545bda0be52dcfda4f, type: 3}
+      propertyPath: GlobalObjectIdHash
+      value: 2739719025
+      objectReference: {fileID: 0}
+    - target: {fileID: 2561071825743088134, guid: b1814072350556545bda0be52dcfda4f, type: 3}
+      propertyPath: InScenePlacedSourceGlobalObjectIdHash
+      value: 3919353376
+      objectReference: {fileID: 0}
+    - target: {fileID: 4751173357706427993, guid: b1814072350556545bda0be52dcfda4f, type: 3}
+      propertyPath: m_Name
+      value: WorkerRobot_Coward
+      objectReference: {fileID: 0}
+    - target: {fileID: 5746851656833990378, guid: b1814072350556545bda0be52dcfda4f, type: 3}
+      propertyPath: enemyId
+      value: 10
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 4751173357706427993, guid: b1814072350556545bda0be52dcfda4f, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 5812745984509913148}
+    - targetCorrespondingSourceObject: {fileID: 4751173357706427993, guid: b1814072350556545bda0be52dcfda4f, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2342947443027923447}
+  m_SourcePrefab: {fileID: 100100000, guid: b1814072350556545bda0be52dcfda4f, type: 3}
+--- !u!1 &7484312364627335875 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 4751173357706427993, guid: b1814072350556545bda0be52dcfda4f, type: 3}
+  m_PrefabInstance: {fileID: 2752280532229891226}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &5812745984509913148
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7484312364627335875}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ba93fb69bb17b5c41a602fb0358664eb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::AIBrain
+  rootNode:
+    rid: 6722696750301184650
+  blackboard:
+  - rid: 6722696750301184651
+  - rid: 6722696750301184652
+  - rid: 6722696750301184653
+  - rid: 6722696750301184654
+  - rid: 6722696750301184655
+  - rid: 6722696750301184656
+  - rid: 6722696750301184657
+  - rid: 6722696750301184658
+  - rid: 6722696750301184659
+  - rid: 6722696750301184660
+  - rid: 6722696750301184661
+  - rid: 6722696750301184662
+  - rid: 6722696750301184663
+  - rid: 6722696750301184664
+  - rid: 6722696750301184665
+  - rid: 6722696750301184666
+  - rid: 6722696750301184667
+  - rid: 6722696750301184668
+  - rid: 6722696750301184669
+  - rid: 6722696750301184870
+  - rid: 6722696750301184871
+  - rid: 6722696750301184872
+  - rid: 6722696750301184873
+  - rid: 6722696750301184874
+  - rid: 6722696750301184875
+  - rid: 6722696750301184876
+  - rid: 6722696750301184877
+  - rid: 6722696750301184878
+  references:
+    version: 2
+    RefIds:
+    - rid: 6722696750301184650
+      type: {class: BTSequence, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uAC81\uC7C1\uC774 \uC77C\uAFBC \uB85C\uBD07: \uBC1C\uACAC \uC989\uC2DC
+          \uBB34\uC870\uAC74 \uB3C4\uC8FC"
+        nodeMemo: 
+        children:
+        - rid: 6722696750301184670
+        - rid: 6722696750301184671
+        - rid: 6722696750301184672
+        - rid: 6722696750301184673
+    - rid: 6722696750301184651
+      type: {class: BTSharedGameObject, ns: , asm: Assembly-CSharp}
+      data:
+        key: MySelf
+        value: {fileID: 7484312364627335875}
+    - rid: 6722696750301184652
+      type: {class: BTSharedBoolean, ns: , asm: Assembly-CSharp}
+      data:
+        key: IsInitialized
+        value: 0
+    - rid: 6722696750301184653
+      type: {class: BTSharedVector3, ns: , asm: Assembly-CSharp}
+      data:
+        key: Start/Pos
+        value: {x: 0, y: 0, z: 0}
+    - rid: 6722696750301184654
+      type: {class: BTSharedNumeric, ns: , asm: Assembly-CSharp}
+      data:
+        key: Home/LeashDistance
+        value: 18
+    - rid: 6722696750301184655
+      type: {class: BTSharedBoolean, ns: , asm: Assembly-CSharp}
+      data:
+        key: IsReturning
+        value: 0
+    - rid: 6722696750301184656
+      type: {class: BTSharedBoolean, ns: , asm: Assembly-CSharp}
+      data:
+        key: HasPendingStimulus
+        value: 0
+    - rid: 6722696750301184657
+      type: {class: BTSharedGameObject, ns: , asm: Assembly-CSharp}
+      data:
+        key: StimulusSource
+        value: {fileID: 0}
+    - rid: 6722696750301184658
+      type: {class: BTSharedVector3, ns: , asm: Assembly-CSharp}
+      data:
+        key: StimulusPosition
+        value: {x: 0, y: 0, z: 0}
+    - rid: 6722696750301184659
+      type: {class: BTSharedNumeric, ns: , asm: Assembly-CSharp}
+      data:
+        key: StimulusType
+        value: 0
+    - rid: 6722696750301184660
+      type: {class: BTSharedGameObject, ns: , asm: Assembly-CSharp}
+      data:
+        key: Player/GameObj
+        value: {fileID: 0}
+    - rid: 6722696750301184661
+      type: {class: BTSharedVector3, ns: , asm: Assembly-CSharp}
+      data:
+        key: Player/LastPos
+        value: {x: 0, y: 0, z: 0}
+    - rid: 6722696750301184662
+      type: {class: BTSharedBoolean, ns: , asm: Assembly-CSharp}
+      data:
+        key: HasLastPos
+        value: 0
+    - rid: 6722696750301184663
+      type: {class: BTSharedBoolean, ns: , asm: Assembly-CSharp}
+      data:
+        key: IsProvoked
+        value: 0
+    - rid: 6722696750301184664
+      type: {class: BTSharedBoolean, ns: , asm: Assembly-CSharp}
+      data:
+        key: HasSurprised
+        value: 0
+    - rid: 6722696750301184665
+      type: {class: BTSharedNumeric, ns: , asm: Assembly-CSharp}
+      data:
+        key: Combat/AttackRange
+        value: 1.65
+    - rid: 6722696750301184666
+      type: {class: BTSharedVector3, ns: , asm: Assembly-CSharp}
+      data:
+        key: Flee/Pos
+        value: {x: 0, y: 0, z: 0}
+    - rid: 6722696750301184667
+      type: {class: BTSharedVector3, ns: , asm: Assembly-CSharp}
+      data:
+        key: Wander/Pos
+        value: {x: 0, y: 0, z: 0}
+    - rid: 6722696750301184668
+      type: {class: BTSharedBoolean, ns: , asm: Assembly-CSharp}
+      data:
+        key: HasWanderPos
+        value: 0
+    - rid: 6722696750301184669
+      type: {class: BTSharedGameObject, ns: , asm: Assembly-CSharp}
+      data:
+        key: Ally/GameObj
+        value: {fileID: 0}
+    - rid: 6722696750301184670
+      type: {class: BTSelector, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uC2DC\uC791 \uC704\uCE58 1\uD68C \uCD08\uAE30\uD654"
+        nodeMemo: 
+        children:
+        - rid: 6722696750301184674
+        - rid: 6722696750301184675
+    - rid: 6722696750301184671
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uD53C\uACA9 \uC790\uADF9 \uAE30\uC5B5"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184676
+    - rid: 6722696750301184672
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uC18C\uC74C \uC790\uADF9 \uAE30\uC5B5"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184677
+    - rid: 6722696750301184673
+      type: {class: BTSelector, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uD589\uB3D9 \uC120\uD0DD"
+        nodeMemo: 
+        children:
+        - rid: 6722696750301184678
+        - rid: 6722696750301184679
+        - rid: 6722696750301184680
+        - rid: 6722696750301184681
+    - rid: 6722696750301184674
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uCD08\uAE30\uD654 \uC644\uB8CC \uC5EC\uBD80"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184682
+    - rid: 6722696750301184675
+      type: {class: BTSequence, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uC2DC\uC791 \uC704\uCE58 \uAE30\uB85D"
+        nodeMemo: 
+        children:
+        - rid: 6722696750301184683
+        - rid: 6722696750301184684
+    - rid: 6722696750301184676
+      type: {class: BTActRememberStimulus, ns: , asm: Assembly-CSharp}
+      data:
+        pendingBoolKey: HasPendingStimulus
+        stimulusTypeKey: StimulusType
+        stimulusPositionKey: StimulusPosition
+        acceptedType: 0
+        outPositionKey: Player/LastPos
+        hasPositionBoolKey: HasLastPos
+        resetBoolKeyOnAccept: 
+    - rid: 6722696750301184677
+      type: {class: BTActRememberStimulus, ns: , asm: Assembly-CSharp}
+      data:
+        pendingBoolKey: HasPendingStimulus
+        stimulusTypeKey: StimulusType
+        stimulusPositionKey: StimulusPosition
+        acceptedType: 1
+        outPositionKey: Player/LastPos
+        hasPositionBoolKey: HasLastPos
+        resetBoolKeyOnAccept: 
+    - rid: 6722696750301184678
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uBE44\uC911\uB2E8 \uC2A4\uD0AC \uC644\uB8CC \uB300\uAE30"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184685
+    - rid: 6722696750301184679
+      type: {class: BTSequence, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uBC1C\uACAC \uC989\uC2DC \uBB34\uC870\uAC74 \uB3C4\uC8FC"
+        nodeMemo: 
+        children:
+        - rid: 6722696750301184686
+        - rid: 6722696750301184687
+        - rid: 6722696750301184688
+        - rid: 6722696750301184689
+        - rid: 6722696750301184690
+        - rid: 6722696750301184691
+    - rid: 6722696750301184680
+      type: {class: BTSequence, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uD65C\uB3D9 \uBC18\uACBD \uC774\uD0C8 \uC2DC \uADC0\uD658"
+        nodeMemo: 
+        children:
+        - rid: 6722696750301184879
+        - rid: 6722696750301184692
+        - rid: 6722696750301184693
+        - rid: 6722696750301184694
+        - rid: 6722696750301184695
+    - rid: 6722696750301184681
+      type: {class: BTSequence, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uBE44\uC804\uD22C \uC790\uB3D9 \uB8E8\uD2F4 (\uAC81\uC7C1\uC774)"
+        nodeMemo: 
+        children:
+        - rid: 6722696750301184696
+        - rid: 6722696750301184880
+    - rid: 6722696750301184682
+      type: {class: BTActCheckBool, ns: , asm: Assembly-CSharp}
+      data:
+        targetBoolKey: IsInitialized
+        successIfTrue: 1
+    - rid: 6722696750301184683
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uC2DC\uC791 \uC704\uCE58 \uBCF5\uC0AC"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184698
+    - rid: 6722696750301184684
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uCD08\uAE30\uD654 \uC644\uB8CC"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184699
+    - rid: 6722696750301184685
+      type: {class: BTActWaitForActiveSkill, ns: , asm: Assembly-CSharp}
+      data:
+        mySelfKey: MySelf
+        ignoreInterruptibleSkills: 1
+    - rid: 6722696750301184686
+      type: {class: BTSelector, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uD50C\uB808\uC774\uC5B4 \uBC1C\uACAC \uB610\uB294 \uC704\uD611
+          \uAE30\uC5B5"
+        nodeMemo: 
+        children:
+        - rid: 6722696750301184700
+        - rid: 6722696750301184701
+    - rid: 6722696750301184687
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uC77C\uC0C1 \uC5F0\uCD9C \uC911\uB2E8"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184702
+    - rid: 6722696750301184688
+      type: {class: BTSelector, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uB180\uB78C 1\uD68C \uC5F0\uCD9C"
+        nodeMemo: 
+        children:
+        - rid: 6722696750301184703
+        - rid: 6722696750301184704
+    - rid: 6722696750301184689
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uB3C4\uC8FC \uC88C\uD45C \uACC4\uC0B0(11m)"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184705
+    - rid: 6722696750301184690
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uD5D0\uB808\uBC8C\uB5A1 \uB3C4\uC8FC"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184706
+    - rid: 6722696750301184691
+      type: {class: BTSelector, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uB3C4\uC8FC \uD6C4 \uC2DC\uC57C \uD655\uC778"
+        nodeMemo: 
+        children:
+        - rid: 6722696750301184707
+        - rid: 6722696750301184708
+    - rid: 6722696750301184692
+      type: {class: BTSelector, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uADC0\uD658 \uC911 \uB610\uB294 18m \uC774\uD0C8"
+        nodeMemo: 
+        children:
+        - rid: 6722696750301184709
+        - rid: 6722696750301184710
+    - rid: 6722696750301184693
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uC77C\uC0C1 \uC5F0\uCD9C \uC911\uB2E8"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184711
+    - rid: 6722696750301184694
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uC774\uB3D9 \uBC29\uD5A5 \uC8FC\uC2DC"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184712
+    - rid: 6722696750301184695
+      type: {class: BTSelector, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uADC0\uD658 \uC774\uB3D9 \uB610\uB294 \uB300\uAE30"
+        nodeMemo: 
+        children:
+        - rid: 6722696750301184713
+        - rid: 6722696750301184714
+    - rid: 6722696750301184696
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uB180\uB78C \uC0C1\uD0DC \uCD08\uAE30\uD654"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184715
+    - rid: 6722696750301184697
+      type: {class: BTRandomSelector, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uB3D9\uB8CC \uCDA4 / \uD734\uC2DD / \uBC30\uD68C / \uC791\uC5C5"
+        nodeMemo: 
+        children:
+        - rid: 6722696750301184716
+        - rid: 6722696750301184717
+        - rid: 6722696750301184718
+        - rid: 6722696750301184719
+        avoidImmediateRepeat: 1
+    - rid: 6722696750301184698
+      type: {class: BTActCopyPos, ns: , asm: Assembly-CSharp}
+      data:
+        targetObjectKey: MySelf
+        outPositionKey: Start/Pos
+    - rid: 6722696750301184699
+      type: {class: BTActSetBool, ns: , asm: Assembly-CSharp}
+      data:
+        targetBoolKey: IsInitialized
+        setToValue: 1
+    - rid: 6722696750301184700
+      type: {class: BTSequence, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uC2DC\uC57C \uB0B4 \uD50C\uB808\uC774\uC5B4 \uBC1C\uACAC"
+        nodeMemo: 
+        children:
+        - rid: 6722696750301184720
+        - rid: 6722696750301184721
+        - rid: 6722696750301184722
+    - rid: 6722696750301184701
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uAE30\uC5B5\uB41C \uC704\uD611 \uD655\uC778"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184723
+    - rid: 6722696750301184702
+      type: {class: BTActCancelInterruptibleSkills, ns: , asm: Assembly-CSharp}
+      data:
+        mySelfKey: MySelf
+    - rid: 6722696750301184703
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uC774\uBBF8 \uB180\uB78C"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184724
+    - rid: 6722696750301184704
+      type: {class: BTSequence, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uD654\uB4E4\uC9DD \uB180\uB77C\uAE30"
+        nodeMemo: 
+        children:
+        - rid: 6722696750301184725
+        - rid: 6722696750301184726
+    - rid: 6722696750301184705
+      type: {class: BTActCalculateFleePos, ns: , asm: Assembly-CSharp}
+      data:
+        mySelfKey: MySelf
+        threatPositionKey: Player/LastPos
+        attackerKey: StimulusSource
+        outFleePosKey: Flee/Pos
+        fleeDistance: 11
+        randomAngleJitter: 25
+    - rid: 6722696750301184706
+      type: {class: BTActUseSkill, ns: , asm: Assembly-CSharp}
+      data:
+        mySelfKey: MySelf
+        targetObjectKey: Player/GameObj
+        targetPositionKey: Flee/Pos
+        skillIdInput:
+          useDirectValue: 1
+          blackboardKey: 
+          directValue: WorkerRunaway
+        waitForCompletion: 1
+        useDirectSkillId: 0
+        skillIdToUse: 
+        directSkillId: 
+        _skillIdInputMigrated: 1
+    - rid: 6722696750301184707
+      type: {class: BTSequence, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uC5EC\uC804\uD788 \uC2DC\uC57C \uB0B4 - \uC704\uCE58 \uAC31\uC2E0"
+        nodeMemo: 
+        children:
+        - rid: 6722696750301184727
+        - rid: 6722696750301184728
+    - rid: 6722696750301184708
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uB3C4\uB9DD \uC131\uACF5 (\uAE30\uC5B5 \uD574\uC81C)"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184729
+    - rid: 6722696750301184709
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uADC0\uD658 \uC911 \uD655\uC778"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184730
+    - rid: 6722696750301184710
+      type: {class: BTSequence, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uC774\uD0C8 \uAC10\uC9C0"
+        nodeMemo: 
+        children:
+        - rid: 6722696750301184731
+        - rid: 6722696750301184732
+    - rid: 6722696750301184711
+      type: {class: BTActCancelInterruptibleSkills, ns: , asm: Assembly-CSharp}
+      data:
+        mySelfKey: MySelf
+    - rid: 6722696750301184712
+      type: {class: BTActLookAt, ns: , asm: Assembly-CSharp}
+      data:
+        mySelfKey: MySelf
+        mode: 2
+        targetPositionKey: 
+        yawOffset: 45
+    - rid: 6722696750301184713
+      type: {class: BTSequence, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uADC0\uD658 \uB3C4\uCC29"
+        nodeMemo: 
+        children:
+        - rid: 6722696750301184733
+        - rid: 6722696750301184734
+    - rid: 6722696750301184714
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uACBD\uB85C \uC2E4\uD328 \uC2DC \uB300\uAE30"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184735
+    - rid: 6722696750301184715
+      type: {class: BTActSetBool, ns: , asm: Assembly-CSharp}
+      data:
+        targetBoolKey: HasSurprised
+        setToValue: 0
+    - rid: 6722696750301184716
+      type: {class: BTSequence, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uB3D9\uB8CC\uC640 \uCDA4\uCD94\uAE30 (Dance)"
+        nodeMemo: 
+        children:
+        - rid: 6722696750301184736
+        - rid: 6722696750301184737
+    - rid: 6722696750301184717
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uC878\uAE30 (Rest)"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184738
+    - rid: 6722696750301184718
+      type: {class: BTSequence, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uC8FC\uBCC0 \uC5B4\uC2AC\uB801\uAC70\uB9AC\uAE30"
+        nodeMemo: 
+        children:
+        - rid: 6722696750301184739
+        - rid: 6722696750301184740
+        - rid: 6722696750301184741
+        - rid: 6722696750301184742
+    - rid: 6722696750301184719
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uC0C1\uC790 \uC791\uC5C5 (Work)"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184743
+    - rid: 6722696750301184720
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uC804\uBC29 \uC2DC\uC57C \uD0D0\uC0C9(15m, 150\uB3C4)"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184744
+    - rid: 6722696750301184721
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uD0C0\uAC9F \uC704\uCE58 \uBCF5\uC0AC"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184745
+    - rid: 6722696750301184722
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uC704\uCE58 \uAE30\uC5B5 \uC124\uC815"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184746
+    - rid: 6722696750301184723
+      type: {class: BTActCheckBool, ns: , asm: Assembly-CSharp}
+      data:
+        targetBoolKey: HasLastPos
+        successIfTrue: 1
+    - rid: 6722696750301184724
+      type: {class: BTActCheckBool, ns: , asm: Assembly-CSharp}
+      data:
+        targetBoolKey: HasSurprised
+        successIfTrue: 1
+    - rid: 6722696750301184725
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uB180\uB78C \uD50C\uB798\uADF8 \uC124\uC815"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184747
+    - rid: 6722696750301184726
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "Surprised \uBC1C\uB3D9"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184748
+    - rid: 6722696750301184727
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uCD94\uACA9 \uD655\uC778"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184749
+    - rid: 6722696750301184728
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uD0C0\uAC9F \uC704\uCE58 \uAC31\uC2E0"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184750
+    - rid: 6722696750301184729
+      type: {class: BTActSetBool, ns: , asm: Assembly-CSharp}
+      data:
+        targetBoolKey: HasLastPos
+        setToValue: 0
+    - rid: 6722696750301184730
+      type: {class: BTActCheckBool, ns: , asm: Assembly-CSharp}
+      data:
+        targetBoolKey: IsReturning
+        successIfTrue: 1
+    - rid: 6722696750301184731
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "18m \uC774\uC0C1 \uC774\uD0C8"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184751
+    - rid: 6722696750301184732
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uADC0\uD658 \uC0C1\uD0DC \uC2DC\uC791"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184752
+    - rid: 6722696750301184733
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uC2DC\uC791 \uC704\uCE58\uB85C \uBCF5\uADC0"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184753
+    - rid: 6722696750301184734
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uADC0\uD658 \uC644\uB8CC"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184754
+    - rid: 6722696750301184735
+      type: {class: BTActWait, ns: , asm: Assembly-CSharp}
+      data:
+        waitTimeMin: 0.5
+        waitTimeMax: 0.5
+    - rid: 6722696750301184736
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uC8FC\uBCC0 \uC77C\uAFBC \uB85C\uBD07 \uD0D0\uC0C9"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184755
+    - rid: 6722696750301184737
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uB3D9\uB8CC \uBCF4\uBA70 \uCDA4\uCD94\uAE30"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184756
+    - rid: 6722696750301184738
+      type: {class: BTActUseSkill, ns: , asm: Assembly-CSharp}
+      data:
+        mySelfKey: MySelf
+        targetObjectKey: 
+        targetPositionKey: 
+        skillIdInput:
+          useDirectValue: 1
+          blackboardKey: 
+          directValue: Rest
+        waitForCompletion: 1
+        useDirectSkillId: 0
+        skillIdToUse: 
+        directSkillId: 
+        _skillIdInputMigrated: 1
+    - rid: 6722696750301184739
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uBC30\uD68C \uC88C\uD45C \uC120\uD0DD"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184757
+    - rid: 6722696750301184740
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uC774\uB3D9 \uBC29\uD5A5 \uC8FC\uC2DC"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184758
+    - rid: 6722696750301184741
+      type: {class: BTSelector, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uBC30\uD68C \uC774\uB3D9"
+        nodeMemo: 
+        children:
+        - rid: 6722696750301184759
+        - rid: 6722696750301184760
+    - rid: 6722696750301184742
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uB3C4\uCC29 \uD6C4 \uC7A0\uAE50 \uB300\uAE30"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184761
+    - rid: 6722696750301184743
+      type: {class: BTActUseSkill, ns: , asm: Assembly-CSharp}
+      data:
+        mySelfKey: MySelf
+        targetObjectKey: 
+        targetPositionKey: 
+        skillIdInput:
+          useDirectValue: 1
+          blackboardKey: 
+          directValue: Work
+        waitForCompletion: 1
+        useDirectSkillId: 0
+        skillIdToUse: 
+        directSkillId: 
+        _skillIdInputMigrated: 1
+    - rid: 6722696750301184744
+      type: {class: BTActFindTarget_LineOfSight, ns: , asm: Assembly-CSharp}
+      data:
+        targetTag: Player
+        maxDistance: 15
+        fieldOfView: 150
+        obstacleLayer:
+          serializedVersion: 2
+          m_Bits: 257
+        mySelfKey: MySelf
+        outGameObjectKey: Player/GameObj
+        returnRunningIfNotFound: 0
+    - rid: 6722696750301184745
+      type: {class: BTActCopyPos, ns: , asm: Assembly-CSharp}
+      data:
+        targetObjectKey: Player/GameObj
+        outPositionKey: Player/LastPos
+    - rid: 6722696750301184746
+      type: {class: BTActSetBool, ns: , asm: Assembly-CSharp}
+      data:
+        targetBoolKey: HasLastPos
+        setToValue: 1
+    - rid: 6722696750301184747
+      type: {class: BTActSetBool, ns: , asm: Assembly-CSharp}
+      data:
+        targetBoolKey: HasSurprised
+        setToValue: 1
+    - rid: 6722696750301184748
+      type: {class: BTActUseSkill, ns: , asm: Assembly-CSharp}
+      data:
+        mySelfKey: MySelf
+        targetObjectKey: Player/GameObj
+        targetPositionKey: Player/LastPos
+        skillIdInput:
+          useDirectValue: 1
+          blackboardKey: 
+          directValue: Surprised
+        waitForCompletion: 1
+        useDirectSkillId: 0
+        skillIdToUse: 
+        directSkillId: 
+        _skillIdInputMigrated: 1
+    - rid: 6722696750301184749
+      type: {class: BTActFindTarget_LineOfSight, ns: , asm: Assembly-CSharp}
+      data:
+        targetTag: Player
+        maxDistance: 14
+        fieldOfView: 360
+        obstacleLayer:
+          serializedVersion: 2
+          m_Bits: 257
+        mySelfKey: MySelf
+        outGameObjectKey: Player/GameObj
+        returnRunningIfNotFound: 0
+    - rid: 6722696750301184750
+      type: {class: BTActCopyPos, ns: , asm: Assembly-CSharp}
+      data:
+        targetObjectKey: Player/GameObj
+        outPositionKey: Player/LastPos
+    - rid: 6722696750301184751
+      type: {class: BTActDistanceCheck, ns: , asm: Assembly-CSharp}
+      data:
+        targetPositionKey: Start/Pos
+        mySelfKey: MySelf
+        distanceKey: Home/LeashDistance
+        successIfCloser: 0
+        horizontalOnly: 1
+    - rid: 6722696750301184752
+      type: {class: BTActSetBool, ns: , asm: Assembly-CSharp}
+      data:
+        targetBoolKey: IsReturning
+        setToValue: 1
+    - rid: 6722696750301184753
+      type: {class: BTActSmartMoveTo, ns: , asm: Assembly-CSharp}
+      data:
+        targetPositionKey: Start/Pos
+        mySelfKey: MySelf
+        stuckTimeout: 2
+        minProgressDistance: 0.1
+        retryDelay: 0.5
+        speedOverride: 2.8
+    - rid: 6722696750301184754
+      type: {class: BTActSetBool, ns: , asm: Assembly-CSharp}
+      data:
+        targetBoolKey: IsReturning
+        setToValue: 0
+    - rid: 6722696750301184755
+      type: {class: BTActFindNearbyAlly, ns: , asm: Assembly-CSharp}
+      data:
+        mySelfKey: MySelf
+        allyTag: Enemy
+        namePrefix: WorkerRobot
+        searchRadius: 7.5
+        outAllyKey: Ally/GameObj
+    - rid: 6722696750301184756
+      type: {class: BTActUseSkill, ns: , asm: Assembly-CSharp}
+      data:
+        mySelfKey: MySelf
+        targetObjectKey: Ally/GameObj
+        targetPositionKey: 
+        skillIdInput:
+          useDirectValue: 1
+          blackboardKey: 
+          directValue: Dance
+        waitForCompletion: 1
+        useDirectSkillId: 0
+        skillIdToUse: 
+        directSkillId: 
+        _skillIdInputMigrated: 1
+    - rid: 6722696750301184757
+      type: {class: BTActPickRandomPosAround, ns: , asm: Assembly-CSharp}
+      data:
+        mySelfKey: MySelf
+        centerPositionKey: Start/Pos
+        outPositionKey: Wander/Pos
+        minRadius: 1
+        maxRadius: 4
+    - rid: 6722696750301184758
+      type: {class: BTActLookAt, ns: , asm: Assembly-CSharp}
+      data:
+        mySelfKey: MySelf
+        mode: 2
+        targetPositionKey: 
+        yawOffset: 45
+    - rid: 6722696750301184759
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uBC30\uD68C \uC88C\uD45C\uB85C \uC774\uB3D9"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184762
+    - rid: 6722696750301184760
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uB9C9\uD788\uBA74 \uB300\uAE30"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184763
+    - rid: 6722696750301184761
+      type: {class: BTActWait, ns: , asm: Assembly-CSharp}
+      data:
+        waitTimeMin: 0.6
+        waitTimeMax: 1.4
+    - rid: 6722696750301184762
+      type: {class: BTActSmartMoveTo, ns: , asm: Assembly-CSharp}
+      data:
+        targetPositionKey: Wander/Pos
+        mySelfKey: MySelf
+        stuckTimeout: 2
+        minProgressDistance: 0.1
+        retryDelay: 0.5
+        speedOverride: 1.8
+    - rid: 6722696750301184763
+      type: {class: BTActWait, ns: , asm: Assembly-CSharp}
+      data:
+        waitTimeMin: 0.5
+        waitTimeMax: 0.5
+    - rid: 6722696750301184870
+      type: {class: BTSharedBoolean, ns: , asm: Assembly-CSharp}
+      data:
+        key: Patrol/HasRoute
+        value: 0
+    - rid: 6722696750301184871
+      type: {class: BTSharedBoolean, ns: , asm: Assembly-CSharp}
+      data:
+        key: Patrol/HasTarget
+        value: 0
+    - rid: 6722696750301184872
+      type: {class: BTSharedNumeric, ns: , asm: Assembly-CSharp}
+      data:
+        key: Patrol/Count
+        value: 0
+    - rid: 6722696750301184873
+      type: {class: BTSharedNumeric, ns: , asm: Assembly-CSharp}
+      data:
+        key: Patrol/Index
+        value: 0
+    - rid: 6722696750301184874
+      type: {class: BTSharedVector3, ns: , asm: Assembly-CSharp}
+      data:
+        key: Patrol/Point0
+        value: {x: 0, y: 0, z: 0}
+    - rid: 6722696750301184875
+      type: {class: BTSharedVector3, ns: , asm: Assembly-CSharp}
+      data:
+        key: Patrol/Point1
+        value: {x: 0, y: 0, z: 0}
+    - rid: 6722696750301184876
+      type: {class: BTSharedVector3, ns: , asm: Assembly-CSharp}
+      data:
+        key: Patrol/Point2
+        value: {x: 0, y: 0, z: 0}
+    - rid: 6722696750301184877
+      type: {class: BTSharedVector3, ns: , asm: Assembly-CSharp}
+      data:
+        key: Patrol/Point3
+        value: {x: 0, y: 0, z: 0}
+    - rid: 6722696750301184878
+      type: {class: BTSharedVector3, ns: , asm: Assembly-CSharp}
+      data:
+        key: Patrol/TargetPos
+        value: {x: 0, y: 0, z: 0}
+    - rid: 6722696750301184879
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uC9C0\uC815 \uC791\uC5C5 \uACBD\uB85C \uC5C6\uC74C"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184881
+    - rid: 6722696750301184880
+      type: {class: BTSelector, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uC9C0\uC815 \uACBD\uB85C \uC791\uC5C5 \uB610\uB294 \uAE30\uBCF8
+          \uBC30\uD68C \uB8E8\uD2F4"
+        nodeMemo: 
+        children:
+        - rid: 6722696750301184882
+        - rid: 6722696750301184697
+    - rid: 6722696750301184881
+      type: {class: BTActCheckBool, ns: , asm: Assembly-CSharp}
+      data:
+        targetBoolKey: Patrol/HasRoute
+        successIfTrue: 0
+    - rid: 6722696750301184882
+      type: {class: BTSequence, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uCC3D\uACE0 \uC9C0\uC815 \uC88C\uD45C \uC791\uC5C5 \uB8E8\uD2F4"
+        nodeMemo: 
+        children:
+        - rid: 6722696750301184883
+        - rid: 6722696750301184884
+        - rid: 6722696750301184885
+        - rid: 6722696750301184886
+        - rid: 6722696750301184887
+        - rid: 6722696750301184888
+    - rid: 6722696750301184883
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uC9C0\uC815 \uACBD\uB85C \uBCF4\uC720 \uD655\uC778"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184889
+    - rid: 6722696750301184884
+      type: {class: BTSelector, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uC791\uC5C5 \uBAA9\uD45C \uC88C\uD45C \uD655\uBCF4"
+        nodeMemo: 
+        children:
+        - rid: 6722696750301184890
+        - rid: 6722696750301184891
+    - rid: 6722696750301184885
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uC774\uB3D9 \uBC29\uD5A5 \uC8FC\uC2DC"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184892
+    - rid: 6722696750301184886
+      type: {class: BTSelector, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uC791\uC5C5 \uC9C0\uC810\uC73C\uB85C \uC774\uB3D9 \uB610\uB294
+          \uB300\uAE30"
+        nodeMemo: 
+        children:
+        - rid: 6722696750301184893
+        - rid: 6722696750301184894
+    - rid: 6722696750301184887
+      type: {class: BTRandomSelector, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uC9C0\uC810 \uB3C4\uCC29 \uD6C4 \uD65C\uB3D9"
+        nodeMemo: 
+        children:
+        - rid: 6722696750301184895
+        - rid: 6722696750301184896
+        - rid: 6722696750301184897
+        - rid: 6722696750301184898
+        avoidImmediateRepeat: 1
+    - rid: 6722696750301184888
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uB2E4\uC74C \uC9C0\uC810 \uC120\uD0DD\uC744 \uC704\uD574 \uBAA9\uD45C
+          \uD574\uC81C"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184899
+    - rid: 6722696750301184889
+      type: {class: BTActCheckBool, ns: , asm: Assembly-CSharp}
+      data:
+        targetBoolKey: Patrol/HasRoute
+        successIfTrue: 1
+    - rid: 6722696750301184890
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uBAA9\uD45C \uC88C\uD45C \uC774\uBBF8 \uC788\uC74C"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184900
+    - rid: 6722696750301184891
+      type: {class: BTSequence, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uB79C\uB364 \uC791\uC5C5 \uC9C0\uC810 \uC120\uD0DD"
+        nodeMemo: 
+        children:
+        - rid: 6722696750301184901
+        - rid: 6722696750301184902
+    - rid: 6722696750301184892
+      type: {class: BTActLookAt, ns: , asm: Assembly-CSharp}
+      data:
+        mySelfKey: MySelf
+        mode: 2
+        targetPositionKey: 
+        yawOffset: 45
+    - rid: 6722696750301184893
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uC791\uC5C5 \uC9C0\uC810 \uC774\uB3D9"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184903
+    - rid: 6722696750301184894
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uACBD\uB85C \uC2E4\uD328 \uC2DC \uB300\uAE30"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184904
+    - rid: 6722696750301184895
+      type: {class: BTSequence, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uB3D9\uB8CC\uC640 \uCDA4\uCD94\uAE30 (Dance)"
+        nodeMemo: 
+        children:
+        - rid: 6722696750301184905
+        - rid: 6722696750301184906
+    - rid: 6722696750301184896
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uC878\uAE30 (Rest)"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184907
+    - rid: 6722696750301184897
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uBA4D\uB54C\uB9AC\uAE30 \uB300\uAE30"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184908
+    - rid: 6722696750301184898
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uB9C8\uC9C0\uBABB\uD574 \uC0C1\uC790 \uC791\uC5C5 (Work)"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184909
+    - rid: 6722696750301184899
+      type: {class: BTActSetBool, ns: , asm: Assembly-CSharp}
+      data:
+        targetBoolKey: Patrol/HasTarget
+        setToValue: 0
+    - rid: 6722696750301184900
+      type: {class: BTActCheckBool, ns: , asm: Assembly-CSharp}
+      data:
+        targetBoolKey: Patrol/HasTarget
+        successIfTrue: 1
+    - rid: 6722696750301184901
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uB79C\uB364 \uC21C\uCC30 \uC9C0\uC810 \uBF51\uAE30"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184910
+    - rid: 6722696750301184902
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uBAA9\uD45C \uC88C\uD45C \uD50C\uB798\uADF8 \uC124\uC815"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184911
+    - rid: 6722696750301184903
+      type: {class: BTActSmartMoveTo, ns: , asm: Assembly-CSharp}
+      data:
+        targetPositionKey: Patrol/TargetPos
+        mySelfKey: MySelf
+        stuckTimeout: 2
+        minProgressDistance: 0.1
+        retryDelay: 0.5
+        speedOverride: 1.8
+    - rid: 6722696750301184904
+      type: {class: BTActWait, ns: , asm: Assembly-CSharp}
+      data:
+        waitTimeMin: 0.5
+        waitTimeMax: 0.5
+    - rid: 6722696750301184905
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uC8FC\uBCC0 \uC77C\uAFBC \uB85C\uBD07 \uD0D0\uC0C9"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184912
+    - rid: 6722696750301184906
+      type: {class: BTAction, ns: , asm: Assembly-CSharp}
+      data:
+        nodeName: "\uB3D9\uB8CC \uBCF4\uBA70 \uCDA4\uCD94\uAE30"
+        nodeMemo: 
+        logic:
+          rid: 6722696750301184913
+    - rid: 6722696750301184907
+      type: {class: BTActUseSkill, ns: , asm: Assembly-CSharp}
+      data:
+        mySelfKey: MySelf
+        targetObjectKey: 
+        targetPositionKey: 
+        skillIdInput:
+          useDirectValue: 1
+          blackboardKey: 
+          directValue: Rest
+        waitForCompletion: 1
+        useDirectSkillId: 0
+        skillIdToUse: 
+        directSkillId: 
+        _skillIdInputMigrated: 1
+    - rid: 6722696750301184908
+      type: {class: BTActWait, ns: , asm: Assembly-CSharp}
+      data:
+        waitTimeMin: 1
+        waitTimeMax: 2.2
+    - rid: 6722696750301184909
+      type: {class: BTActUseSkill, ns: , asm: Assembly-CSharp}
+      data:
+        mySelfKey: MySelf
+        targetObjectKey: 
+        targetPositionKey: 
+        skillIdInput:
+          useDirectValue: 1
+          blackboardKey: 
+          directValue: Work
+        waitForCompletion: 1
+        useDirectSkillId: 0
+        skillIdToUse: 
+        directSkillId: 
+        _skillIdInputMigrated: 1
+    - rid: 6722696750301184910
+      type: {class: BTActPickPatrolPoint, ns: , asm: Assembly-CSharp}
+      data:
+        anchorPositionKey: 
+        point0Key: Patrol/Point0
+        point1Key: Patrol/Point1
+        point2Key: Patrol/Point2
+        point3Key: Patrol/Point3
+        indexKey: Patrol/Index
+        pointCountKey: Patrol/Count
+        outPositionKey: Patrol/TargetPos
+        useRelativeOffset: 0
+        pickRandom: 1
+        navMeshSampleRadius: 6
+    - rid: 6722696750301184911
+      type: {class: BTActSetBool, ns: , asm: Assembly-CSharp}
+      data:
+        targetBoolKey: Patrol/HasTarget
+        setToValue: 1
+    - rid: 6722696750301184912
+      type: {class: BTActFindNearbyAlly, ns: , asm: Assembly-CSharp}
+      data:
+        mySelfKey: MySelf
+        allyTag: Enemy
+        namePrefix: WorkerRobot
+        searchRadius: 7.5
+        outAllyKey: Ally/GameObj
+    - rid: 6722696750301184913
+      type: {class: BTActUseSkill, ns: , asm: Assembly-CSharp}
+      data:
+        mySelfKey: MySelf
+        targetObjectKey: Ally/GameObj
+        targetPositionKey: 
+        skillIdInput:
+          useDirectValue: 1
+          blackboardKey: 
+          directValue: Dance
+        waitForCompletion: 1
+        useDirectSkillId: 0
+        skillIdToUse: 
+        directSkillId: 
+        _skillIdInputMigrated: 1
+--- !u!114 &2342947443027923447
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7484312364627335875}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9a5f694712eaa3f4a864f86d8bc4b002, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::AIBrainStimulusLinker
+  pendingBoolKey: HasPendingStimulus
+  sourceObjectKey: StimulusSource
+  positionKey: StimulusPosition
+  typeKey: StimulusType

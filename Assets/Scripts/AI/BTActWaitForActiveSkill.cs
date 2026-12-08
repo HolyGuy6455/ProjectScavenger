@@ -5,6 +5,7 @@ using UnityEngine;
 public class BTActWaitForActiveSkill : BTActionLogic
 {
     public string mySelfKey = "MySelf";
+    public bool ignoreInterruptibleSkills = false;
 
     [NonSerialized] private GameObject _cachedOwner;
     [NonSerialized] private EnemySkill[] _cachedSkills;
@@ -33,7 +34,7 @@ public class BTActWaitForActiveSkill : BTActionLogic
         for (int i = 0; i < _cachedSkills.Length; i++)
         {
             EnemySkill skill = _cachedSkills[i];
-            if (skill != null && skill.IsExecuting)
+            if (skill != null && skill.IsExecuting && !(ignoreInterruptibleSkills && skill.IsInterruptible))
             {
                 return NodeState.RUNNING;
             }

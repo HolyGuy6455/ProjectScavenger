@@ -172,12 +172,12 @@ public class MobManager : NetworkBehaviour
     /// <summary>
     /// 조건에 맞는 몹 그룹을 결정하고 개별 소환을 진행합니다.
     /// </summary>
-    public List<GameObject> SpawnMobGroup(MobCategory allowedCategories, int maxDangerLevel, float spawnRadius, Vector3 centerPosition)
+    public List<GameObject> SpawnMobGroup(MobCategory allowedCategories, int maxDangerLevel, float spawnRadius, Vector3 centerPosition, string requiredTag = null)
     {
         var spawnedMobs = new List<GameObject>();
         if (!CanSpawnMobsOnServer()) return spawnedMobs;
 
-        MobGroupData groupData = DataManager.Instance.GetRandomMatchingGroup(allowedCategories, maxDangerLevel, spawnRadius);
+        MobGroupData groupData = DataManager.Instance.GetRandomMatchingGroup(allowedCategories, maxDangerLevel, spawnRadius, requiredTag);
         SpawnGroupInternal(groupData, centerPosition, spawnedMobs);
         return spawnedMobs;
     }

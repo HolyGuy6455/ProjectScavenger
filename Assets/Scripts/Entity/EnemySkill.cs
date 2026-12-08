@@ -27,6 +27,11 @@ public abstract class EnemySkill : MonoBehaviour
     public virtual bool AllowMovementAnimation => false;
 
     /// <summary>
+    /// true이면 비전투 연출 등 외부 자극(전투/도주)에 의해 즉시 중단될 수 있습니다.
+    /// </summary>
+    public virtual bool IsInterruptible => false;
+
+    /// <summary>
     /// BT에서 스킬을 발동시킬 때 호출하는 진입점입니다.
     /// </summary>
     /// <param name="targetObj">타겟(주로 플레이어) 게임오브젝트. 타겟이 없을 수도 있습니다.</param>

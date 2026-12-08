@@ -168,7 +168,7 @@ public class DataManager : MonoBehaviour
     /// <summary>
     /// 조건에 맞는 몹 그룹 중 하나를 무작위로 뽑아서 반환합니다.
     /// </summary>
-    public MobGroupData GetRandomMatchingGroup(MobCategory allowedCategories, int maxDangerLevel, float maxAreaSize)
+    public MobGroupData GetRandomMatchingGroup(MobCategory allowedCategories, int maxDangerLevel, float maxAreaSize, string requiredTag = null)
     {
         if (allMobGroups.Count == 0)
         {
@@ -176,15 +176,33 @@ public class DataManager : MonoBehaviour
             return null;
         }
 
-        var validGroups = allMobGroups.Where(g => 
-            (g.Category & allowedCategories) != 0 &&
-            g.DangerLevel <= maxDangerLevel &&
-            g.AreaSize <= maxAreaSize
-        ).ToList();
+        string trimmedTag = string.IsNullOrWhiteSpace(requiredTag) ? "" : requiredTag.Trim();
+        List<MobGroupData> validGroups;
+
+        if (!string.IsNullOrEmpty(trimmedTag))
+        {
+            validGroups = allMobGroups.Where(g =>
+                g != null &&
+                !string.IsNullOrWhiteSpace(g.SpawnTag) &&
+                string.Equals(g.SpawnTag.Trim(), trimmedTag, StringComparison.OrdinalIgnoreCase)
+            ).ToList();
+        }
+        else
+        {
+            validGroups = allMobGroups.Where(g =>
+                g != null &&
+                string.IsNullOrWhiteSpace(g.SpawnTag) &&
+                (g.Category & allowedCategories) != 0 &&
+                g.DangerLevel <= maxDangerLevel &&
+                g.AreaSize <= maxAreaSize
+            ).ToList();
+        }
 
         if (validGroups.Count == 0)
         {
-            Debug.LogWarning($"[DataManager] No mob group matches criteria: Category={allowedCategories}, Danger<={maxDangerLevel}, Size<={maxAreaSize}");
+            Debug.LogWarning(!string.IsNullOrEmpty(trimmedTag)
+                ? $"[DataManager] No mob group matches SpawnTag='{trimmedTag}'"
+                : $"[DataManager] No mob group matches criteria: Category={allowedCategories}, Danger<={maxDangerLevel}, Size<={maxAreaSize}");
             return null;
         }
 

@@ -8,6 +8,7 @@ using UnityEngine;
 internal sealed class EnemyAudioPresenter
 {
     private const float FootstepInterval = 0.42f;
+    private const float ProctorFootstepInterval = 0.38f;
     private const float InitialFootstepDelay = 0.12f;
     private const float MinVocalInterval = 4.5f;
     private const float MaxVocalInterval = 8.5f;
@@ -15,11 +16,14 @@ internal sealed class EnemyAudioPresenter
     private readonly Transform _emitter;
     private readonly EnemyController _controller;
 
-    private SoundHandle _chargeLoopHandle;
+    private SoundHandle _skillLoopHandle;
+    private SoundHandle _treadLoopHandle;
     private float _footstepTimer;
     private float _vocalTimer;
     private SoundKey _vocalKey;
-    private bool _vocalKeyResolved;
+    private bool _isWorkerRobot;
+    private bool _isProctor;
+    private bool _identityResolved;
 
     public EnemyAudioPresenter(Transform emitterTransform, EnemyController enemyController)
     {
@@ -34,26 +38,47 @@ internal sealed class EnemyAudioPresenter
         _footstepTimer = InitialFootstepDelay;
         _vocalTimer = UnityEngine.Random.Range(1.5f, 6.0f);
         _vocalKey = SoundKey.None;
-        _vocalKeyResolved = false;
+        _isWorkerRobot = false;
+        _isProctor = false;
+        _identityResolved = false;
     }
 
     public void StopAll()
     {
-        _chargeLoopHandle?.Stop();
-        _chargeLoopHandle = null;
+        _skillLoopHandle?.Stop();
+        _skillLoopHandle = null;
+        _treadLoopHandle?.Stop();
+        _treadLoopHandle = null;
     }
 
     public void Tick(bool isMoving, float deltaTime)
     {
         if (_emitter == null || deltaTime <= 0f) return;
 
-        if (isMoving)
+        SoundKey vocalKey = ResolveVocalKey(out bool isWorkerRobot);
+
+        if (isWorkerRobot)
+        {
+            if (isMoving)
+            {
+                if (_treadLoopHandle == null)
+                {
+                    _treadLoopHandle = SoundManager.PlayLoopAttached(SoundKey.WorkerRobotTread, _emitter);
+                }
+            }
+            else if (_treadLoopHandle != null)
+            {
+                _treadLoopHandle.Stop();
+                _treadLoopHandle = null;
+            }
+        }
+        else if (isMoving)
         {
             _footstepTimer -= deltaTime;
             if (_footstepTimer <= 0f)
             {
-                _footstepTimer = FootstepInterval;
-                SoundManager.PlayAt(SoundKey.Footstep, _emitter.position);
+                _footstepTimer = _isProctor ? ProctorFootstepInterval : FootstepInterval;
+                SoundManager.PlayAt(_isProctor ? SoundKey.ProctorFootstep : SoundKey.Footstep, _emitter.position);
             }
         }
         else
@@ -61,7 +86,6 @@ internal sealed class EnemyAudioPresenter
             _footstepTimer = InitialFootstepDelay;
         }
 
-        SoundKey vocalKey = ResolveVocalKey();
         if (vocalKey != SoundKey.None)
         {
             _vocalTimer -= deltaTime;
@@ -78,34 +102,80 @@ internal sealed class EnemyAudioPresenter
         StopAll();
         if (_emitter == null || string.IsNullOrEmpty(stateName)) return;
 
+        ResolveVocalKey(out bool isWorkerRobot);
+
         if (EndsWithState(stateName, "Boar_ChargePrepare"))
         {
             SoundManager.PlayAt(SoundKey.BoarStomp, _emitter.position);
         }
         else if (EndsWithState(stateName, "Boar_Charge"))
         {
-            _chargeLoopHandle = SoundManager.PlayLoopAttached(SoundKey.BoarCharge, _emitter);
+            _skillLoopHandle = SoundManager.PlayLoopAttached(SoundKey.BoarCharge, _emitter);
+        }
+        else if (isWorkerRobot)
+        {
+            if (EndsWithState(stateName, "Surprised"))
+            {
+                SoundManager.PlayAt(SoundKey.WorkerRobotSurprised, _emitter.position);
+            }
+            else if (EndsWithState(stateName, "Runaway"))
+            {
+                _skillLoopHandle = SoundManager.PlayLoopAttached(SoundKey.WorkerRobotRunaway, _emitter);
+            }
+            else if (EndsWithState(stateName, "Attack"))
+            {
+                SoundManager.PlayAt(SoundKey.WorkerRobotAttack, _emitter.position);
+            }
+            else if (EndsWithState(stateName, "Work"))
+            {
+                _skillLoopHandle = SoundManager.PlayLoopAttached(SoundKey.WorkerRobotWork, _emitter);
+            }
+            else if (EndsWithState(stateName, "Dance"))
+            {
+                _skillLoopHandle = SoundManager.PlayLoopAttached(SoundKey.WorkerRobotDance, _emitter);
+            }
+        }
+        else if (_isProctor)
+        {
+            if (EndsWithState(stateName, "Slash"))
+            {
+                SoundManager.PlayAt(SoundKey.ProctorSlash, _emitter.position);
+            }
+            else if (EndsWithState(stateName, "Dash_F")
+                  || EndsWithState(stateName, "Dash_B")
+                  || EndsWithState(stateName, "Dash_L")
+                  || EndsWithState(stateName, "Dash_R"))
+            {
+                SoundManager.PlayAt(SoundKey.ProctorDash, _emitter.position);
+            }
         }
     }
 
-    private SoundKey ResolveVocalKey()
+    private SoundKey ResolveVocalKey(out bool isWorkerRobot)
     {
-        if (_vocalKeyResolved) return _vocalKey;
+        if (_identityResolved)
+        {
+            isWorkerRobot = _isWorkerRobot;
+            return _vocalKey;
+        }
 
         EnemyData data = _controller != null ? _controller.GetEnemyData() : null;
         if (data != null)
         {
-            _vocalKey = MapVocalKey(data.prefabName);
-            _vocalKeyResolved = true;
+            _vocalKey = MapVocalKey(data.prefabName, out _isWorkerRobot, out _isProctor);
+            _identityResolved = true;
+            isWorkerRobot = _isWorkerRobot;
             return _vocalKey;
         }
 
         string rawName = _controller != null ? _controller.gameObject.name : _emitter.name;
-        SoundKey fallbackKey = MapVocalKey(CleanObjectName(rawName));
+        SoundKey fallbackKey = MapVocalKey(CleanObjectName(rawName), out isWorkerRobot, out bool isProctor);
+        _isProctor = isProctor;
         if (DataManager.Instance != null && DataManager.Instance.IsDataLoaded)
         {
             _vocalKey = fallbackKey;
-            _vocalKeyResolved = true;
+            _isWorkerRobot = isWorkerRobot;
+            _identityResolved = true;
         }
         return fallbackKey;
     }
@@ -118,8 +188,14 @@ internal sealed class EnemyAudioPresenter
         return spaceIndex > 0 ? trimmed.Substring(0, spaceIndex) : trimmed;
     }
 
-    private static SoundKey MapVocalKey(string enemyKey)
+    private static SoundKey MapVocalKey(string enemyKey, out bool isWorkerRobot, out bool isProctor)
     {
+        isWorkerRobot = !string.IsNullOrEmpty(enemyKey) && enemyKey.StartsWith("WorkerRobot", StringComparison.Ordinal);
+        isProctor = string.Equals(enemyKey, "Proctor", StringComparison.Ordinal);
+        if (isWorkerRobot)
+            return SoundKey.WorkerRobotChirp;
+        if (isProctor)
+            return SoundKey.ProctorScan;
         if (string.Equals(enemyKey, "Animal_Rooster", StringComparison.Ordinal))
             return SoundKey.ChickenCluck;
         if (string.Equals(enemyKey, "Animal_Boar", StringComparison.Ordinal))
