@@ -151,6 +151,8 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
     public bool IsLoadingReady => IsSpawned && IsOwner && _spawnPositionReady && _cameraAndUIReady
         && _characterModels[ActiveSlotIndex] != null
         && (IsServer || _receivedStateSlot == ActiveSlotIndex);
+    public bool HasAssignedSpawnPosition { get; private set; }
+    public Vector3 AssignedSpawnPosition { get; private set; }
 
     private readonly NetworkVariable<Scavenger.Network.MatchStartSyncData> _netMatchStart =
         new NetworkVariable<Scavenger.Network.MatchStartSyncData>(
@@ -830,7 +832,7 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
             for (int slot = 0; slot < _characterStates.Length; slot++)
             {
                 float thirstMult = buffs != null ? buffs.GetThirstDrainMultiplier(slot) : 1f;
-                _characterStates[slot]?.UpdateSurvivalStats(deltaTime, thirstMult);
+                _characterStates[slot]?.UpdateSurvivalStats(deltaTime, thirstMult, slot == activeSlot);
             }
         }
         var active = _characterStates[ActiveSlotIndex];
@@ -888,7 +890,7 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
                 : state.currentHealth + healthAmount * (buffs != null ? buffs.GetTotalHealMultiplier(slot) : 1f);
             state.currentHealth = Mathf.Clamp(hp, 0f, state.maxHealth);
             state.currentHunger = Mathf.Clamp(state.currentHunger + hungerAmount, 0f, state.maxHunger);
-            state.currentThirst = Mathf.Clamp(state.currentThirst + thirstAmount, 0f, state.maxThirst);
+            state.RestoreThirst(thirstAmount);
         }
         var active = _characterStates[ActiveSlotIndex];
         _health.SetHealth(active.currentHealth, active.maxHealth);
@@ -908,13 +910,17 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         if (state == null || state.currentHealth <= 0f || HasCleared
             || float.IsNaN(hungerDelta) || float.IsInfinity(hungerDelta)
             || float.IsNaN(thirstDelta) || float.IsInfinity(thirstDelta)) return;
+        state.currentHunger = Mathf.Clamp(state.currentHunger + hungerDelta, 0f, state.maxHunger);
         if (thirstDelta < 0f)
         {
             BuffController buffs = ResolveBuffController();
             if (buffs != null) thirstDelta *= buffs.GetThirstDrainMultiplier(slot);
+            state.ConsumeThirstForSkill(-thirstDelta);
         }
-        state.currentHunger = Mathf.Clamp(state.currentHunger + hungerDelta, 0f, state.maxHunger);
-        state.currentThirst = Mathf.Clamp(state.currentThirst + thirstDelta, 0f, state.maxThirst);
+        else if (thirstDelta > 0f)
+        {
+            state.RestoreThirst(thirstDelta);
+        }
         RefreshLocalParty();
         SendCharacterStates();
     }
@@ -955,10 +961,30 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         if (_rb != null) _rb.isKinematic = true;
 
         GameObject spawnObj = null;
-        while (spawnObj == null)
+        while (spawnObj == null
+            && !(IsSpawned && _netMatchStart.Value.HasAssignedSpawn)
+            && !( !IsSpawned && Scavenger.Environment.StageSpawnSelector.OfflineSelectedSpawnPoint != null))
         {
             spawnObj = GameObject.Find("PlayerSpawnPosition");
+            if (!IsSpawned && spawnObj == null)
+            {
+                var offlineCandidate = Object.FindFirstObjectByType<Scavenger.Environment.PlayerSpawnPoint>();
+                if (offlineCandidate != null) break;
+            }
             yield return null;
+        }
+
+        // 클라이언트에서 서버 스폰 좌표를 먼저 수신했더라도, 애디티브 스테이지 씬 바닥이 로드될 때까지 잠시 대기
+        if (IsSpawned && _netMatchStart.Value.HasAssignedSpawn && spawnObj == null)
+        {
+            Vector3 probeOrigin = _netMatchStart.Value.AssignedSpawnPosition + Vector3.up * 2.0f;
+            float waitStart = Time.realtimeSinceStartup;
+            while (Object.FindFirstObjectByType<Scavenger.Environment.PlayerSpawnPoint>() == null
+                && !UnityEngine.Physics.Raycast(probeOrigin, Vector3.down, 10f)
+                && (Time.realtimeSinceStartup - waitStart) < 5f)
+            {
+                yield return null;
+            }
         }
 
         // 스폰 위치를 찾은 후(씬 로드 완료 및 프레임 경과 후)에 권한을 확인합니다.
@@ -970,17 +996,46 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
 
         if (hasAuthority)
         {
-            Vector3 spawnPos = spawnObj.transform.position;
-            // 플레이어들이 겹치지 않게 클라이언트 ID를 기반으로 약간의 X축 간격을 줍니다.
-            spawnPos.x += (OwnerClientId * 1.5f);
+            Vector3 spawnPos;
+            Quaternion spawnRot = transform.rotation;
+
+            if (IsSpawned && _netMatchStart.Value.HasAssignedSpawn)
+            {
+                spawnPos = _netMatchStart.Value.AssignedSpawnPosition;
+                spawnRot = Quaternion.Euler(0f, _netMatchStart.Value.AssignedSpawnYaw, 0f);
+            }
+            else if (!IsSpawned && Scavenger.Environment.StageSpawnSelector.OfflineSelectedSpawnPoint != null)
+            {
+                spawnPos = Scavenger.Environment.StageSpawnSelector.OfflineSelectedSpawnPoint.GetSlotWorldPosition(0);
+            }
+            else if (spawnObj == null)
+            {
+                var fallbackPoint = Object.FindFirstObjectByType<Scavenger.Environment.PlayerSpawnPoint>();
+                spawnPos = fallbackPoint != null
+                    ? fallbackPoint.GetSlotWorldPosition((int)(OwnerClientId % 4))
+                    : transform.position;
+            }
+            else
+            {
+                spawnPos = spawnObj.transform.position;
+                bool isMultiplayer = IsSpawned && NetworkManager.Singleton != null && NetworkManager.Singleton.ConnectedClientsIds.Count > 1;
+                if (isMultiplayer)
+                {
+                    int slot = (int)(OwnerClientId % 4);
+                    spawnPos += new Vector3(slot % 2 == 0 ? -0.65f : 0.65f, 0f, slot < 2 ? 0.65f : -0.65f);
+                }
+            }
+
+            AssignedSpawnPosition = spawnPos;
+            HasAssignedSpawnPosition = true;
 
             if (nt != null) 
             {
-                nt.Teleport(spawnPos, transform.rotation, transform.localScale);
+                nt.Teleport(spawnPos, spawnRot, transform.localScale);
             }
             else 
             {
-                transform.position = spawnPos;
+                transform.SetPositionAndRotation(spawnPos, spawnRot);
             }
 
             // NetworkTransform의 Teleport만 호출할 경우, 물리 엔진 업데이트 주기(FixedUpdate)와
@@ -1060,10 +1115,13 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         _joystickRotationInput = IsInputLocked ? Vector2.zero : input;
     }
 
-    private Transform FindClosestEnemyInSector(Vector3 forwardDir, float radius, float angle)
+    private Transform FindClosestEnemyInSector(Vector3 forwardDir, float radius, float angle, out Vector3 targetAimPoint)
     {
+        targetAimPoint = Vector3.zero;
         Transform closestEnemy = null;
         Transform closestObstacle = null;
+        Collider closestEnemyCollider = null;
+        Collider closestObstacleCollider = null;
         float minEnemyDistance = float.MaxValue;
         float minObstacleDistance = float.MaxValue;
 
@@ -1083,7 +1141,8 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
                     continue;
                 }
 
-                Vector3 dirToTarget = col.transform.position - _rb.position;
+                Vector3 targetPos = col.bounds.center;
+                Vector3 dirToTarget = targetPos - _rb.position;
                 dirToTarget.y = 0f;
                 float distance = dirToTarget.magnitude;
 
@@ -1098,7 +1157,6 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
                         bool isBlocked = false;
                         
                         // 중심점을 향해 레이캐스트를 쏴서 시야(Line of Sight) 검사
-                        Vector3 targetPos = col.bounds.center;
                         Vector3 toTarget = targetPos - rayOrigin;
                         float rayDist = toTarget.magnitude;
 
@@ -1128,6 +1186,7 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
                                 {
                                     minEnemyDistance = distance;
                                     closestEnemy = col.transform;
+                                    closestEnemyCollider = col;
                                 }
                             }
                             else if (col.CompareTag("Obstacle"))
@@ -1136,6 +1195,7 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
                                 {
                                     minObstacleDistance = distance;
                                     closestObstacle = col.transform;
+                                    closestObstacleCollider = col;
                                 }
                             }
                         }
@@ -1147,7 +1207,19 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         Debug.Log($"[PlayerController] 가장 가까운 적: {closestEnemy}");
         Debug.Log($"[PlayerController] 가장 가까운 장애물: {closestObstacle}");
 
-        return closestEnemy != null ? closestEnemy : closestObstacle;
+        if (closestEnemy != null)
+        {
+            targetAimPoint = closestEnemyCollider.bounds.center;
+            return closestEnemy;
+        }
+
+        if (closestObstacle != null)
+        {
+            targetAimPoint = closestObstacleCollider.bounds.center;
+            return closestObstacle;
+        }
+
+        return null;
     }
 
     private BuffController ResolveBuffController()
@@ -1257,7 +1329,7 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
             if (shotType == 1 || shotType == 0) // 직사형 (기본값)
             {
                 float scaledSearchRadius = searchRadius * inputMag;
-                Transform targetEnemy = FindClosestEnemyInSector(inputDir, scaledSearchRadius, searchAngle);
+                Transform targetEnemy = FindClosestEnemyInSector(inputDir, scaledSearchRadius, searchAngle, out Vector3 targetAimPoint);
 
                 // 인디케이터 그리기
                 if (_sectorIndicator != null)
@@ -1267,16 +1339,20 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
 
                 if (targetEnemy != null)
                 {
-                    // 부채꼴 내에 적이 있으면 적을 향해 바라보고 사격
-                    Vector3 dirToEnemy = targetEnemy.position - _rb.position;
-                    
+                    // 부채꼴 내에 적이 있으면 콜라이더 중심을 향해 바라보고 사격
+                    Vector3 dirToEnemy = targetAimPoint - _rb.position;
+
                     // 캐릭터의 회전(lookDir)은 상하로 꺾이지 않도록 수평만 적용
                     Vector3 flatDir = dirToEnemy;
                     flatDir.y = 0f;
-                    lookDir = flatDir.normalized;
+                    lookDir = flatDir.sqrMagnitude > 0.0001f ? flatDir.normalized : inputDir;
 
-                    // 실제 총알이 날아갈 방향은 높이차까지 포함한 3D 방향
-                    Vector3 aimDir = dirToEnemy.normalized;
+                    // 실제 총알 발사 위치(FirePoint)에서 타겟 콜라이더 중심을 향하는 3D 방향 계산
+                    Vector3 fireOrigin = (shooter != null && shooter.FirePoint != null)
+                        ? shooter.FirePoint.position
+                        : _rb.position;
+                    Vector3 muzzleToTarget = targetAimPoint - fireOrigin;
+                    Vector3 aimDir = muzzleToTarget.sqrMagnitude > 0.0001f ? muzzleToTarget.normalized : lookDir;
 
                     if (shooter != null)
                     {
@@ -1308,13 +1384,10 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
                 // 포물선 조준: 플레이어 중심에서 스틱 방향으로 (스틱 입력량 * 최대 사거리)만큼 떨어진 위치
                 Vector3 targetPosition = _rb.position + (inputDir * searchRadius * inputMag);
                 
-                // 지형의 높낮이를 고려하여 위에서 아래로 Raycast를 쏘아 바닥의 실제 Y좌표를 찾습니다.
-                Vector3 rayOrigin = targetPosition;
-                rayOrigin.y += 10f; // 플레이어 위치보다 충분히 높은 곳에서 아래로 탐색
-                
-                if (Physics.Raycast(rayOrigin, Vector3.down, out RaycastHit hit, 20f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                // 지형의 높낮이를 고려하여 천장(ObscurableCeiling)을 제외한 실제 바닥의 Y좌표를 찾습니다.
+                if (ParabolicObstacleUtility.TrySampleGroundY(targetPosition, _rb.position.y, transform, Physics.DefaultRaycastLayers, out float groundY))
                 {
-                    targetPosition.y = hit.point.y;
+                    targetPosition.y = groundY;
                 }
                 else
                 {

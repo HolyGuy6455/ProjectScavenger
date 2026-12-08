@@ -1,6 +1,7 @@
 using System;
 using Unity.Netcode;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 /// <summary>
 /// 무력화(그로기) 게이지 누적 및 그로기 상태 진입·유지·복귀를 제어하는 범용 컴포넌트입니다.
@@ -19,9 +20,12 @@ public class EnemyGroggyController : NetworkBehaviour
 
     [Header("Stagger Settings")]
     [SerializeField, Min(1f)] private float maxStagger = 300f;
-    [Tooltip("현재는 피해량 기반으로 무력화 게이지를 누적합니다. 추후 별도 조건으로 교체할 수 있습니다.")]
-    [SerializeField] private bool accumulateFromDamage = true;
-    [SerializeField, Min(0f)] private float damageToStaggerRatio = 1f;
+    [Tooltip("피격 시 DamageInfo.groggy 수치로 무력화 게이지를 누적할지 여부입니다.")]
+    [FormerlySerializedAs("accumulateFromDamage")]
+    [SerializeField] private bool accumulateOnHit = true;
+    [Tooltip("받는 무력화(그로기) 수치에 곱해지는 배율입니다.")]
+    [FormerlySerializedAs("damageToStaggerRatio")]
+    [SerializeField, Min(0f)] private float groggyReceiveMultiplier = 1f;
     [SerializeField, Min(1f)] private float weakPointStaggerMultiplier = 1.5f;
     [SerializeField, Min(0.1f)] private float groggyLoopDuration = 5f;
     [SerializeField, Min(0f)] private float staggerRecoveryCooldown = 2f;
@@ -161,10 +165,11 @@ public class EnemyGroggyController : NetworkBehaviour
 
     private void HandleDamageTaken(DamageInfo info)
     {
-        if (!IsServer || !IsSpawned || !accumulateFromDamage || damageToStaggerRatio <= 0f) return;
+        if (!IsServer || !IsSpawned || !accumulateOnHit || groggyReceiveMultiplier <= 0f) return;
+        if (info.groggy <= 0f) return;
 
         float multiplier = info.isWeakPoint ? weakPointStaggerMultiplier : 1f;
-        AddStagger(info.amount * damageToStaggerRatio * multiplier);
+        AddStagger(info.groggy * groggyReceiveMultiplier * multiplier);
     }
 
     /// <summary>서버에서 무력화 수치를 누적하고 최대치 도달 시 그로기 상태로 전환합니다.</summary>

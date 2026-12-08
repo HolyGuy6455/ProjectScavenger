@@ -32,7 +32,7 @@ public class CharacterStateManager : MonoBehaviour
 
     public event System.Action<int, float, float> OnCharacterHealthChanged;
     public event System.Action<int, float, float> OnCharacterHungerChanged;
-    public event System.Action<int, float, float> OnCharacterThirstChanged;
+    public event System.Action<int, float, float, float> OnCharacterThirstChanged;
 
 
     private void Awake()
@@ -88,7 +88,7 @@ public class CharacterStateManager : MonoBehaviour
             if (state.charId == charId)
             {
                 OnCharacterHungerChanged?.Invoke(state.charId, state.currentHunger, state.maxHunger);
-                OnCharacterThirstChanged?.Invoke(state.charId, state.currentThirst, state.maxThirst);
+                OnCharacterThirstChanged?.Invoke(state.charId, state.currentThirst, state.currentMaxThirst, state.maxThirst);
             }
         }
         if (charId <= 0 || DataManager.Instance == null || (currentCharId == charId && CurrentCharData != null)) return;
@@ -127,7 +127,7 @@ public class CharacterStateManager : MonoBehaviour
         if (state != null)
         {
             OnCharacterHungerChanged?.Invoke(currentCharId, state.currentHunger, state.maxHunger);
-            OnCharacterThirstChanged?.Invoke(currentCharId, state.currentThirst, state.maxThirst);
+            OnCharacterThirstChanged?.Invoke(currentCharId, state.currentThirst, state.currentMaxThirst, state.maxThirst);
         }
     }
 
@@ -288,7 +288,7 @@ public class CharacterStateManager : MonoBehaviour
         return playerHealth != null ? playerHealth.GetComponent<BuffController>() : null;
     }
 
-    private int GetSlotIndex(int charId)
+    public int GetSlotIndex(int charId)
     {
         for (int i = 0; i < charStates.Length; i++)
         {
@@ -319,7 +319,7 @@ public class CharacterStateManager : MonoBehaviour
                 bool protectActiveHealth = state.charId == currentCharId && playerHealth != null && playerHealth.IsInvincible;
                 float minActiveHp = protectActiveHealth ? state.currentHealth : 0f;
                 float thirstMult = buffs != null ? buffs.GetThirstDrainMultiplier(slot) : 1f;
-                bool statsChanged = state.UpdateSurvivalStats(dt, thirstMult);
+                bool statsChanged = state.UpdateSurvivalStats(dt, thirstMult, state.charId == currentCharId);
                 if (protectActiveHealth && state.currentHealth < minActiveHp)
                 {
                     state.currentHealth = minActiveHp;
@@ -337,6 +337,7 @@ public class CharacterStateManager : MonoBehaviour
                         }
                         
                         OnCharacterHungerChanged?.Invoke(currentCharId, state.currentHunger, state.maxHunger);
+                        OnCharacterThirstChanged?.Invoke(currentCharId, state.currentThirst, state.currentMaxThirst, state.maxThirst);
                         OnCharacterHealthChanged?.Invoke(currentCharId, state.currentHealth, state.maxHealth);
                     }
                     else OnCharacterHealthChanged?.Invoke(state.charId, state.currentHealth, state.maxHealth);
@@ -375,9 +376,13 @@ public class CharacterStateManager : MonoBehaviour
                 BuffController buffs = ResolveBuffController();
                 int slot = GetSlotIndex(charId);
                 if (buffs != null && slot >= 0) amount *= buffs.GetThirstDrainMultiplier(slot);
+                state.ConsumeThirstForSkill(-amount);
             }
-            state.currentThirst = Mathf.Clamp(state.currentThirst + amount, 0, state.maxThirst);
-            OnCharacterThirstChanged?.Invoke(charId, state.currentThirst, state.maxThirst);
+            else if (amount > 0f)
+            {
+                state.RestoreThirst(amount);
+            }
+            OnCharacterThirstChanged?.Invoke(charId, state.currentThirst, state.currentMaxThirst, state.maxThirst);
         }
     }
 

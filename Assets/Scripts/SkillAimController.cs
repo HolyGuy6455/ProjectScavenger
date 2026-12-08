@@ -186,14 +186,9 @@ public sealed class SkillAimController : MonoBehaviour, ICharacterControlOverrid
         {
             var flat = new Vector3(input.x, 0f, input.y);
             target = transform.position + flat.normalized * (prepared.GetAimRange(skills) * Mathf.Clamp01(flat.magnitude));
-            float nearest = float.PositiveInfinity;
-            foreach (var hit in Physics.RaycastAll(target + Vector3.up * 10f, Vector3.down, 20f,
-                         Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            if (ParabolicObstacleUtility.TrySampleGroundY(target, transform.position.y, transform, Physics.DefaultRaycastLayers, out float groundY))
             {
-                if (hit.collider.transform.IsChildOf(transform) || hit.distance >= nearest || hit.normal.y < .5f
-                    || Bullet.TryGetTarget(hit.collider.transform, out _)) continue;
-                nearest = hit.distance;
-                target.y = hit.point.y;
+                target.y = groundY;
             }
             hasTarget = true;
         }

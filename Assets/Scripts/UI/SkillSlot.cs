@@ -158,7 +158,23 @@ public class SkillSlot : MonoBehaviour
         else
         {
             if (cooltimeCounter != null) cooltimeCounter.gameObject.SetActive(false);
-            if (icon != null) icon.color = isAiming ? new Color(1f, .8f, .3f) : Color.white;
+
+            CharacterState currentState = CharacterStateManager.Instance != null
+                ? CharacterStateManager.Instance.GetState(CharacterStateManager.Instance.CurrentCharId)
+                : null;
+            Shooter localShooter = PlayerController.LocalInstance != null
+                ? PlayerController.LocalInstance.GetComponent<Shooter>()
+                : null;
+            bool lacksThirst = currentState != null
+                && !currentSkill.isToggledOn
+                && !currentSkill.HasEnoughThirst(currentState, localShooter);
+
+            if (icon != null)
+            {
+                icon.color = isAiming
+                    ? new Color(1f, .8f, .3f)
+                    : (lacksThirst ? new Color(0.45f, 0.45f, 0.45f, 1f) : Color.white);
+            }
         }
     }
 }

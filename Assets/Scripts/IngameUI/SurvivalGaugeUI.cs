@@ -27,8 +27,10 @@ public class SurvivalGaugeUI : MonoBehaviour
     [SerializeField] private TextMeshProUGUI hungerPercentageText;
 
     [Header("Thirst UI")]
-    [Tooltip("목마름을 표시할 Image (Image Type: Filled)")]
+    [Tooltip("현재 목마름을 표시할 Image (Image Type: Filled)")]
     [SerializeField] private Image thirstFillImage;
+    [Tooltip("목마름 최대치(상한)를 뒤에 어두운 색으로 표시할 Image (Image Type: Filled)")]
+    [SerializeField] private Image thirstMaxCapFillImage;
     [Tooltip("목마름 퍼센트를 표시할 텍스트 (선택사항)")]
     [SerializeField] private TextMeshProUGUI thirstPercentageText;
 
@@ -101,7 +103,7 @@ public class SurvivalGaugeUI : MonoBehaviour
 
         UpdateHealthBar(charId, state.currentHealth, state.maxHealth);
         UpdateHungerBar(charId, state.currentHunger, state.maxHunger);
-        UpdateThirstBar(charId, state.currentThirst, state.maxThirst);
+        UpdateThirstBar(charId, state.currentThirst, state.currentMaxThirst, state.maxThirst);
     }
 
     private bool ShouldIgnoreCharacterEvent(int charId)
@@ -143,19 +145,26 @@ public class SurvivalGaugeUI : MonoBehaviour
         }
     }
 
-    private void UpdateThirstBar(int charId, float currentThirst, float maxThirst)
+    private void UpdateThirstBar(int charId, float currentThirst, float currentMaxThirst, float maxThirst)
     {
         if (ShouldIgnoreCharacterEvent(charId)) return;
 
-        float ratio = maxThirst > 0f ? Mathf.Clamp01(currentThirst / maxThirst) : 0f;
+        float currentRatio = maxThirst > 0f ? Mathf.Clamp01(currentThirst / maxThirst) : 0f;
+        float capRatio = maxThirst > 0f ? Mathf.Clamp01(currentMaxThirst / maxThirst) : 0f;
+
         if (thirstFillImage != null)
         {
-            thirstFillImage.fillAmount = ratio;
+            thirstFillImage.fillAmount = currentRatio;
+        }
+
+        if (thirstMaxCapFillImage != null)
+        {
+            thirstMaxCapFillImage.fillAmount = capRatio;
         }
 
         if (thirstPercentageText != null)
         {
-            thirstPercentageText.text = FormatGaugeText(currentThirst, maxThirst, ratio, thirstTextFormat);
+            thirstPercentageText.text = FormatGaugeText(currentMaxThirst, maxThirst, capRatio, thirstTextFormat);
         }
     }
 

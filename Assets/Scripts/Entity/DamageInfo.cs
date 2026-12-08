@@ -14,6 +14,7 @@ public struct DamageInfo
     public long hitSourceKey;
     public float hitCooldown;
     public bool isWeakPoint;
+    public float groggy;
 
     public DamageInfo(
         float amount,
@@ -24,7 +25,8 @@ public struct DamageInfo
         Vector3? sourcePosition = null,
         long hitSourceKey = 0,
         float hitCooldown = 0f,
-        bool isWeakPoint = false)
+        bool isWeakPoint = false,
+        float groggy = 0f)
     {
         this.amount = amount;
         this.attacker = attacker;
@@ -35,5 +37,6 @@ public struct DamageInfo
         this.hitSourceKey = hitSourceKey;
         this.hitCooldown = hitCooldown;
         this.isWeakPoint = isWeakPoint;
+        this.groggy = groggy;
     }
 }

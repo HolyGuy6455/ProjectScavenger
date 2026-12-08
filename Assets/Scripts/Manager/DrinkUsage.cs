@@ -25,7 +25,7 @@ public class DrinkUsage : IItemUsage
             return false;
         }
 
-        if (state.currentThirst >= state.maxThirst)
+        if (state.currentMaxThirst >= state.maxThirst && state.currentThirst >= state.maxThirst)
         {
             Debug.Log("목마름이 이미 가득 차 있어 마실 수 없습니다!");
             return false;
@@ -54,7 +54,7 @@ public class DrinkUsage : IItemUsage
         }
 
         CharacterStateManager.Instance.ModifyCurrentCharacterThirst(healAmount);
-        Debug.Log($"음료를 마시고 목마름을 {healAmount}만큼 회복했습니다! (현재 목마름: {state.currentThirst}/{state.maxThirst})");
+        Debug.Log($"음료를 마시고 목마름을 {healAmount}만큼 회복했습니다! (현재 목마름: {state.currentThirst}/{state.currentMaxThirst}/{state.maxThirst})");
         
         return true; // 성공적으로 사용됨
     }

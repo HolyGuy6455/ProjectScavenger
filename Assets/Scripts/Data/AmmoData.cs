@@ -10,6 +10,7 @@ public class AmmoData : IData
     public float SearchAngle;
     public float ExplosionRadius;
     public float damage;
+    public float groggy;
     public int bulletsPerShot;
     public float bulletDegree;
     public float fireRate;

@@ -113,6 +113,12 @@ public class SkillInstance
                 return;
             }
 
+            if (!HasEnoughThirst(state, shooter))
+            {
+                Debug.Log($"[SkillInstance] 목마름이 부족하여 스킬을 사용할 수 없습니다.");
+                return;
+            }
+
             if (data.func != 0 && !CanExecuteSkillFunc(data.func, shooter))
             {
                 Debug.Log($"[SkillInstance] 스킬 실행 조건을 만족하지 않습니다.");
@@ -170,7 +176,10 @@ public class SkillInstance
                 break;
         }
 
-        ConsumeThirst(state, shooter, data.thirst);
+        if (!isTurningOffToggle)
+        {
+            ConsumeThirst(state, shooter, data.thirst);
+        }
     }
 
     public void ReleaseUse(Shooter shooter)
@@ -191,6 +200,7 @@ public class SkillInstance
     {
         var data = Data;
         if (data == null || data.activeType != SkillActiveType.Aim || !IsReady
+            || !HasEnoughThirst(state, shooter)
             || !CanExecuteSkillFunc(data.func, shooter) || !TryExecuteAim(shooter, target)) return false;
         var router = shooter != null ? shooter.GetComponent<PlayerSkillController>() : PlayerSkillController.Instance;
         if (!DeferAimCost(router)) ConsumeAimCost(state, shooter);
@@ -206,13 +216,42 @@ public class SkillInstance
         ConsumeThirst(state, shooter, data.thirst);
     }
 
+    public float GetEffectiveThirstCost(CharacterState state, Shooter shooter)
+    {
+        var data = Data;
+        if (data == null || data.thirst <= 0f) return 0f;
+
+        float cost = data.thirst;
+        if (state != null && CharacterStateManager.Instance != null)
+        {
+            int slot = CharacterStateManager.Instance.GetSlotIndex(state.charId);
+            BuffController buffs = shooter != null ? shooter.GetComponent<BuffController>() : null;
+            if (buffs == null && PlayerController.LocalInstance != null)
+            {
+                buffs = PlayerController.LocalInstance.GetComponent<BuffController>();
+            }
+            if (buffs != null && slot >= 0)
+            {
+                cost *= buffs.GetThirstDrainMultiplier(slot);
+            }
+        }
+        return cost;
+    }
+
+    public bool HasEnoughThirst(CharacterState state, Shooter shooter)
+    {
+        float cost = GetEffectiveThirstCost(state, shooter);
+        if (cost <= 0f || state == null) return true;
+        return state.currentThirst >= cost;
+    }
+
     private static void ConsumeThirst(CharacterState state, Shooter shooter, float thirstCost)
     {
-        if (state == null) return;
+        if (state == null || thirstCost <= 0f) return;
         var player = shooter != null ? shooter.GetComponent<PlayerController>() : null;
         if (player != null) player.ModifyCharacterSurvivalStats(state.charId, 0f, -thirstCost);
         else if (CharacterStateManager.Instance != null) CharacterStateManager.Instance.ModifyThirst(state.charId, -thirstCost);
-        else state.currentThirst = Mathf.Clamp(state.currentThirst - thirstCost, 0f, state.maxThirst);
+        else state.ConsumeThirstForSkill(thirstCost);
     }
 
     /// <summary>Abandons pending effects without firing release/completion logic or refunding costs.</summary>
@@ -341,7 +380,7 @@ public class SkillInstance
                     if (data != null && data.remainCostType == RemainCostType.Ammo && playerShooter.CurrentAmmoData != null)
                     {
                         int maxLoad = amount > 0
-                            ? Mathf.Min(amount, playerShooter.CurrentAmmoData.maxAmmo)
+                            ? amount
                             : playerShooter.CurrentAmmoData.maxAmmo;
                         int toLoad = Mathf.Min(remainAmount, maxLoad);
                         if (toLoad > 0)
@@ -377,11 +416,20 @@ public class SkillInstance
         switch (funcCode)
         {
             case 5: // 재장전 (전체)
+                return playerShooter.CurrentAmmoData != null && playerShooter.CurrentAmmo < GetMagazineReloadCapacity(playerShooter);
             case 6: // 재장전 (1발)
                 return playerShooter.CurrentAmmoData != null && playerShooter.CurrentAmmo < playerShooter.CurrentAmmoData.maxAmmo;
             default:
                 return true;
         }
+    }
+
+    private int GetMagazineReloadCapacity(Shooter playerShooter)
+    {
+        var data = Data;
+        if (data != null && data.funcValue != null && data.funcValue.Length > 0 && data.funcValue[0] > 0f)
+            return (int)data.funcValue[0];
+        return playerShooter?.CurrentAmmoData != null ? playerShooter.CurrentAmmoData.maxAmmo : 0;
     }
 
     public void UpdateInstant(Shooter shooter)

@@ -49,13 +49,31 @@ public class Bullet : NetworkBehaviour
     private Vector3 previousPos;
     private float explosionRadius;
     private int specialBuffId = 0;
+    private float groggy = 0f;
     private SoundKey impactSoundKey = SoundKey.None;
     private float impactNoiseRadius;
+
+    private static readonly List<Bullet> s_activeBullets = new List<Bullet>();
+    public static IReadOnlyList<Bullet> ActiveBullets => s_activeBullets;
+    public BulletTarget TargetType => targetType;
+    public bool IsInitialized => isInitialized;
+    public Vector3 MoveDirection => moveDirection;
+
+    private void OnEnable()
+    {
+        if (!s_activeBullets.Contains(this)) s_activeBullets.Add(this);
+    }
+
+    private void OnDisable()
+    {
+        s_activeBullets.Remove(this);
+    }
 
     public void Initialize(Vector3 direction, GameObject shooter, BulletTarget target, AmmoData ammoData = null)
     {
         impactSoundKey = ammoData != null ? ammoData.impactSoundKey : SoundKey.None;
         impactNoiseRadius = ammoData != null ? ammoData.impactNoiseRadius : 0f;
+        this.groggy = ammoData != null ? ammoData.groggy : 0f;
         if (ammoData != null)
         {
             this.damage = ammoData.damage;
@@ -81,6 +99,7 @@ public class Bullet : NetworkBehaviour
     {
         impactSoundKey = ammoData != null ? ammoData.impactSoundKey : SoundKey.None;
         impactNoiseRadius = ammoData != null ? ammoData.impactNoiseRadius : 0f;
+        this.groggy = ammoData != null ? ammoData.groggy : 0f;
         if (ammoData != null)
         {
             this.damage = ammoData.damage;
@@ -116,19 +135,29 @@ public class Bullet : NetworkBehaviour
         if (isParabola)
         {
             parabolaTime += Time.deltaTime;
-            float t = parabolaTime / parabolaDuration;
-            
+            float t = Mathf.Clamp01(parabolaTime / parabolaDuration);
+
+            // 곡선 위치 계산 (Y축 높이 추가)
+            Vector3 currentPos = Vector3.Lerp(startPosition, targetPosition, t);
+            float arcHeight = 3f; // 포물선 최대 높이
+            currentPos.y += 4f * arcHeight * t * (1f - t);
+
+            if (ParabolicObstacleUtility.TryCheckParabolicWallBlock(
+                    previousPos, currentPos, 0.06f, Physics.DefaultRaycastLayers,
+                    transform, attacker != null ? attacker.transform : null, out RaycastHit wallHit))
+            {
+                Vector3 hitPos = wallHit.distance > 0.00001f ? wallHit.point : previousPos;
+                transform.position = hitPos;
+                HitTarget(wallHit.collider, hitPos, wallHit.normal);
+                return;
+            }
+
             if (t >= 1f)
             {
                 // 타겟(바닥)에 도달
                 HitTarget(null, targetPosition, Vector3.up);
                 return;
             }
-
-            // 곡선 위치 계산 (Y축 높이 추가)
-            Vector3 currentPos = Vector3.Lerp(startPosition, targetPosition, t);
-            float arcHeight = 3f; // 포물선 최대 높이
-            currentPos.y += 4f * arcHeight * t * (1f - t);
 
             transform.position = currentPos;
             
@@ -172,6 +201,7 @@ public class Bullet : NetworkBehaviour
     {
         if (other == null || other.isTrigger || other.transform.IsChildOf(transform)) return true;
         if (attacker != null && other.transform.IsChildOf(attacker.transform)) return true;
+        if (isParabola && ParabolicObstacleUtility.IsOverheadCeiling(other, Vector3.up)) return true;
 
         var health = other.GetComponentInParent<Health>();
         if (health != null && (health.IsDead || health.CurrentHealth <= 0f)) return true;
@@ -229,7 +259,7 @@ public class Bullet : NetworkBehaviour
                 if (damagedTargets.Add(damageable))
                 {
                     // 거리에 따른 데미지 감소 로직 등을 추후 추가할 수 있습니다.
-                    DamageInfo damageInfo = new DamageInfo(damage, attacker, col.transform.position, hitNormal, specialBuffId, startPosition);
+                    DamageInfo damageInfo = new DamageInfo(damage, attacker, col.transform.position, hitNormal, specialBuffId, startPosition, groggy: groggy);
                     damageable.TakeDamage(damageInfo);
                 }
             }
@@ -243,7 +273,7 @@ public class Bullet : NetworkBehaviour
                 
                 if (damageable != null)
                 {
-                    DamageInfo damageInfo = new DamageInfo(damage, attacker, hitPoint, hitNormal, specialBuffId, startPosition);
+                    DamageInfo damageInfo = new DamageInfo(damage, attacker, hitPoint, hitNormal, specialBuffId, startPosition, groggy: groggy);
                     damageable.TakeDamage(damageInfo);
                 }
             }

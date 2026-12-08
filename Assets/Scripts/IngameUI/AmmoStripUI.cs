@@ -10,13 +10,6 @@ using UnityEngine.UI;
 /// </summary>
 public class AmmoStripUI : MonoBehaviour
 {
-    private enum SyncHint
-    {
-        Immediate,
-        Auto,
-        ChamberCleared
-    }
-
     private class BulletSlot
     {
         public Image image;
@@ -88,15 +81,17 @@ public class AmmoStripUI : MonoBehaviour
     private readonly List<BulletSlot> _activeBullets = new List<BulletSlot>();
     private readonly List<FlashingBullet> _flashingBullets = new List<FlashingBullet>();
     private readonly List<int> _roundBuffer = new List<int>(64);
-    private readonly List<int> _lastRounds = new List<int>(64);
+    private readonly List<int> _displayedRounds = new List<int>(64);
 
+    private bool _initialized;
     private float _defaultBoxWidth = 430f;
-    private int _lastTotalAmmo = -1;
-    private int _lastWeaponId = -1;
+    private int _displayedWeaponId = -1;
     private bool _isSubscribedToShooter;
-    private int _clearedForReloadFrame = -10;
-    private int _suppressSameFrameInitialFillFrame = -10;
-    private float _suppressAnimUntilUnscaledTime = -1f;
+    private bool _isDirty;
+    private bool _staticRebuildPending;
+    private bool _chamberClearedPending;
+    private bool _wasClearedToEmpty;
+
     private Vector2 _viewportBasePos;
     private bool _hasCachedViewportBasePos;
     private float _viewportShakeElapsed = -1f;
@@ -109,23 +104,13 @@ public class AmmoStripUI : MonoBehaviour
 
     private void Awake()
     {
-        if (boxContainer == null)
-        {
-            boxContainer = transform as RectTransform;
-        }
-
-        if (boxContainer != null)
-        {
-            _defaultBoxWidth = boxContainer.sizeDelta.x;
-        }
-
-        CacheViewportBasePos();
-        RegisterExistingPreviewChildren();
-        ResetViewportFeedbackImmediate();
+        EnsureInitialized();
     }
 
     private void OnEnable()
     {
+        EnsureInitialized();
+
         if (visualConfig != null)
         {
             visualConfig.OnConfigChanged -= HandleConfigChanged;
@@ -141,7 +126,8 @@ public class AmmoStripUI : MonoBehaviour
         }
 
         SubscribeShooter();
-        RebuildImmediate();
+        RequestStaticSync();
+        FlushPendingSync();
     }
 
     private void OnDisable()
@@ -156,31 +142,51 @@ public class AmmoStripUI : MonoBehaviour
     }
 
     public void SetShooter(Shooter newShooter)
-    {
+    { 
         if (shooter != newShooter)
         {
             UnsubscribeShooter();
             shooter = newShooter;
         }
 
-        _lastWeaponId = shooter != null && shooter.CurrentAmmoData != null ? shooter.CurrentAmmoData.id : -1;
-        _lastTotalAmmo = -1;
-        _lastRounds.Clear();
-        _clearedForReloadFrame = -10;
-        _suppressSameFrameInitialFillFrame = -10;
-        _suppressAnimUntilUnscaledTime = -1f;
+        _displayedWeaponId = -1;
+        _displayedRounds.Clear();
+        RequestStaticSync();
 
-        if (isActiveAndEnabled)
-        {
-            SubscribeShooter();
-        }
+        if (!isActiveAndEnabled) return;
 
-        RebuildImmediate();
+        EnsureInitialized();
+        SubscribeShooter();
+        FlushPendingSync();
     }
 
     public void RebuildImmediate()
     {
-        SyncAmmo(SyncHint.Immediate);
+        RequestStaticSync();
+        if (!isActiveAndEnabled) return;
+
+        EnsureInitialized();
+        FlushPendingSync();
+    }
+
+    private void EnsureInitialized()
+    {
+        if (_initialized) return;
+        _initialized = true;
+
+        if (boxContainer == null)
+        {
+            boxContainer = transform as RectTransform;
+        }
+
+        if (boxContainer != null)
+        {
+            _defaultBoxWidth = boxContainer.sizeDelta.x;
+        }
+
+        CacheViewportBasePos();
+        RegisterExistingPreviewChildren();
+        ResetViewportFeedbackImmediate();
     }
 
     private void SubscribeShooter()
@@ -213,39 +219,45 @@ public class AmmoStripUI : MonoBehaviour
         _isSubscribedToShooter = false;
     }
 
-    private void HandleConfigChanged()
+    private void RequestStaticSync()
     {
-        RebuildImmediate();
+        _staticRebuildPending = true;
+        _chamberClearedPending = false;
+        _wasClearedToEmpty = false;
+        _isDirty = true;
     }
 
-    private void HandleWeaponChanged(AmmoData ammoData)
-    {
-        if (shooter != null && shooter.IsSpawned && !shooter.IsServer)
-        {
-            _suppressAnimUntilUnscaledTime = Time.unscaledTime + 0.6f;
-        }
-        else
-        {
-            _suppressAnimUntilUnscaledTime = -1f;
-        }
+    private void HandleConfigChanged() => RequestStaticSync();
 
-        SyncAmmo(SyncHint.Immediate);
-    }
+    private void HandleWeaponChanged(AmmoData ammoData) => RequestStaticSync();
 
     private void HandleAmmoChanged(int currentAmmo, int maxAmmo)
     {
-        if (_lastWeaponId < 0 || _lastTotalAmmo < 0)
+        if (!isActiveAndEnabled) return;
+        if (_displayedWeaponId < 0)
         {
-            SyncAmmo(SyncHint.Immediate);
+            RequestStaticSync();
+        }
+        else
+        {
+            _isDirty = true;
         }
     }
 
     private void HandleChamberListChanged(NetworkListEvent<AmmoGroup> changeEvent)
     {
-        SyncHint hint = changeEvent.Type == NetworkListEvent<AmmoGroup>.EventType.Clear
-            ? SyncHint.ChamberCleared
-            : SyncHint.Auto;
-        SyncAmmo(hint);
+        if (shooter != null && shooter.IsHandlingEquipListChange)
+        {
+            RequestStaticSync();
+            return;
+        }
+
+        if (changeEvent.Type == NetworkListEvent<AmmoGroup>.EventType.Clear)
+        {
+            _chamberClearedPending = true;
+        }
+
+        _isDirty = true;
     }
 
     private void RegisterExistingPreviewChildren()
@@ -254,9 +266,8 @@ public class AmmoStripUI : MonoBehaviour
 
         for (int i = 0; i < bulletViewport.childCount; i++)
         {
-            Transform child = bulletViewport.GetChild(i);
-            Image img = child.GetComponent<Image>();
-            if (img == null || img == viewportFlashImage) continue;
+            Image img = bulletViewport.GetChild(i).GetComponent<Image>();
+            if (img == null || img == viewportFlashImage || IsImageTracked(img)) continue;
 
             img.gameObject.SetActive(false);
             _pool.Add(new BulletSlot
@@ -268,15 +279,29 @@ public class AmmoStripUI : MonoBehaviour
         }
     }
 
+    private bool IsImageTracked(Image img)
+    {
+        for (int i = 0; i < _pool.Count; i++)
+        {
+            if (_pool[i].image == img) return true;
+        }
+        for (int i = 0; i < _activeBullets.Count; i++)
+        {
+            if (_activeBullets[i].image == img) return true;
+        }
+        for (int i = 0; i < _flashingBullets.Count; i++)
+        {
+            if (_flashingBullets[i].slot != null && _flashingBullets[i].slot.image == img) return true;
+        }
+        return false;
+    }
+
     private void CollectChamberRounds(List<int> buffer)
     {
         buffer.Clear();
         if (shooter == null) return;
 
         int limit = Mathf.Max(1, maxPooledBullets);
-
-        // Shooter.PerformShoot() consumes from the end of chamberAmmoQueue (LIFO),
-        // so reverse iteration puts the next-to-fire round at index 0 (leftmost).
         if (shooter.chamberAmmoQueue != null)
         {
             for (int g = shooter.chamberAmmoQueue.Count - 1; g >= 0 && buffer.Count < limit; g--)
@@ -290,25 +315,19 @@ public class AmmoStripUI : MonoBehaviour
             }
         }
 
-        if (buffer.Count == 0 && shooter.CurrentAmmo > 0 && shooter.CurrentAmmoData != null)
+        if (buffer.Count == 0 && !shooter.IsSpawned && shooter.CurrentAmmoData != null)
         {
-            int fallbackCount = Mathf.Min(shooter.CurrentAmmo, limit);
-            int fallbackId = shooter.CurrentAmmoData.id;
+            int fallbackCount = Mathf.Min(shooter.CurrentAmmoData.maxAmmo, limit);
             for (int i = 0; i < fallbackCount; i++)
             {
-                buffer.Add(fallbackId);
+                buffer.Add(shooter.CurrentAmmoData.id);
             }
         }
     }
 
     private AmmoVisualConfig.AmmoVisualEntry ResolveStyle(int ammoId)
     {
-        if (visualConfig != null)
-        {
-            return visualConfig.GetStyle(ammoId);
-        }
-
-        return null;
+        return visualConfig != null ? visualConfig.GetStyle(ammoId) : null;
     }
 
     private void ApplyBoxWidth(int primaryAmmoId)
@@ -328,129 +347,101 @@ public class AmmoStripUI : MonoBehaviour
         }
     }
 
-    private void SyncAmmo(SyncHint hint)
+    private void LateUpdate()
     {
-        if (bulletViewport == null) return;
+        float dt = Time.deltaTime;
+        if (dt > 0f)
+        {
+            StepAnimation(dt);
+        }
+
+        FlushPendingSync();
+    }
+
+    private void FlushPendingSync()
+    {
+        if (!_isDirty || !isActiveAndEnabled || bulletViewport == null) return;
+
+        if (shooter != null && shooter.IsAwaitingEquipSync)
+        {
+            _staticRebuildPending = true;
+            _chamberClearedPending = false;
+            _isDirty = true;
+            return;
+        }
+
+        bool staticSync = _staticRebuildPending;
+        bool chamberCleared = _chamberClearedPending;
+        _isDirty = false;
+        _staticRebuildPending = false;
+        _chamberClearedPending = false;
+
+        EnsureInitialized();
 
         if (shooter == null)
         {
-            CacheViewportBasePos();
             ClearAllBullets();
-            _lastTotalAmmo = -1;
-            _lastWeaponId = -1;
-            _lastRounds.Clear();
-            _clearedForReloadFrame = -10;
-            _suppressSameFrameInitialFillFrame = -10;
-            _suppressAnimUntilUnscaledTime = -1f;
             ResetViewportFeedbackImmediate();
+            _displayedWeaponId = -1;
+            _displayedRounds.Clear();
+            _wasClearedToEmpty = false;
             return;
         }
 
         CollectChamberRounds(_roundBuffer);
         int weaponId = shooter.CurrentAmmoData != null ? shooter.CurrentAmmoData.id : -1;
-        int totalAmmo = shooter.CurrentAmmo;
-        SyncRoundsInternal(_roundBuffer, weaponId, totalAmmo, hint);
-    }
-
-    private void SyncRoundsInternal(IReadOnlyList<int> rounds, int weaponId, int totalAmmo, SyncHint hint)
-    {
-        if (bulletViewport == null) return;
-        CacheViewportBasePos();
-
-        int primaryAmmoId = rounds.Count > 0 ? rounds[0] : weaponId;
-        bool weaponChanged = _lastWeaponId < 0 || weaponId != _lastWeaponId;
-        bool suppressed = _suppressAnimUntilUnscaledTime >= 0f && Time.unscaledTime < _suppressAnimUntilUnscaledTime;
-
-        if (hint == SyncHint.Immediate || weaponChanged || suppressed)
-        {
-            _clearedForReloadFrame = -10;
-            if (weaponChanged && hint == SyncHint.ChamberCleared)
-            {
-                _suppressSameFrameInitialFillFrame = Time.frameCount;
-            }
-            else if (hint != SyncHint.ChamberCleared && totalAmmo > 0)
-            {
-                _suppressAnimUntilUnscaledTime = -1f;
-                _suppressSameFrameInitialFillFrame = -10;
-            }
-
-            ApplyBoxWidth(primaryAmmoId);
-            RebuildStatic(rounds);
-            ResetViewportFeedbackImmediate();
-            CommitSnapshot(weaponId, totalAmmo, rounds);
-            return;
-        }
-
-        if (hint == SyncHint.ChamberCleared)
-        {
-            _clearedForReloadFrame = Time.frameCount;
-            ClearFlashingBullets();
-            while (_activeBullets.Count > 0)
-            {
-                int removeIdx = _activeBullets.Count - 1;
-                ReturnSlotToPool(_activeBullets[removeIdx]);
-                _activeBullets.RemoveAt(removeIdx);
-            }
-            ApplyBoxWidth(primaryAmmoId);
-            CommitSnapshot(weaponId, 0, rounds);
-            return;
-        }
-
-        if (weaponId == _lastWeaponId && totalAmmo == _lastTotalAmmo && AreRoundsEqual(rounds, _lastRounds))
-        {
-            return;
-        }
+        int primaryAmmoId = _roundBuffer.Count > 0 ? _roundBuffer[0] : weaponId;
+        bool forceStatic = staticSync || _displayedWeaponId < 0 || weaponId != _displayedWeaponId;
 
         ApplyBoxWidth(primaryAmmoId);
 
-        if (_suppressSameFrameInitialFillFrame == Time.frameCount && _lastTotalAmmo == 0)
+        if (forceStatic)
         {
-            _suppressSameFrameInitialFillFrame = -10;
-            _clearedForReloadFrame = -10;
-            RebuildStatic(rounds);
+            RebuildStatic(_roundBuffer);
             ResetViewportFeedbackImmediate();
-            CommitSnapshot(weaponId, totalAmmo, rounds);
-            return;
+            _wasClearedToEmpty = false;
+        }
+        else if (!AreRoundsEqual(_roundBuffer, _displayedRounds) || chamberCleared)
+        {
+            bool treatAsFullReload = chamberCleared || _wasClearedToEmpty;
+            if (treatAsFullReload)
+            {
+                if (_roundBuffer.Count > 0)
+                {
+                    AnimateFullReload(_roundBuffer);
+                    _wasClearedToEmpty = false;
+                }
+                else
+                {
+                    ClearAllBullets();
+                    ResetViewportFeedbackImmediate();
+                    _wasClearedToEmpty = true;
+                }
+            }
+            else if (_roundBuffer.Count > _displayedRounds.Count)
+            {
+                AnimateSingleReload(_roundBuffer, _roundBuffer.Count - _displayedRounds.Count);
+            }
+            else if (_roundBuffer.Count < _displayedRounds.Count && _activeBullets.Count > 0)
+            {
+                AnimateFire(_roundBuffer, _displayedRounds.Count - _roundBuffer.Count);
+            }
+            else
+            {
+                RebuildStatic(_roundBuffer);
+                ResetViewportFeedbackImmediate();
+            }
         }
 
-        bool isFullReload = _clearedForReloadFrame >= 0
-            && Time.frameCount <= _clearedForReloadFrame + 1
-            && rounds.Count > 0;
-        _clearedForReloadFrame = -10;
-
-        if (isFullReload)
+        _displayedWeaponId = weaponId;
+        _displayedRounds.Clear();
+        for (int i = 0; i < _roundBuffer.Count; i++)
         {
-            AnimateFullReload(rounds);
+            _displayedRounds.Add(_roundBuffer[i]);
         }
-        else if (totalAmmo > _lastTotalAmmo && rounds.Count > 0)
-        {
-            AnimateSingleReload(rounds, totalAmmo - _lastTotalAmmo, primaryAmmoId);
-        }
-        else if (totalAmmo < _lastTotalAmmo && _activeBullets.Count > 0)
-        {
-            AnimateFire(rounds, _lastTotalAmmo - totalAmmo, primaryAmmoId);
-        }
-        else
-        {
-            RebuildStatic(rounds);
-            ResetViewportFeedbackImmediate();
-        }
-
-        CommitSnapshot(weaponId, totalAmmo, rounds);
     }
 
-    private void CommitSnapshot(int weaponId, int totalAmmo, IReadOnlyList<int> rounds)
-    {
-        _lastTotalAmmo = totalAmmo;
-        _lastWeaponId = weaponId;
-        _lastRounds.Clear();
-        for (int i = 0; i < rounds.Count; i++)
-        {
-            _lastRounds.Add(rounds[i]);
-        }
-    }
-
-    private void AnimateFire(IReadOnlyList<int> rounds, int ammoDelta, int primaryAmmoId)
+    private void AnimateFire(IReadOnlyList<int> rounds, int ammoDelta)
     {
         int shotsFired = Mathf.Min(ammoDelta, _activeBullets.Count);
         for (int s = 0; s < shotsFired; s++)
@@ -460,56 +451,17 @@ public class AmmoStripUI : MonoBehaviour
             StartFlash(popped);
         }
 
-        float rightSpawnX = leftPadding;
-        if (_activeBullets.Count > 0)
-        {
-            BulletSlot last = _activeBullets[_activeBullets.Count - 1];
-            int lastRoundId = rounds.Count > 0 ? rounds[Mathf.Min(_activeBullets.Count - 1, rounds.Count - 1)] : primaryAmmoId;
-            GetDimensions(lastRoundId, out float lw, out _, out float ls);
-            rightSpawnX = last.currentX + lw + ls;
-        }
-
-        while (_activeBullets.Count > rounds.Count)
-        {
-            int removeIdx = _activeBullets.Count - 1;
-            ReturnSlotToPool(_activeBullets[removeIdx]);
-            _activeBullets.RemoveAt(removeIdx);
-        }
-
-        while (_activeBullets.Count < rounds.Count)
-        {
-            int roundIdx = _activeBullets.Count;
-            BulletSlot added = RentSlot();
-            ApplyStyle(added, rounds[roundIdx]);
-            added.currentX = rightSpawnX;
-            added.slideStartX = rightSpawnX;
-            added.targetX = rightSpawnX;
-            added.slideActiveDuration = slideDuration;
-            added.rect.anchoredPosition = new Vector2(rightSpawnX, 0f);
-            GetDimensions(rounds[roundIdx], out float aw, out _, out float aspace);
-            rightSpawnX += aw + aspace;
-            _activeBullets.Add(added);
-        }
+        TrimExcessSlots(rounds.Count);
+        AppendReserveSlotsAtRight(rounds, 0, rounds.Count, slideDuration);
 
         float cursorX = leftPadding;
         for (int i = 0; i < _activeBullets.Count; i++)
         {
             BulletSlot slot = _activeBullets[i];
             int ammoId = rounds[i];
-            bool wasIdle = Mathf.Approximately(slot.currentX, slot.targetX);
             ApplyStyle(slot, ammoId, preserveTransformAndColor: true);
-            slot.slideStartX = slot.currentX;
-            slot.targetX = cursorX;
-            slot.slideActiveDuration = slideDuration;
-            if (wasIdle)
-            {
-                float stagger = Mathf.Min(i * slideStaggerPerBullet, slideMaxStagger);
-                slot.slideTimer = -(slideDelay + stagger);
-            }
-            else if (slot.slideTimer >= 0f)
-            {
-                slot.slideTimer = 0f;
-            }
+            BeginSlide(slot, cursorX, slideDuration, slideDelay + Mathf.Min(i * slideStaggerPerBullet, slideMaxStagger));
+
             GetDimensions(ammoId, out float w, out _, out float spacing);
             cursorX += w + spacing;
         }
@@ -517,42 +469,14 @@ public class AmmoStripUI : MonoBehaviour
         TriggerViewportFeedback(-viewportShakeOffsetY, viewportShakeDuration, 1f, viewportFlashDuration, viewportBulletFlashStrength);
     }
 
-    private void AnimateSingleReload(IReadOnlyList<int> rounds, int addedCount, int primaryAmmoId)
+    private void AnimateSingleReload(IReadOnlyList<int> rounds, int addedCount)
     {
         ClearFlashingBullets();
 
         int insertCount = Mathf.Clamp(addedCount, 1, rounds.Count);
-
-        while (_activeBullets.Count + insertCount > rounds.Count)
-        {
-            int removeIdx = _activeBullets.Count - 1;
-            ReturnSlotToPool(_activeBullets[removeIdx]);
-            _activeBullets.RemoveAt(removeIdx);
-        }
-
-        float rightSpawnX = leftPadding;
-        if (_activeBullets.Count > 0)
-        {
-            BulletSlot last = _activeBullets[_activeBullets.Count - 1];
-            int lastRoundId = rounds[Mathf.Min(insertCount + _activeBullets.Count - 1, rounds.Count - 1)];
-            GetDimensions(lastRoundId, out float lw, out _, out float ls);
-            rightSpawnX = last.currentX + lw + ls;
-        }
-
-        while (_activeBullets.Count + insertCount < rounds.Count)
-        {
-            int roundIdx = insertCount + _activeBullets.Count;
-            BulletSlot added = RentSlot();
-            ApplyStyle(added, rounds[roundIdx]);
-            added.currentX = rightSpawnX;
-            added.slideStartX = rightSpawnX;
-            added.targetX = rightSpawnX;
-            added.slideActiveDuration = reloadSlideDuration;
-            added.rect.anchoredPosition = new Vector2(rightSpawnX, 0f);
-            GetDimensions(rounds[roundIdx], out float aw, out _, out float aspace);
-            rightSpawnX += aw + aspace;
-            _activeBullets.Add(added);
-        }
+        int keptTarget = rounds.Count - insertCount;
+        TrimExcessSlots(keptTarget);
+        AppendReserveSlotsAtRight(rounds, insertCount, keptTarget, reloadSlideDuration);
 
         for (int i = 0; i < insertCount; i++)
         {
@@ -579,32 +503,13 @@ public class AmmoStripUI : MonoBehaviour
                 slot.slideActiveDuration = reloadSlideDuration;
                 slot.slideTimer = -insertStagger;
 
-                slot.popStartScale = reloadPopScale;
-                slot.popStartY = -reloadPopOffsetY;
-                slot.popDuration = Mathf.Max(0.01f, reloadPopDuration);
-                slot.popTimer = -insertStagger;
-
                 slot.rect.SetAsLastSibling();
-                slot.rect.anchoredPosition = new Vector2(startX, slot.popStartY);
-                slot.rect.localScale = Vector3.one * slot.popStartScale;
-                slot.image.color = flashColor;
+                BeginPop(slot, reloadPopScale, -reloadPopOffsetY, reloadPopDuration, -insertStagger);
             }
             else
             {
-                bool wasIdle = Mathf.Approximately(slot.currentX, slot.targetX);
                 ApplyStyle(slot, ammoId, preserveTransformAndColor: true);
-                slot.slideStartX = slot.currentX;
-                slot.targetX = cursorX;
-                slot.slideActiveDuration = reloadSlideDuration;
-                if (wasIdle)
-                {
-                    float stagger = Mathf.Min((i - insertCount) * 0.005f, 0.025f);
-                    slot.slideTimer = -stagger;
-                }
-                else
-                {
-                    slot.slideTimer = 0f;
-                }
+                BeginSlide(slot, cursorX, reloadSlideDuration, Mathf.Min((i - insertCount) * 0.005f, 0.025f));
             }
 
             cursorX += w + spacing;
@@ -616,18 +521,7 @@ public class AmmoStripUI : MonoBehaviour
     private void AnimateFullReload(IReadOnlyList<int> rounds)
     {
         ClearFlashingBullets();
-
-        while (_activeBullets.Count > rounds.Count)
-        {
-            int removeIdx = _activeBullets.Count - 1;
-            ReturnSlotToPool(_activeBullets[removeIdx]);
-            _activeBullets.RemoveAt(removeIdx);
-        }
-
-        while (_activeBullets.Count < rounds.Count)
-        {
-            _activeBullets.Add(RentSlot());
-        }
+        MatchSlotCount(rounds.Count);
 
         float cursorX = leftPadding;
         for (int i = 0; i < _activeBullets.Count; i++)
@@ -636,21 +530,14 @@ public class AmmoStripUI : MonoBehaviour
             int ammoId = rounds[i];
             ApplyStyle(slot, ammoId);
 
-            float stagger = Mathf.Min(i * 0.004f, 0.05f);
             slot.currentX = cursorX;
             slot.slideStartX = cursorX;
             slot.targetX = cursorX;
             slot.slideActiveDuration = reloadSlideDuration;
             slot.slideTimer = reloadSlideDuration;
 
-            slot.popStartScale = 1.14f;
-            slot.popStartY = -reloadPopOffsetY;
-            slot.popDuration = 0.15f;
-            slot.popTimer = -stagger;
-
-            slot.rect.anchoredPosition = new Vector2(cursorX, slot.popStartY);
-            slot.rect.localScale = Vector3.one * slot.popStartScale;
-            slot.image.color = flashColor;
+            float stagger = Mathf.Min(i * 0.004f, 0.05f);
+            BeginPop(slot, 1.14f, -reloadPopOffsetY, 0.15f, -stagger);
 
             GetDimensions(ammoId, out float w, out _, out float spacing);
             cursorX += w + spacing;
@@ -662,18 +549,7 @@ public class AmmoStripUI : MonoBehaviour
     private void RebuildStatic(IReadOnlyList<int> rounds)
     {
         ClearFlashingBullets();
-
-        while (_activeBullets.Count > rounds.Count)
-        {
-            int removeIdx = _activeBullets.Count - 1;
-            ReturnSlotToPool(_activeBullets[removeIdx]);
-            _activeBullets.RemoveAt(removeIdx);
-        }
-
-        while (_activeBullets.Count < rounds.Count)
-        {
-            _activeBullets.Add(RentSlot());
-        }
+        MatchSlotCount(rounds.Count);
 
         float cursorX = leftPadding;
         for (int i = 0; i < _activeBullets.Count; i++)
@@ -681,15 +557,94 @@ public class AmmoStripUI : MonoBehaviour
             BulletSlot slot = _activeBullets[i];
             int ammoId = rounds[i];
             ApplyStyle(slot, ammoId);
+
             slot.currentX = cursorX;
             slot.slideStartX = cursorX;
             slot.targetX = cursorX;
             slot.slideActiveDuration = slideDuration;
             slot.slideTimer = slideDuration;
             slot.rect.anchoredPosition = new Vector2(cursorX, 0f);
+
             GetDimensions(ammoId, out float w, out _, out float spacing);
             cursorX += w + spacing;
         }
+    }
+
+    private void TrimExcessSlots(int targetCount)
+    {
+        while (_activeBullets.Count > targetCount)
+        {
+            int removeIdx = _activeBullets.Count - 1;
+            ReturnSlotToPool(_activeBullets[removeIdx]);
+            _activeBullets.RemoveAt(removeIdx);
+        }
+    }
+
+    private void MatchSlotCount(int targetCount)
+    {
+        TrimExcessSlots(targetCount);
+        while (_activeBullets.Count < targetCount)
+        {
+            _activeBullets.Add(RentSlot());
+        }
+    }
+
+    private void AppendReserveSlotsAtRight(IReadOnlyList<int> rounds, int indexOffset, int targetSlotCount, float activeSlideDur)
+    {
+        if (_activeBullets.Count >= targetSlotCount) return;
+
+        float rightSpawnX = leftPadding;
+        if (_activeBullets.Count > 0 && rounds.Count > 0)
+        {
+            BulletSlot last = _activeBullets[_activeBullets.Count - 1];
+            int lastRoundId = rounds[Mathf.Min(indexOffset + _activeBullets.Count - 1, rounds.Count - 1)];
+            GetDimensions(lastRoundId, out float lw, out _, out float ls);
+            rightSpawnX = last.currentX + lw + ls;
+        }
+
+        while (_activeBullets.Count < targetSlotCount)
+        {
+            int roundIdx = Mathf.Min(indexOffset + _activeBullets.Count, rounds.Count - 1);
+            int ammoId = rounds[roundIdx];
+            BulletSlot added = RentSlot();
+            ApplyStyle(added, ammoId);
+            added.currentX = rightSpawnX;
+            added.slideStartX = rightSpawnX;
+            added.targetX = rightSpawnX;
+            added.slideActiveDuration = activeSlideDur;
+            added.rect.anchoredPosition = new Vector2(rightSpawnX, 0f);
+            GetDimensions(ammoId, out float aw, out _, out float aspace);
+            rightSpawnX += aw + aspace;
+            _activeBullets.Add(added);
+        }
+    }
+
+    private static void BeginSlide(BulletSlot slot, float targetX, float duration, float idleDelay)
+    {
+        bool wasIdle = Mathf.Approximately(slot.currentX, slot.targetX);
+        slot.slideStartX = slot.currentX;
+        slot.targetX = targetX;
+        slot.slideActiveDuration = duration;
+        if (wasIdle)
+        {
+            slot.slideTimer = -idleDelay;
+        }
+        else if (slot.slideTimer >= 0f)
+        {
+            slot.slideTimer = 0f;
+        }
+    }
+
+    private void BeginPop(BulletSlot slot, float startScale, float startY, float duration, float timerStart)
+    {
+        slot.popStartScale = startScale;
+        slot.popStartY = startY;
+        slot.popDuration = Mathf.Max(0.01f, duration);
+        slot.popTimer = timerStart;
+
+        slot.rect.anchoredPosition = new Vector2(slot.currentX, startY);
+        slot.rect.localScale = Vector3.one * startScale;
+        slot.image.color = flashColor;
     }
 
     private void GetDimensions(int ammoId, out float width, out float height, out float spacing)
@@ -768,15 +723,8 @@ public class AmmoStripUI : MonoBehaviour
             int idx = _pool.Count - 1;
             BulletSlot pooled = _pool[idx];
             _pool.RemoveAt(idx);
+            ResetSlotState(pooled, active: true);
             pooled.rect.SetAsLastSibling();
-            pooled.rect.localScale = Vector3.one;
-            pooled.slideTimer = 0f;
-            pooled.slideActiveDuration = 0f;
-            pooled.popTimer = 0f;
-            pooled.popDuration = 0f;
-            pooled.popStartScale = 1f;
-            pooled.popStartY = 0f;
-            pooled.image.gameObject.SetActive(true);
             return pooled;
         }
 
@@ -803,17 +751,28 @@ public class AmmoStripUI : MonoBehaviour
     private void ReturnSlotToPool(BulletSlot slot)
     {
         if (slot == null || slot.image == null) return;
-        slot.rect.localScale = Vector3.one;
-        slot.rect.anchoredPosition = new Vector2(slot.currentX, 0f);
+        ResetSlotState(slot, active: false);
         slot.image.color = slot.baseColor;
+        _pool.Add(slot);
+    }
+
+    private static void ResetSlotState(BulletSlot slot, bool active)
+    {
+        slot.currentX = 0f;
+        slot.slideStartX = 0f;
+        slot.targetX = 0f;
         slot.slideTimer = 0f;
         slot.slideActiveDuration = 0f;
         slot.popTimer = 0f;
         slot.popDuration = 0f;
         slot.popStartScale = 1f;
         slot.popStartY = 0f;
-        slot.image.gameObject.SetActive(false);
-        _pool.Add(slot);
+        slot.rect.localScale = Vector3.one;
+        slot.rect.anchoredPosition = Vector2.zero;
+        if (slot.image.gameObject.activeSelf != active)
+        {
+            slot.image.gameObject.SetActive(active);
+        }
     }
 
     private void ClearFlashingBullets()
@@ -931,13 +890,6 @@ public class AmmoStripUI : MonoBehaviour
                 slot.image.color = slot.baseColor;
             }
         }
-    }
-
-    private void Update()
-    {
-        float dt = Time.deltaTime;
-        if (dt <= 0f) return;
-        StepAnimation(dt);
     }
 
     private void StepAnimation(float dt)

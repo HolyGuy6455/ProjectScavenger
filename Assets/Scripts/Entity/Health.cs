@@ -148,7 +148,7 @@ public class Health : NetworkBehaviour, IDamageable
                 {
                     slotIndex = pc.ActiveSlotIndex;
                 }
-                buffController.AddBuffServerRpc(slotIndex, damageInfo.buffId);
+                buffController.AddSlotBuff(slotIndex, damageInfo.buffId);
             }
         }
 

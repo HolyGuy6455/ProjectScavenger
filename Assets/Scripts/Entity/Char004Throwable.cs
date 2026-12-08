@@ -94,7 +94,9 @@ public sealed class Char004Throwable : NetworkBehaviour
                 foreach (var hit in Physics.SphereCastAll(from, collisionRadius, delta / distance, distance,
                              collisionLayers, QueryTriggerInteraction.Ignore))
                 {
-                    if (ShouldIgnore(hit.collider) || hit.distance >= nearestDistance) continue;
+                    if (ShouldIgnore(hit.collider)
+                        || ParabolicObstacleUtility.IsOverheadCeiling(hit.collider, hit.normal)
+                        || hit.distance >= nearestDistance) continue;
                     nearest = hit;
                     nearestDistance = hit.distance;
                 }
@@ -102,6 +104,15 @@ public sealed class Char004Throwable : NetworkBehaviour
                 {
                     // 초기 겹침은 SphereCast의 hit.point가 원점일 수 있어 현재 위치를 사용합니다.
                     Land(nearest.distance > .00001f ? nearest.point : from, nearest.normal);
+                    return;
+                }
+                if ((from.y > ParabolicObstacleUtility.WallBlockProbeHeight
+                     || to.y > ParabolicObstacleUtility.WallBlockProbeHeight)
+                    && ParabolicObstacleUtility.TryCheckParabolicWallBlock(
+                        from, to, collisionRadius, collisionLayers, transform,
+                        owner != null ? owner.transform : null, out RaycastHit wallHit))
+                {
+                    Land(wallHit.distance > .00001f ? wallHit.point : from, wallHit.normal);
                     return;
                 }
             }
@@ -168,6 +179,7 @@ public sealed class Char004Throwable : NetworkBehaviour
                      collisionLayers, QueryTriggerInteraction.Ignore))
         {
             if (hit.distance >= nearestDistance || hit.normal.y < .5f || ShouldIgnore(hit.collider)
+                || hit.collider.GetComponentInParent<Scavenger.Environment.ObscurableCeiling>() != null
                 || Bullet.TryGetTarget(hit.collider.transform, out _)
                 || hit.collider.GetComponentInParent<Char004ThrowArea>() != null) continue;
             ground = hit.point;

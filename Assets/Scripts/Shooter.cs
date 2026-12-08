@@ -382,14 +382,11 @@ public class Shooter : NetworkBehaviour
                 bool useSavedChamber = savedChamber != null && (preserveEmptyChamber || savedChamber.Length > 0);
                 if (useSavedChamber)
                 {
-                    int remaining = Mathf.Max(0, currentAmmoData.maxAmmo);
-                    for (int i = 0; i < savedChamber.Length && remaining > 0; i++)
+                    for (int i = 0; i < savedChamber.Length; i++)
                     {
                         AmmoGroup group = savedChamber[i];
                         if (group.count <= 0) continue;
-                        int addCount = Mathf.Min(group.count, remaining);
-                        chamberAmmoQueue.Add(new AmmoGroup { ammoId = group.ammoId, count = addCount });
-                        remaining -= addCount;
+                        chamberAmmoQueue.Add(new AmmoGroup { ammoId = group.ammoId, count = group.count });
                     }
                 }
                 else
@@ -397,7 +394,7 @@ public class Shooter : NetworkBehaviour
                     int targetAmmo = restoredAmmo >= 0 ? restoredAmmo : currentAmmoData.maxAmmo;
                     if (targetAmmo > 0)
                     {
-                        InternalLoadAmmo(targetAmmo, currentAmmoData.id);
+                        InternalLoadAmmo(targetAmmo, currentAmmoData.id, allowOverMax: restoredAmmo >= 0);
                     }
                 }
             }
@@ -516,6 +513,7 @@ public class Shooter : NetworkBehaviour
         AmmoData bonusData = new AmmoData
         {
             damage = overrideDamage,
+            groggy = baseData != null ? baseData.groggy : 0f,
             bulletsPerShot = 1,
             bulletDegree = 0f,
             spreadPerShot = 0f,
@@ -880,7 +878,7 @@ public class Shooter : NetworkBehaviour
         chamberAmmoQueue.Clear();
         if (ammoId == -1) ammoId = currentAmmoData.id;
         int loadAmount = (amount <= 0) ? currentAmmoData.maxAmmo : amount;
-        InternalLoadAmmo(loadAmount, ammoId);
+        InternalLoadAmmo(loadAmount, ammoId, allowOverMax: amount > 0);
         if (CurrentAmmo > 0)
         {
             if (IsSpawned)
@@ -918,19 +916,27 @@ public class Shooter : NetworkBehaviour
             PlayFireSoundClientRpc(ResolveRoundInsertSoundKey(ammoId), FirePoint.position);
     }
 
-    private void InternalLoadAmmo(int amount, int ammoId)
+    private void InternalLoadAmmo(int amount, int ammoId, bool allowOverMax = false)
     {
         if (!IsServer) return;
-        if (currentAmmoData == null) return;
-        
+        if (currentAmmoData == null || amount <= 0) return;
+
         if (ammoId == -1) ammoId = currentAmmoData.id;
-        
-        int currentTotal = CurrentAmmo;
-        int spaceLeft = currentAmmoData.maxAmmo - currentTotal;
-        if (spaceLeft <= 0) return;
-        
-        int loadCount = Mathf.Min(amount, spaceLeft);
-        if (loadCount <= 0) return;
+
+        int loadCount;
+        if (allowOverMax)
+        {
+            loadCount = amount;
+        }
+        else
+        {
+            int currentTotal = CurrentAmmo;
+            int spaceLeft = currentAmmoData.maxAmmo - currentTotal;
+            if (spaceLeft <= 0) return;
+
+            loadCount = Mathf.Min(amount, spaceLeft);
+            if (loadCount <= 0) return;
+        }
         
         if (chamberAmmoQueue.Count > 0)
         {

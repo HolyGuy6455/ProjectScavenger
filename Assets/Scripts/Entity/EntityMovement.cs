@@ -33,6 +33,7 @@ public class EntityMovement : MonoBehaviour
     private Vector3 _lookAtPosition;
     private bool _hasLookAtPosition;
     private float _activeSpeedOverride = -1f;
+    private BuffController _buffController;
 
     /// <summary>이동 방향을 바라볼지, 별도 위치를 바라볼지 설정합니다.</summary>
     public bool SyncMovementAndFacing
@@ -41,11 +42,20 @@ public class EntityMovement : MonoBehaviour
         set => syncMovementAndFacing = value;
     }
 
+    public bool IsMoving => _isMoving || _isMovingInDirection;
+
     private void Awake()
     {
         _rb = GetComponent<Rigidbody>();
+        _buffController = GetComponent<BuffController>();
         // Rigidbody 설정 (물리 충돌 등 원치 않는 회전 방지)
         _rb.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
+    }
+
+    private float GetMoveSpeedMultiplier()
+    {
+        if (_buffController == null) return 1f;
+        return Mathf.Max(0.1f, _buffController.GetTotalMoveSpeedMultiplier(0));
     }
 
     /// <summary>별도 시선 대상을 해제합니다. 동기화가 꺼져 있으면 현재 방향을 유지합니다.</summary>
@@ -162,7 +172,7 @@ public class EntityMovement : MonoBehaviour
         {
             movementDirection = _moveDirection;
             movementDirection.y = 0f;
-            _rb.MovePosition(_rb.position + movementDirection * (_customSpeed * Time.fixedDeltaTime));
+            _rb.MovePosition(_rb.position + movementDirection * (_customSpeed * GetMoveSpeedMultiplier() * Time.fixedDeltaTime));
         }
         else if (_isMoving)
         {
@@ -184,7 +194,7 @@ public class EntityMovement : MonoBehaviour
             {
                 movementDirection = dir.normalized;
                 float currentSpeed = _activeSpeedOverride > 0f ? _activeSpeedOverride : moveSpeed;
-                _rb.MovePosition(_rb.position + movementDirection * (currentSpeed * Time.fixedDeltaTime));
+                _rb.MovePosition(_rb.position + movementDirection * (currentSpeed * GetMoveSpeedMultiplier() * Time.fixedDeltaTime));
             }
         }
 

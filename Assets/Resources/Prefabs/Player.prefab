@@ -23,6 +23,7 @@ GameObject:
   - component: {fileID: 196144762561943813}
   - component: {fileID: 8855595816186367892}
   - component: {fileID: 7299625779246611360}
+  - component: {fileID: 5473796171111620611}
   m_Layer: 0
   m_Name: Player
   m_TagString: Player
@@ -218,6 +219,9 @@ MonoBehaviour:
     specialBuff: 0
     fireSoundKey: 0
     impactSoundKey: 0
+    fireNoiseRadius: 0
+    impactNoiseRadius: 0
+    bulletSpeed: 0
   currentShotType: 0
   isReloading: 0
 --- !u!114 &1698462064478171986
@@ -355,6 +359,30 @@ MonoBehaviour:
         byte0027: 0
         byte0028: 0
         byte0029: 0
+--- !u!114 &5473796171111620611
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2760713653355842673}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 13a3510e0653f43479a5344f766ca74b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Scavenger.Player.PlayerFlashlight
+  spotColor: {r: 1, g: 0.957, b: 0.878, a: 1}
+  spotRange: 22
+  spotAngle: 68
+  innerSpotAngle: 36
+  spotIntensity: 48
+  spotHeightOffset: 0.55
+  spotForwardOffset: 0.95
+  downPitchDegrees: 8
+  turnSpeed: 18
+  fillColor: {r: 0.839, g: 0.894, b: 0.961, a: 1}
+  fillRange: 3.8
+  fillIntensity: 2
 --- !u!1 &4400775269835697234
 GameObject:
   m_ObjectHideFlags: 0
