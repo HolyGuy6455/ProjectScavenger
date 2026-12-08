@@ -36,6 +36,8 @@ namespace Scavenger.Network
         public int ActiveRequestCount => _pending.Count;
         public int BlockingRequestCount { get; private set; }
 
+        public static event Action<NetworkError> OnUnauthorizedResponse;
+
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         public static event Action<NetworkRequestHandle> OnDebugRequestStarted;
         public static event Action<NetworkRequestHandle, double> OnDebugRequestFinished;
@@ -65,6 +67,7 @@ namespace Scavenger.Network
         {
             _instance = null;
             _quitting = false;
+            OnUnauthorizedResponse = null;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             OnDebugRequestStarted = null;
             OnDebugRequestFinished = null;
@@ -260,8 +263,16 @@ namespace Scavenger.Network
                 if (error != null)
                 {
                     Debug.LogWarning($"[Network] #{pending.Handle.Id} {pending.Handle.Name}: {error.Kind} (HTTP {error.HttpStatusCode}, code {error.ServerCode})");
+                    bool notifyGlobalUnauthorized = error.HttpStatusCode == 401 && pending.Options.HandleAuthFailureGlobally;
                     InvokeSafely(() => pending.OnFailure?.Invoke(error));
-                    if (pending.Options.ShowErrorToast) InvokeSafely(() => ShowToast(error.DefaultMessage));
+                    if (notifyGlobalUnauthorized)
+                    {
+                        InvokeSafely(() => OnUnauthorizedResponse?.Invoke(error));
+                    }
+                    else if (pending.Options.ShowErrorToast)
+                    {
+                        InvokeSafely(() => ShowToast(error.DefaultMessage));
+                    }
                 }
             }
             finally

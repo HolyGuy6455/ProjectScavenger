@@ -92,6 +92,8 @@ namespace Scavenger.UI
             authManager.OnLoginComplete += HandleLoginComplete;
             if (!string.IsNullOrEmpty(authManager.AuthToken))
                 HandleLoginComplete(true);
+            else if (!authManager.IsLoginInProgress)
+                authManager.StartGuestLogin();
 
             CancelAndDisposeCts(ref _startupPollCts);
             _startupPollCts = CancellationTokenSource.CreateLinkedTokenSource(destroyCancellationToken);

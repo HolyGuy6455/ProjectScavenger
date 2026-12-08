@@ -11,6 +11,7 @@ namespace Scavenger.Core
         ReturnToLobby,
         StartSingleplayerHost,
         ReturnToIngameTest,
+        ReturnToLogin,
         // 나중에 EnterDungeon 등 추가 가능
     }
 

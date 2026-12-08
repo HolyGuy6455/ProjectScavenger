@@ -24,6 +24,7 @@ namespace Scavenger.Network.DTOs
     {
         public string ResultStatus; // "Clear", "Fail", "Exit"
         public int StageId;
+        public string MatchId;
         public List<GameItemDto> CollectedItems;
         public List<KilledMonsterDto> KilledMonsters;
     }

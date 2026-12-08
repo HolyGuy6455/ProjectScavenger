@@ -33,12 +33,12 @@ namespace Scavenger.Network
 
         public void SendGameResult(GameResultState state)
         {
-            SendResult(state);
+            SendResult(state, false);
         }
 
         public event System.Action<GameResultResponse> OnGameResultReceived;
 
-        private void SendResult(GameResultState state)
+        private void SendResult(GameResultState state, bool isRetry)
         {
             if (NetworkAuthManager.Instance == null || string.IsNullOrEmpty(NetworkAuthManager.Instance.AuthToken))
             {
@@ -50,6 +50,7 @@ namespace Scavenger.Network
             {
                 ResultStatus = state.ToString(),
                 StageId = 1, // TODO: Replace with actual StageId when available
+                MatchId = NetworkPartyManager.Instance != null ? NetworkPartyManager.Instance.CurrentMatchId : string.Empty,
                 CollectedItems = new List<GameItemDto>(),
                 KilledMonsters = MobManager.GetKilledMonsters()
             };
@@ -81,6 +82,7 @@ namespace Scavenger.Network
             NetworkRequestManager.Instance.Send<GameResultResponse>(request, response =>
             {
                 if (auth == null || auth.AuthToken != token) return;
+                NetworkPartyManager.Instance?.ClearCurrentMatchId();
                 var userData = UserDataManager.Instance;
                 if (userData != null)
                 {
@@ -97,7 +99,35 @@ namespace Scavenger.Network
                 if (this != null && isActiveAndEnabled) OnGameResultReceived?.Invoke(response);
             }, new NetworkRequestOptions
             {
-                Name = "GameResult", DuplicateKey = auth.Username + ":GameResult", DuplicatePolicy = DuplicateRequestPolicy.Reject
+                Name = "GameResult",
+                DuplicateKey = auth.Username + (isRetry ? ":GameResult:Retry" : ":GameResult"),
+                DuplicatePolicy = DuplicateRequestPolicy.Reject,
+                HandleAuthFailureGlobally = false
+            }, onFailure: error =>
+            {
+                if (this == null || !isActiveAndEnabled) return;
+                if (error.HttpStatusCode == 401)
+                {
+                    if (!isRetry && NetworkAuthManager.Instance != null)
+                    {
+                        NetworkAuthManager.Instance.TrySilentRelogin(success =>
+                        {
+                            if (this == null || !isActiveAndEnabled) return;
+                            if (success)
+                            {
+                                SendResult(state, true);
+                            }
+                            else
+                            {
+                                SessionLifecycleManager.Instance?.NotifyUnrecoverableAuthFailure();
+                            }
+                        });
+                    }
+                    else
+                    {
+                        SessionLifecycleManager.Instance?.NotifyUnrecoverableAuthFailure();
+                    }
+                }
             }, validateResponse: response => response.CharacterExpData != null);
         }
     }

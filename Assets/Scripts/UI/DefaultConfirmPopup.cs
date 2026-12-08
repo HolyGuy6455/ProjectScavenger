@@ -20,6 +20,8 @@ namespace Scavenger.UI
         private Action _onConfirm;
         private Action _onCancel;
         private bool _isAwaitingResponse;
+        private bool _allowCancel = true;
+        private bool _standaloneMode;
         private string _customConfirmLabel;
         private string _customCancelLabel;
 
@@ -60,16 +62,24 @@ namespace Scavenger.UI
             }
         }
 
+        public void SetStandaloneMode(bool standalone)
+        {
+            _standaloneMode = standalone;
+        }
+
         // 매니저가 비활성 상태의 캐시된 팝업에도 데이터를 전달할 수 있습니다.
         public void Configure(string message, Action onConfirm, Action onCancel = null,
-            string description = null, string confirmLabel = "확인", string cancelLabel = "취소")
+            string description = null, string confirmLabel = "확인", string cancelLabel = "취소",
+            bool showCancelButton = true)
         {
             _onConfirm = onConfirm;
             _onCancel = onCancel;
             _isAwaitingResponse = true;
+            _allowCancel = showCancelButton;
             _customConfirmLabel = confirmLabel;
             _customCancelLabel = cancelLabel;
 
+            if (cancelButton != null) cancelButton.gameObject.SetActive(showCancelButton);
             if (messageText != null) messageText.text = message ?? string.Empty;
             if (descriptionText != null)
             {
@@ -80,21 +90,26 @@ namespace Scavenger.UI
         }
 
         public void Open(string message, Action onConfirm, Action onCancel = null,
-            string description = null, string confirmLabel = "확인", string cancelLabel = "취소")
+            string description = null, string confirmLabel = "확인", string cancelLabel = "취소",
+            bool showCancelButton = true)
         {
-            Configure(message, onConfirm, onCancel, description, confirmLabel, cancelLabel);
+            Configure(message, onConfirm, onCancel, description, confirmLabel, cancelLabel, showCancelButton);
             gameObject.SetActive(true);
         }
 
         public void Confirm() => Complete(true);
 
-        public void Cancel() => Complete(false);
+        public void Cancel()
+        {
+            if (!_allowCancel) return;
+            Complete(false);
+        }
 
         // 코드에서 닫을 때는 확인/취소 콜백을 실행하지 않습니다.
         public void Close()
         {
             ClearCallbacks();
-            if (OutGameUIManager.Instance != null)
+            if (!_standaloneMode && OutGameUIManager.Instance != null)
                 OutGameUIManager.Instance.ClosePopup(gameObject);
             else
                 gameObject.SetActive(false);

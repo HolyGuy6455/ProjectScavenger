@@ -45,7 +45,9 @@ namespace Scavenger.Network.DTOs
         InviteNotFound = 8,
         InviteExpired = 9,
         InviterUnavailable = 10,
-        AlreadyInParty = 11
+        AlreadyInParty = 11,
+        TargetInMatch = 12,
+        CallerInMatch = 13
     }
 
     [Serializable]
@@ -148,5 +150,22 @@ namespace Scavenger.Network.DTOs
         public string eventType;
         public int actorUserId;
         public string actorUsername;
+    }
+
+    [Serializable]
+    public class ActiveMatchAssignedDto
+    {
+        public string matchId;
+        public string mode;
+        public int stageId;
+    }
+
+    [Serializable]
+    public class MatchStartRejectedDto
+    {
+        public string code;
+        public string message;
+        public bool canAbandonSingle;
+        public string conflictMatchId;
     }
 }

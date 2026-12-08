@@ -270,6 +270,10 @@ namespace Scavenger.UI
                 case LoadingIntent.ReturnToIngameTest:
                     await CleanupAndLoadSceneAsync("IngameTestScene", ct);
                     break;
+                case LoadingIntent.ReturnToLogin:
+                    Scavenger.Network.NetworkAuthManager.Instance?.ClearSessionForRelogin();
+                    await CleanupAndLoadSceneAsync("LoginScene", ct);
+                    break;
                 default:
                     Debug.LogWarning("정의되지 않거나 None인 인텐트입니다. 기본적으로 로비로 돌려보냅니다.");
                     await CleanupAndLoadSceneAsync("OutgameScene", ct);

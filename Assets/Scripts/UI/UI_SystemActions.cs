@@ -48,6 +48,8 @@ namespace Scavenger.UI
 
         public void DoReturnToMainMenu()
         {
+            Scavenger.Network.SessionLifecycleManager.Instance?.MarkIntentionalMatchExit();
+
             // 현재 게임 서버(Netcode)와 연결되어 있다면 연결을 안전하게 해제
             if (NetworkManager.Singleton != null && (NetworkManager.Singleton.IsClient || NetworkManager.Singleton.IsServer))
             {

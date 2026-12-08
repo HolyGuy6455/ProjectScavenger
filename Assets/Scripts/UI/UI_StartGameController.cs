@@ -1,4 +1,5 @@
 using Scavenger.Network;
+using Scavenger.Network.DTOs;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
@@ -23,6 +24,7 @@ namespace Scavenger.UI
             {
                 NetworkPartyManager.Instance.OnGameStartBroadcasted += HandleGameStart;
                 NetworkPartyManager.Instance.OnHostGameStartBroadcasted += HandleHostGameStart;
+                NetworkPartyManager.Instance.OnMatchStartRejected += HandleMatchStartRejected;
             }
 
             _isReady = false;
@@ -48,6 +50,7 @@ namespace Scavenger.UI
             {
                 NetworkPartyManager.Instance.OnGameStartBroadcasted -= HandleGameStart;
                 NetworkPartyManager.Instance.OnHostGameStartBroadcasted -= HandleHostGameStart;
+                NetworkPartyManager.Instance.OnMatchStartRejected -= HandleMatchStartRejected;
             }
         }
 
@@ -94,15 +97,62 @@ namespace Scavenger.UI
             }
         }
 
-        private void HandleGameStart(string ip, int port, string matchToken)
+        private async void HandleMatchStartRejected(MatchStartRejectedDto dto)
         {
-            Debug.Log($"[DEBUG-TRACE] [UI_StartGameController] 서버로부터 HandleGameStart 수신! ip:{ip} port:{port} matchToken: {matchToken}");
+            _isReady = false;
+            GetComponentInParent<StageInfoPanel>()?.SetMyReadyState(false);
+            RefreshButtonText();
+
+            if (dto == null) return;
+
+            if (dto.canAbandonSingle && OutGameUIManager.Instance != null)
+            {
+                string title = LocalizationManager.HasKey("UI_MATCH_DUPLICATE_SINGLE_TITLE")
+                    ? LocalizationManager.Get("UI_MATCH_DUPLICATE_SINGLE_TITLE")
+                    : "진행 중인 미션 확인";
+                string desc = LocalizationManager.HasKey("UI_MATCH_DUPLICATE_SINGLE_DESC")
+                    ? LocalizationManager.Get("UI_MATCH_DUPLICATE_SINGLE_DESC")
+                    : dto.message;
+
+                OutGameUIManager.Instance.ShowDefaultConfirmPopup(
+                    title,
+                    async () =>
+                    {
+                        if (this == null || !isActiveAndEnabled || NetworkPartyManager.Instance == null) return;
+                        bool abandoned = await NetworkPartyManager.Instance.AbandonActiveSingleMatchAsync();
+                        if (this == null || !isActiveAndEnabled) return;
+                        if (abandoned)
+                        {
+                            _isReady = true;
+                            GetComponentInParent<StageInfoPanel>()?.SetMyReadyState(true);
+                            NetworkPartyManager.Instance.SendReadyState(true);
+                            RefreshButtonText();
+                        }
+                        else
+                        {
+                            NetworkRequestManager.Instance.ShowToast(dto.message);
+                        }
+                    },
+                    description: desc);
+                return;
+            }
+
+            string msg = dto.code == "AlreadyInMultiplayer" && LocalizationManager.HasKey("UI_MATCH_DUPLICATE_MULTI_DESC")
+                ? LocalizationManager.Get("UI_MATCH_DUPLICATE_MULTI_DESC")
+                : dto.message;
+            NetworkRequestManager.Instance.ShowToast(msg);
+        }
+
+        private void HandleGameStart(string ip, int port, string matchToken, string mapSceneName)
+        {
+            string resolvedMap = !string.IsNullOrWhiteSpace(mapSceneName) ? mapSceneName.Trim() : GetSelectedMapSceneName();
+            Debug.Log($"[DEBUG-TRACE] [UI_StartGameController] 서버로부터 HandleGameStart 수신! ip:{ip} port:{port} map:{resolvedMap} matchToken: {matchToken}");
             
             // TODO: ip와 port 정보를 저장해두고 인게임 씬에서 Netcode(NGO)로 접속 시도해야 함
             PlayerPrefs.SetString("TargetServerIP", ip);
             PlayerPrefs.SetInt("TargetServerPort", port);
             PlayerPrefs.SetString("MatchToken", matchToken);
-            PlayerPrefs.SetString("SelectedMap", GetSelectedMapSceneName());
+            PlayerPrefs.SetString("SelectedMap", resolvedMap);
             PlayerPrefs.SetInt("IsTestMode", 0);
             PlayerPrefs.Save();
 

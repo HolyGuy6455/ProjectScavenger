@@ -738,6 +738,7 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
     [ServerRpc]
     private void ChangeCharacterSlotServerRpc(int slotIndex)
     {
+        Scavenger.Network.ServerMatchWatchdog.NotifyClientActivity(OwnerClientId);
         TryChangeCharacterSlot(slotIndex);
     }
 
@@ -1518,6 +1519,7 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         float knockbackSpeed,
         float knockbackDuration)
     {
+        Scavenger.Network.ServerMatchWatchdog.NotifyClientActivity(OwnerClientId);
         if (_health == null || _health.IsDead || HasCleared || damage <= 0f) return;
 
         IDamageable damageable = null;
@@ -1612,6 +1614,7 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
     [ServerRpc]
     private void BroadcastCharacterFullBodyStateServerRpc(string stateName, bool returnToLocomotion)
     {
+        Scavenger.Network.ServerMatchWatchdog.NotifyClientActivity(OwnerClientId);
         BroadcastCharacterFullBodyStateClientRpc(stateName, returnToLocomotion);
     }
 
@@ -1695,8 +1698,19 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
     [ServerRpc]
     private void BroadcastRollStartServerRpc(float duration)
     {
+        Scavenger.Network.ServerMatchWatchdog.NotifyClientActivity(OwnerClientId);
         if (duration <= 0f || _deathHandled) return;
         BroadcastRollStartClientRpc(duration);
+    }
+
+    [ClientRpc]
+    public void NotifyAfkWarningClientRpc(int remainingSeconds, ClientRpcParams rpcParams = default)
+    {
+        if (!IsOwner) return;
+        string msg = LocalizationManager.HasKey("UI_MP_AFK_WARNING")
+            ? LocalizationManager.Get("UI_MP_AFK_WARNING", remainingSeconds)
+            : $"조작이 감지되지 않습니다. {remainingSeconds}초 후 로비로 이동합니다.";
+        Scavenger.Network.NetworkRequestManager.Instance.ShowToast(msg);
     }
 
     [ClientRpc]

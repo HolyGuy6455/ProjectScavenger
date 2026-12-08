@@ -33,21 +33,26 @@ namespace Scavenger.Network
 
         private HubConnection _hubConnection;
         private bool _isConnecting;
+        private bool _isIntentionalDisconnect;
 
         public List<UserInfo> OnlineUsers { get; private set; } = new List<UserInfo>();
         public List<UserInfo> PartyMembers { get; private set; } = new List<UserInfo>();
+        public string CurrentMatchId { get; private set; }
 
         public bool IsConnected => _hubConnection != null && _hubConnection.State == HubConnectionState.Connected;
         public bool IsMultiplay => PartyMembers != null && PartyMembers.Count > 0;
 
         public event Action OnOnlineUsersUpdated;
         public event Action OnPartyMembersUpdated;
-        public event Action<string, int, string> OnGameStartBroadcasted;
+        public event Action<string, int, string, string> OnGameStartBroadcasted;
         public event Action<string> OnHostGameStartBroadcasted;
         public event Action<PartyInviteDto> OnPartyInviteReceived;
         public event Action<PartyInviteAcceptedDto> OnPartyInviteAccepted;
         public event Action<PartyInviteDeclinedDto> OnPartyInviteDeclined;
         public event Action<FriendStateChangedDto> OnFriendStateChanged;
+        public event Action<Exception> OnHubClosed;
+        public event Action OnPartyLostByDisconnect;
+        public event Action<MatchStartRejectedDto> OnMatchStartRejected;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStaticState()
@@ -102,6 +107,7 @@ namespace Scavenger.Network
 
         private void OnDestroy()
         {
+            _isIntentionalDisconnect = true;
             if (_hubConnection != null)
             {
                 _ = _hubConnection.StopAsync();
@@ -114,22 +120,58 @@ namespace Scavenger.Network
             }
         }
 
+        public void ClearCurrentMatchId()
+        {
+            CurrentMatchId = null;
+        }
+
         public async void Connect()
+        {
+            await ConnectInternalAsync();
+        }
+
+        public async Task<bool> ReconnectAsync()
+        {
+            if (IsConnected) return true;
+
+            if (_hubConnection != null && _hubConnection.State == HubConnectionState.Disconnected)
+            {
+                try
+                {
+                    await _hubConnection.DisposeAsync();
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"[Party] 기존 HubConnection 정리 중 경고: {ex.Message}");
+                }
+                _hubConnection = null;
+            }
+
+            return await ConnectInternalAsync();
+        }
+
+        private async Task<bool> ConnectInternalAsync()
         {
             var auth = NetworkAuthManager.Instance;
             if (auth == null || string.IsNullOrEmpty(auth.AuthToken))
             {
                 Debug.Log("[Party] 인증 토큰이 없어 파티 허브 연결을 건너뜁니다.");
-                return;
+                return false;
             }
 
-            if (_isConnecting || (_hubConnection != null && _hubConnection.State != HubConnectionState.Disconnected))
+            if (_isConnecting)
             {
-                Debug.Log("[Party] 이미 연결되어 있거나 연결 중입니다.");
-                return;
+                Debug.Log("[Party] 이미 연결 중입니다.");
+                return false;
+            }
+
+            if (_hubConnection != null && _hubConnection.State != HubConnectionState.Disconnected)
+            {
+                return _hubConnection.State == HubConnectionState.Connected;
             }
 
             _isConnecting = true;
+            _isIntentionalDisconnect = false;
             string url = auth.ServerUrl + "/partyHub";
 
             _hubConnection = new HubConnectionBuilder()
@@ -153,10 +195,13 @@ namespace Scavenger.Network
                     FriendManager.Instance.BindPartyHub();
                     FriendManager.Instance.RefreshOverview(showLoading: false, showErrorToast: false);
                 }
+
+                return true;
             }
             catch (Exception ex)
             {
                 Debug.LogError($"[Party] 파티 허브 연결 실패!!! 상세 에러: {ex}");
+                return false;
             }
             finally
             {
@@ -170,6 +215,13 @@ namespace Scavenger.Network
             {
                 UnityMainThreadDispatcher.Enqueue(() =>
                 {
+                    if (PartyMembers.Count > 0)
+                    {
+                        PartyMembers.Clear();
+                        OnPartyMembersUpdated?.Invoke();
+                        OnPartyLostByDisconnect?.Invoke();
+                    }
+
                     if (FriendManager.HasInstance)
                     {
                         FriendManager.Instance.RefreshOverview(showLoading: false, showErrorToast: false);
@@ -177,6 +229,47 @@ namespace Scavenger.Network
                 });
                 return Task.CompletedTask;
             };
+
+            connection.Closed += ex =>
+            {
+                UnityMainThreadDispatcher.Enqueue(() =>
+                {
+                    if (_isIntentionalDisconnect || this == null) return;
+
+                    if (PartyMembers.Count > 0)
+                    {
+                        PartyMembers.Clear();
+                        OnPartyMembersUpdated?.Invoke();
+                    }
+
+                    OnHubClosed?.Invoke(ex);
+                });
+                return Task.CompletedTask;
+            };
+
+            connection.On<object>("OnActiveMatchAssigned", rawData =>
+            {
+                UnityMainThreadDispatcher.Enqueue(() =>
+                {
+                    var assigned = ParseJsonObject<ActiveMatchAssignedDto>(rawData, "OnActiveMatchAssigned");
+                    if (assigned != null && !string.IsNullOrEmpty(assigned.matchId))
+                    {
+                        CurrentMatchId = assigned.matchId;
+                    }
+                });
+            });
+
+            connection.On<object>("OnMatchStartRejected", rawData =>
+            {
+                UnityMainThreadDispatcher.Enqueue(() =>
+                {
+                    var rejected = ParseJsonObject<MatchStartRejectedDto>(rawData, "OnMatchStartRejected");
+                    if (rejected != null)
+                    {
+                        OnMatchStartRejected?.Invoke(rejected);
+                    }
+                });
+            });
 
             connection.On<object>("UpdateOnlineUsers", rawData =>
             {
@@ -216,9 +309,9 @@ namespace Scavenger.Network
                 });
             });
 
-            connection.On<string, int, string>("OnGameStart", (ip, port, matchToken) =>
+            connection.On<string, int, string, string>("OnGameStart", (ip, port, matchToken, mapSceneName) =>
             {
-                UnityMainThreadDispatcher.Enqueue(() => OnGameStartBroadcasted?.Invoke(ip, port, matchToken));
+                UnityMainThreadDispatcher.Enqueue(() => OnGameStartBroadcasted?.Invoke(ip, port, matchToken, mapSceneName));
             });
 
             connection.On<string>("OnHostGameStart", matchToken =>
@@ -416,6 +509,7 @@ namespace Scavenger.Network
         // 로그아웃/계정 초기화 등에서 모든 상태를 정리하고 Hub 연결 및 객체를 종료하는 함수
         public async void LeavePartyAndDestroy()
         {
+            _isIntentionalDisconnect = true;
             await LeavePartyAsync();
 
             // await 도중 오브젝트가 파괴되었는지 검사 (Unity C++ 객체 소멸 확인)
@@ -478,10 +572,33 @@ namespace Scavenger.Network
                     return "초대한 플레이어를 찾을 수 없습니다.";
                 case PartyInviteErrorCode.AlreadyInParty:
                     return "이미 다른 파티에 참여 중입니다.";
+                case PartyInviteErrorCode.TargetInMatch:
+                    return "상대방이 현재 멀티플레이 미션을 진행 중입니다.";
+                case PartyInviteErrorCode.CallerInMatch:
+                    return "진행 중인 멀티플레이 매치가 있어 파티 기능을 이용할 수 없습니다.";
                 default:
                     return !string.IsNullOrEmpty(result.message)
                         ? result.message
                         : "파티 초대 처리에 실패했습니다.";
+            }
+        }
+
+        // 진행 중(또는 비정상 종료된) 싱글플레이 미션 락을 포기합니다.
+        public async Task<bool> AbandonActiveSingleMatchAsync()
+        {
+            if (_hubConnection == null || _hubConnection.State != HubConnectionState.Connected)
+            {
+                return false;
+            }
+
+            try
+            {
+                return await _hubConnection.InvokeAsync<bool>("AbandonActiveSingleMatch");
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[Party] 진행 중 싱글 미션 포기 요청 실패: {ex.Message}");
+                return false;
             }
         }
 

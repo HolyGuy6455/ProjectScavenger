@@ -15,6 +15,7 @@ namespace Scavenger.Network
         public DuplicateRequestPolicy DuplicatePolicy = DuplicateRequestPolicy.Allow;
         public bool ShowLoading = true;
         public bool ShowErrorToast = true;
+        public bool HandleAuthFailureGlobally = true;
         // 0이면 매니저의 기본값을 사용합니다.
         public int TimeoutSeconds;
         // 화면 전용 조회에만 사용합니다. 서버 상태 변경 요청은 기본적으로 끝까지 처리합니다.

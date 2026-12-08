@@ -11,6 +11,8 @@ namespace Scavenger.Network
         private bool _isServerStarted = false;
         private bool _hasAnyClientConnected = false;
         private const float EMPTY_SERVER_TIMEOUT = 60f; // 60초 대기
+        private const int SERVER_DISCONNECT_TIMEOUT_MS = 30000;
+        private ServerMatchWatchdog _matchWatchdog;
 
         public static bool IsDedicatedServer()
         {
@@ -46,10 +48,11 @@ namespace Scavenger.Network
             yield return new WaitUntil(() => DataManager.Instance != null && DataManager.Instance.IsDataLoaded);
             Debug.Log("[NGO] DataManager 데이터 비동기 로드 완료 확인.");
 
-            // 포트 및 예상 플레이어 수 파싱 (-port 7777 -expectedPlayers 2)
+            // 포트 및 예상 플레이어 수, 맵 씬 이름 파싱 (-port 7777 -expectedPlayers 2 -map Stage002)
             string[] args = System.Environment.GetCommandLineArgs();
             int port = 7777; // 기본값
             int expectedPlayers = 1;
+            string mapSceneName = "Stage001";
             for (int i = 0; i < args.Length; i++)
             {
                 if (args[i] == "-port" && args.Length > i + 1)
@@ -61,14 +64,23 @@ namespace Scavenger.Network
                     if (int.TryParse(args[i + 1], out int parsedExpected) && parsedExpected >= 1)
                         expectedPlayers = parsedExpected;
                 }
+                else if (args[i] == "-map" && args.Length > i + 1)
+                {
+                    if (!string.IsNullOrWhiteSpace(args[i + 1]))
+                        mapSceneName = args[i + 1].Trim();
+                }
             }
 
-            Debug.Log($"[NGO] 데디케이티드 서버 모드로 가동합니다. 포트: {port}, 예상 인원: {expectedPlayers}");
+            Debug.Log($"[NGO] 데디케이티드 서버 모드로 가동합니다. 포트: {port}, 예상 인원: {expectedPlayers}, 맵: {mapSceneName}");
 
             var transport = NetworkManager.Singleton.GetComponent<UnityTransport>();
             if (transport != null)
             {
                 transport.SetConnectionData("0.0.0.0", (ushort)port);
+                if (transport.DisconnectTimeoutMS <= 0 || transport.DisconnectTimeoutMS > SERVER_DISCONNECT_TIMEOUT_MS)
+                {
+                    transport.DisconnectTimeoutMS = SERVER_DISCONNECT_TIMEOUT_MS;
+                }
             }
 
             // 서버 구동
@@ -80,6 +92,7 @@ namespace Scavenger.Network
             {
                 _isServerStarted = true;
                 _serverStartupTime = Time.realtimeSinceStartup;
+                _matchWatchdog = GetComponent<ServerMatchWatchdog>() ?? gameObject.AddComponent<ServerMatchWatchdog>();
                 Debug.Log("[NGO] 전용 서버 구동 성공. InGameScene으로 동기화합니다.");
                 
                 // NGO가 Addressable 씬(Stage*)을 클라이언트에게 동기화하려다 해시를 찾지 못해 터지는 것을 방지합니다.
@@ -97,12 +110,12 @@ namespace Scavenger.Network
                     Debug.Log($"[NGO-DEBUG] OnLoadEventCompleted! sceneName: {sceneName}");
                     if (sceneName != null && sceneName.Equals("IngameScene", System.StringComparison.OrdinalIgnoreCase))
                     {
-                        Debug.Log("[NGO-DEBUG] NGO 내부 씬 로드 완료 감지! Addressables를 통해 Stage001을 로드합니다.");
-                        UnityEngine.AddressableAssets.Addressables.LoadSceneAsync("Stage001", UnityEngine.SceneManagement.LoadSceneMode.Additive).Completed += handle =>
+                        Debug.Log($"[NGO-DEBUG] NGO 내부 씬 로드 완료 감지! Addressables를 통해 {mapSceneName}을 로드합니다.");
+                        UnityEngine.AddressableAssets.Addressables.LoadSceneAsync(mapSceneName, UnityEngine.SceneManagement.LoadSceneMode.Additive).Completed += handle =>
                         {
                             if (handle.Status == UnityEngine.ResourceManagement.AsyncOperations.AsyncOperationStatus.Succeeded)
                             {
-                                Debug.Log("[Bootstrapper] Stage001 맵 로드 성공! 몬스터/엄폐물 동적 스폰을 시작합니다.");
+                                Debug.Log($"[Bootstrapper] {mapSceneName} 맵 로드 성공! 몬스터/엄폐물 동적 스폰을 시작합니다.");
                                 try
                                 {
                                     Scavenger.Core.MapSpawner.SpawnMapObjects();
@@ -114,7 +127,7 @@ namespace Scavenger.Network
                             }
                             else
                             {
-                                Debug.LogError("[Bootstrapper] Stage001 맵 로드 실패!");
+                                Debug.LogError($"[Bootstrapper] {mapSceneName} 맵 로드 실패!");
                                 MatchStartCoordinator.MarkServerMapReady();
                             }
                         };
@@ -196,12 +209,14 @@ namespace Scavenger.Network
         private void OnClientConnected(ulong clientId)
         {
             _hasAnyClientConnected = true;
+            _matchWatchdog?.RegisterClient(clientId);
             MatchStartCoordinator.HandleClientConnected(clientId);
             Debug.Log($"[NGO] 클라이언트 접속 완료. ClientID: {clientId}");
         }
 
         private void OnClientDisconnected(ulong clientId)
         {
+            _matchWatchdog?.UnregisterClient(clientId);
             MatchStartCoordinator.HandleClientDisconnected(clientId);
             Debug.Log($"[NGO] 클라이언트 연결 해제. ClientID: {clientId}");
         }
