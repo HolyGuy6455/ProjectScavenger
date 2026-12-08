@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using Scavenger.Environment;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
@@ -8,6 +9,58 @@ using TMPro;
 
 public class ItemPickupButton : MonoBehaviour
 {
+    internal readonly struct InteractTarget : IEquatable<InteractTarget>
+    {
+        public readonly FieldItem FieldItem;
+        public readonly IWorldInteractable WorldInteractable;
+
+        public InteractTarget(FieldItem fieldItem)
+        {
+            FieldItem = fieldItem;
+            WorldInteractable = null;
+        }
+
+        public InteractTarget(IWorldInteractable worldInteractable)
+        {
+            FieldItem = null;
+            WorldInteractable = worldInteractable;
+        }
+
+        public bool IsValid => FieldItem != null || WorldInteractable != null;
+
+        public bool IsActiveTarget()
+        {
+            if (FieldItem != null)
+                return FieldItem.NetworkObject != null && FieldItem.NetworkObject.IsSpawned && !FieldItem.IsPickupPending;
+
+            if (WorldInteractable != null)
+                return WorldInteractable.IsInteractableActive;
+
+            return false;
+        }
+
+        public bool Equals(InteractTarget other)
+        {
+            return ReferenceEquals(FieldItem, other.FieldItem)
+                && ReferenceEquals(WorldInteractable, other.WorldInteractable);
+        }
+
+        public override bool Equals(object obj) => obj is InteractTarget other && Equals(other);
+
+        public override int GetHashCode()
+        {
+            unchecked
+            {
+                int h1 = FieldItem != null ? FieldItem.GetHashCode() : 0;
+                int h2 = WorldInteractable != null ? WorldInteractable.GetHashCode() : 0;
+                return (h1 * 397) ^ h2;
+            }
+        }
+
+        public static bool operator ==(InteractTarget left, InteractTarget right) => left.Equals(right);
+        public static bool operator !=(InteractTarget left, InteractTarget right) => !left.Equals(right);
+    }
+
     [Serializable]
     public class PickupButtonSlot
     {
@@ -16,7 +69,7 @@ public class ItemPickupButton : MonoBehaviour
         public TextMeshProUGUI itemText;
         public CanvasGroup canvasGroup;
 
-        [NonSerialized] public FieldItem TargetItem;
+        [NonSerialized] internal InteractTarget Target;
         [NonSerialized] public RectTransform ButtonRect;
         [NonSerialized] public Vector2 BaseAnchoredPosition;
         [NonSerialized] public bool HasBasePosition;
@@ -25,9 +78,9 @@ public class ItemPickupButton : MonoBehaviour
         [NonSerialized] public Coroutine ShakeCoroutine;
     }
 
-    private struct ItemCandidate
+    private struct InteractCandidate
     {
-        public FieldItem Item;
+        public InteractTarget Target;
         public float SortScore;
         public ulong TieBreakId;
     }
@@ -47,11 +100,11 @@ public class ItemPickupButton : MonoBehaviour
     [SerializeField] private float shakeMagnitude = 10f;
     [SerializeField] private float shakeFrequency = 35f;
 
-    private static readonly Comparison<ItemCandidate> CandidateComparison = CompareCandidates;
+    private static readonly Comparison<InteractCandidate> CandidateComparison = CompareCandidates;
 
     private Collider[] _overlapBuffer = new Collider[64];
-    private readonly List<ItemCandidate> _candidates = new List<ItemCandidate>(16);
-    private readonly List<FieldItem> _nearbyItems = new List<FieldItem>(8);
+    private readonly List<InteractCandidate> _candidates = new List<InteractCandidate>(16);
+    private readonly List<InteractTarget> _nearbyTargets = new List<InteractTarget>(8);
     private GameObject _player;
     private float _nextUpdateTime;
     private PlayerInventory _boundInventory;
@@ -101,7 +154,7 @@ public class ItemPickupButton : MonoBehaviour
     {
         if (_parentCanvasGroup != null && !_parentCanvasGroup.interactable) return;
         if (PlayerController.LocalInstance == null || PlayerController.LocalInstance.IsInputLocked) return;
-        if (slots == null || slots.Length == 0 || slots[0] == null || slots[0].TargetItem == null) return;
+        if (slots == null || slots.Length == 0 || slots[0] == null || !slots[0].Target.IsValid) return;
         if (slots[0].button == null || !slots[0].button.gameObject.activeInHierarchy) return;
 
         OnSlotClicked(0);
@@ -109,7 +162,7 @@ public class ItemPickupButton : MonoBehaviour
 
     private void FindClosestItems()
     {
-        _nearbyItems.Clear();
+        _nearbyTargets.Clear();
         _candidates.Clear();
 
         if (slots == null || slots.Length == 0 || PlayerController.LocalInstance == null)
@@ -136,27 +189,61 @@ public class ItemPickupButton : MonoBehaviour
             FieldItem item = col.GetComponent<FieldItem>();
             if (item == null) item = col.GetComponentInParent<FieldItem>();
 
-            // 스폰되어 있고 줍기 요청 대기 중이 아닌 아이템만 후보에 포함
-            if (item == null || item.NetworkObject == null || !item.NetworkObject.IsSpawned || item.IsPickupPending)
+            if (item != null)
+            {
+                // 스폰되어 있고 줍기 요청 대기 중이 아닌 아이템만 후보에 포함
+                if (item.NetworkObject == null || !item.NetworkObject.IsSpawned || item.IsPickupPending)
+                    continue;
+
+                InteractTarget target = new InteractTarget(item);
+                if (ContainsCandidate(target))
+                    continue;
+
+                float dist = Vector3.Distance(playerPos, item.transform.position);
+                if (dist > detectionRadius)
+                    continue;
+
+                int prevSlotIndex = GetCurrentSlotIndex(target);
+                float bonus = prevSlotIndex >= 0
+                    ? reorderHysteresis * (slots.Length - prevSlotIndex) / slots.Length
+                    : 0f;
+
+                _candidates.Add(new InteractCandidate
+                {
+                    Target = target,
+                    SortScore = dist - bonus,
+                    TieBreakId = item.NetworkObject.NetworkObjectId
+                });
+                continue;
+            }
+
+            IWorldInteractable interactable = col.GetComponent<IWorldInteractable>();
+            if (interactable == null) interactable = col.GetComponentInParent<IWorldInteractable>();
+            if (interactable == null || !interactable.IsInteractableActive)
                 continue;
 
-            if (ContainsCandidate(item))
+            InteractTarget interactTarget = new InteractTarget(interactable);
+            if (ContainsCandidate(interactTarget))
                 continue;
 
-            float dist = Vector3.Distance(playerPos, item.transform.position);
-            if (dist > detectionRadius)
+            if (!interactable.IsWithinInteractRange(playerPos, detectionRadius))
                 continue;
 
-            int prevSlotIndex = GetCurrentSlotIndex(item);
-            float bonus = prevSlotIndex >= 0
-                ? reorderHysteresis * (slots.Length - prevSlotIndex) / slots.Length
+            Vector3 closest = (col is BoxCollider || col is SphereCollider || col is CapsuleCollider || (col is MeshCollider mc && mc.convex))
+                ? col.ClosestPoint(playerPos)
+                : col.ClosestPointOnBounds(playerPos);
+            float interactDist = Vector3.Distance(playerPos, closest);
+
+            int prevInteractSlot = GetCurrentSlotIndex(interactTarget);
+            float interactBonus = prevInteractSlot >= 0
+                ? reorderHysteresis * (slots.Length - prevInteractSlot) / slots.Length
                 : 0f;
 
-            _candidates.Add(new ItemCandidate
+            _candidates.Add(new InteractCandidate
             {
-                Item = item,
-                SortScore = dist - bonus,
-                TieBreakId = item.NetworkObject.NetworkObjectId
+                Target = interactTarget,
+                SortScore = interactDist - interactBonus,
+                TieBreakId = interactable.GetInteractSortId()
             });
         }
 
@@ -165,33 +252,33 @@ public class ItemPickupButton : MonoBehaviour
         int limit = Mathf.Min(_candidates.Count, slots.Length);
         for (int i = 0; i < limit; i++)
         {
-            _nearbyItems.Add(_candidates[i].Item);
+            _nearbyTargets.Add(_candidates[i].Target);
         }
     }
 
-    private static int CompareCandidates(ItemCandidate a, ItemCandidate b)
+    private static int CompareCandidates(InteractCandidate a, InteractCandidate b)
     {
         int cmp = a.SortScore.CompareTo(b.SortScore);
         if (cmp != 0) return cmp;
         return a.TieBreakId.CompareTo(b.TieBreakId);
     }
 
-    private bool ContainsCandidate(FieldItem item)
+    private bool ContainsCandidate(InteractTarget target)
     {
         for (int i = 0; i < _candidates.Count; i++)
         {
-            if (_candidates[i].Item == item)
+            if (_candidates[i].Target == target)
                 return true;
         }
         return false;
     }
 
-    private int GetCurrentSlotIndex(FieldItem item)
+    private int GetCurrentSlotIndex(InteractTarget target)
     {
         if (slots == null) return -1;
         for (int i = 0; i < slots.Length; i++)
         {
-            if (slots[i] != null && slots[i].TargetItem == item)
+            if (slots[i] != null && slots[i].Target == target)
                 return i;
         }
         return -1;
@@ -217,12 +304,11 @@ public class ItemPickupButton : MonoBehaviour
 
     private void UpdateUI()
     {
-        for (int i = _nearbyItems.Count - 1; i >= 0; i--)
+        for (int i = _nearbyTargets.Count - 1; i >= 0; i--)
         {
-            FieldItem item = _nearbyItems[i];
-            if (item == null || item.NetworkObject == null || !item.NetworkObject.IsSpawned || item.IsPickupPending)
+            if (!_nearbyTargets[i].IsActiveTarget())
             {
-                _nearbyItems.RemoveAt(i);
+                _nearbyTargets.RemoveAt(i);
             }
         }
 
@@ -233,11 +319,11 @@ public class ItemPickupButton : MonoBehaviour
             PickupButtonSlot slot = slots[i];
             if (slot == null) continue;
 
-            FieldItem target = i < _nearbyItems.Count ? _nearbyItems[i] : null;
-            if (slot.TargetItem != target)
+            InteractTarget target = i < _nearbyTargets.Count ? _nearbyTargets[i] : default;
+            if (slot.Target != target)
             {
                 StopSlotShake(slot);
-                slot.TargetItem = target;
+                slot.Target = target;
             }
 
             UpdateSlotUI(slot);
@@ -248,15 +334,16 @@ public class ItemPickupButton : MonoBehaviour
     {
         if (slot == null || slot.button == null) return;
 
-        FieldItem target = slot.TargetItem;
-        if (target != null && target.NetworkObject != null && target.NetworkObject.IsSpawned && !target.IsPickupPending)
+        InteractTarget target = slot.Target;
+        if (target.FieldItem != null && target.IsActiveTarget())
         {
+            FieldItem fieldItem = target.FieldItem;
             if (!slot.button.gameObject.activeSelf)
                 slot.button.gameObject.SetActive(true);
 
             if (DataManager.Instance != null)
             {
-                ItemData data = DataManager.Instance.GetData<ItemData>("Item", target.itemId.Value);
+                ItemData data = DataManager.Instance.GetData<ItemData>("Item", fieldItem.itemId.Value);
                 if (data != null)
                 {
                     // 텍스트 설정
@@ -277,16 +364,42 @@ public class ItemPickupButton : MonoBehaviour
                 }
             }
 
-            bool canPickup = CanPickupItem(target);
+            bool canPickup = CanPickupItem(fieldItem);
             ApplySlotVisualState(slot, canPickup);
             if (canPickup)
             {
                 StopSlotShake(slot);
             }
         }
+        else if (target.WorldInteractable != null && target.IsActiveTarget())
+        {
+            IWorldInteractable interactable = target.WorldInteractable;
+            if (!slot.button.gameObject.activeSelf)
+                slot.button.gameObject.SetActive(true);
+
+            if (slot.itemText != null)
+            {
+                Scavenger.UI.LocalizedText.ApplyFont(slot.itemText);
+                slot.itemText.text = interactable.GetInteractPrompt();
+            }
+
+            if (slot.itemIcon != null)
+            {
+                Sprite sprite = interactable.GetInteractIcon();
+                slot.itemIcon.sprite = sprite;
+                slot.itemIcon.enabled = sprite != null;
+            }
+
+            bool canInteract = interactable.CanInteract;
+            ApplySlotVisualState(slot, canInteract);
+            if (canInteract)
+            {
+                StopSlotShake(slot);
+            }
+        }
         else
         {
-            slot.TargetItem = null;
+            slot.Target = default;
             StopSlotShake(slot);
             if (slot.button.gameObject.activeSelf)
                 slot.button.gameObject.SetActive(false);
@@ -300,32 +413,60 @@ public class ItemPickupButton : MonoBehaviour
         PickupButtonSlot slot = slots[slotIndex];
         if (slot == null) return;
 
-        FieldItem target = slot.TargetItem;
-        if (target == null || target.NetworkObject == null || !target.NetworkObject.IsSpawned || target.IsPickupPending)
+        InteractTarget target = slot.Target;
+        if (!target.IsActiveTarget())
         {
             FindClosestItems();
             UpdateUI();
             return;
         }
 
-        if (!CanPickupItem(target))
+        if (target.FieldItem != null)
         {
-            UpdateSlotUI(slot);
-            PlaySlotShake(slot);
+            FieldItem fieldItem = target.FieldItem;
+            if (!CanPickupItem(fieldItem))
+            {
+                UpdateSlotUI(slot);
+                PlaySlotShake(slot);
+                return;
+            }
+
+            if (fieldItem.TryPickup())
+            {
+                // 줍기가 진행된 경우 즉시 목록을 다시 정리해 아래 버튼으로 빈자리를 채움
+                StopSlotShake(slot);
+                FindClosestItems();
+                UpdateUI();
+            }
+            else if (!CanPickupItem(fieldItem))
+            {
+                UpdateSlotUI(slot);
+                PlaySlotShake(slot);
+            }
             return;
         }
 
-        if (target.TryPickup())
+        IWorldInteractable interactable = target.WorldInteractable;
+        if (interactable != null)
         {
-            // 줍기가 진행된 경우 즉시 목록을 다시 정리해 아래 버튼으로 빈자리를 채움
-            StopSlotShake(slot);
-            FindClosestItems();
-            UpdateUI();
-        }
-        else if (!CanPickupItem(target))
-        {
-            UpdateSlotUI(slot);
-            PlaySlotShake(slot);
+            if (!interactable.CanInteract)
+            {
+                UpdateSlotUI(slot);
+                PlaySlotShake(slot);
+                return;
+            }
+
+            if (interactable.TryInteract())
+            {
+                StopSlotShake(slot);
+                FindClosestItems();
+                UpdateUI();
+            }
+            else if (!interactable.CanInteract)
+            {
+                UpdateSlotUI(slot);
+                PlaySlotShake(slot);
+            }
         }
     }
 

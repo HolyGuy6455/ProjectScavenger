@@ -221,12 +221,21 @@ public class StageMinimapBounds : MonoBehaviour
         StageData stageData = ResolveStageData(explicitStageId);
         if (stageData != null && !string.IsNullOrWhiteSpace(stageData.minimapImage))
         {
-            return stageData.minimapImage.Trim();
+            // Only prefer StageData.minimapImage when the resolved StageData actually maps to this scene.
+            if (string.Equals(stageData.sceneName, gameObject.scene.name, StringComparison.OrdinalIgnoreCase))
+            {
+                return stageData.minimapImage.Trim();
+            }
         }
 
-        return string.IsNullOrWhiteSpace(minimapResourceOverride)
-            ? string.Empty
-            : minimapResourceOverride.Trim();
+        if (!string.IsNullOrWhiteSpace(minimapResourceOverride))
+        {
+            return minimapResourceOverride.Trim();
+        }
+
+        return stageData != null && !string.IsNullOrWhiteSpace(stageData.minimapImage)
+            ? stageData.minimapImage.Trim()
+            : string.Empty;
     }
 
     /// <summary>

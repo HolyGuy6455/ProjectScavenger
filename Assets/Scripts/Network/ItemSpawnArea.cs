@@ -11,6 +11,12 @@ namespace Scavenger.Network
         [Tooltip("Loot.tsv에 정의된 루트 테이블 ID를 입력하세요.")]
         public int lootTableId;
 
+        [Header("Direct Spawn Fallback (lootTableId == 0 일 때 사용)")]
+        [Tooltip("Loot.tsv 없이 특정 아이템을 확정 스폰할 때 사용합니다. lootTableId > 0 이면 무시됩니다.")]
+        public int directItemId;
+        [Min(0)]
+        public int directSpawnCount;
+
         private List<ItemSpawnPoint> _spawnPoints;
 
         private void Start()
@@ -24,7 +30,21 @@ namespace Scavenger.Network
 
         private void SpawnItems()
         {
-            if (_spawnPoints.Count == 0 || lootTableId <= 0) return;
+            if (_spawnPoints.Count == 0) return;
+
+            if (lootTableId <= 0)
+            {
+                if (directItemId > 0 && directSpawnCount > 0)
+                {
+                    ShuffleList(_spawnPoints);
+                    int count = Mathf.Min(directSpawnCount, _spawnPoints.Count);
+                    for (int i = 0; i < count; i++)
+                    {
+                        SpawnNetworkItem(directItemId, _spawnPoints[i].transform.position);
+                    }
+                }
+                return;
+            }
 
             LootData lootData = DataManager.Instance.GetData<LootData>("Loot", lootTableId);
             if (lootData == null || lootData.itemRef == null || lootData.chance == null) return;

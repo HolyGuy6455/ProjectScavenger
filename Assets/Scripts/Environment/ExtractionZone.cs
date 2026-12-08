@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Scavenger.Audio;
 using Unity.Netcode;
@@ -7,6 +8,18 @@ namespace Scavenger.Environment
 {
     public class ExtractionZone : NetworkBehaviour
     {
+        private static readonly List<ExtractionZone> ActiveZones = new List<ExtractionZone>();
+
+        public static IReadOnlyList<ExtractionZone> Zones => ActiveZones;
+        public static event Action OnActiveZonesChanged;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticRegistry()
+        {
+            ActiveZones.Clear();
+            OnActiveZonesChanged = null;
+        }
+
         [Header("Extraction Settings")]
         public float extractionTime = 5.0f;
         
@@ -33,6 +46,34 @@ namespace Scavenger.Environment
             {
                 gameObject.SetActive(false);
                 Destroy(gameObject);
+                return;
+            }
+
+            if (IsOfflineMode)
+            {
+                RegisterActiveZone();
+            }
+        }
+
+        private void OnDisable()
+        {
+            UnregisterActiveZone();
+        }
+
+        private void RegisterActiveZone()
+        {
+            if (!ActiveZones.Contains(this))
+            {
+                ActiveZones.Add(this);
+                OnActiveZonesChanged?.Invoke();
+            }
+        }
+
+        private void UnregisterActiveZone()
+        {
+            if (ActiveZones.Remove(this))
+            {
+                OnActiveZonesChanged?.Invoke();
             }
         }
 
@@ -179,6 +220,7 @@ namespace Scavenger.Environment
             base.OnNetworkSpawn();
             _hasExtracted = false;
             playersInZone.Clear();
+            RegisterActiveZone();
 
             if (IsServer)
             {
@@ -205,6 +247,7 @@ namespace Scavenger.Environment
         public override void OnNetworkDespawn()
         {
             base.OnNetworkDespawn();
+            UnregisterActiveZone();
             syncedExtractionTime.OnValueChanged -= HandleExtractionTimeChanged;
             isExtracting.OnValueChanged -= HandleExtractionStateChanged;
             if (Scavenger.Manager.GameFlowManager.Instance != null)

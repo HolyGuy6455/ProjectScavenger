@@ -10,6 +10,9 @@ namespace Scavenger.Network
         public bool IsMatchStarted;
         public int ReadyCount;
         public int ExpectedCount;
+        public bool HasAssignedSpawn;
+        public Vector3 AssignedSpawnPosition;
+        public float AssignedSpawnYaw;
 
         public void NetworkSerialize<T>(BufferSerializer<T> serializer) where T : IReaderWriter
         {
@@ -17,6 +20,9 @@ namespace Scavenger.Network
             serializer.SerializeValue(ref IsMatchStarted);
             serializer.SerializeValue(ref ReadyCount);
             serializer.SerializeValue(ref ExpectedCount);
+            serializer.SerializeValue(ref HasAssignedSpawn);
+            serializer.SerializeValue(ref AssignedSpawnPosition);
+            serializer.SerializeValue(ref AssignedSpawnYaw);
         }
 
         public bool Equals(MatchStartSyncData other)
@@ -24,7 +30,10 @@ namespace Scavenger.Network
             return IsBarrierActive == other.IsBarrierActive
                 && IsMatchStarted == other.IsMatchStarted
                 && ReadyCount == other.ReadyCount
-                && ExpectedCount == other.ExpectedCount;
+                && ExpectedCount == other.ExpectedCount
+                && HasAssignedSpawn == other.HasAssignedSpawn
+                && AssignedSpawnPosition.Equals(other.AssignedSpawnPosition)
+                && Mathf.Approximately(AssignedSpawnYaw, other.AssignedSpawnYaw);
         }
     }
 
@@ -46,6 +55,11 @@ namespace Scavenger.Network
         private static readonly HashSet<ulong> _readyClientIds = new HashSet<ulong>();
         private static readonly List<PlayerController> _registeredPlayers = new List<PlayerController>();
 
+        private static bool _hasServerSpawnSlots;
+        private static readonly Vector3[] _serverSpawnSlots = new Vector3[4];
+        private static float _serverSpawnYaw;
+        private static readonly Dictionary<ulong, int> _clientSlotIndices = new Dictionary<ulong, int>();
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void InitOnLoad() => Reset();
 
@@ -61,6 +75,9 @@ namespace Scavenger.Network
             _disconnectedClientIds.Clear();
             _readyClientIds.Clear();
             _registeredPlayers.Clear();
+            _hasServerSpawnSlots = false;
+            _serverSpawnYaw = 0f;
+            _clientSlotIndices.Clear();
         }
 
         /// <summary>네트워크 세션에서 매치 시작 전 대기 중인지 반환합니다.</summary>
@@ -106,13 +123,37 @@ namespace Scavenger.Network
             EvaluateAndBroadcast();
         }
 
+        /// <summary>서버가 추첨한 스폰 포인트의 1P~4P 슬롯 좌표를 등록하고 동기화합니다.</summary>
+        public static void SetServerSpawnSlots(Vector3[] worldSlots, float spawnYaw)
+        {
+            if (worldSlots == null || worldSlots.Length == 0) return;
+            for (int i = 0; i < 4; i++)
+            {
+                _serverSpawnSlots[i] = i < worldSlots.Length ? worldSlots[i] : worldSlots[0];
+            }
+            _serverSpawnYaw = spawnYaw;
+            _hasServerSpawnSlots = true;
+            BroadcastSyncData();
+        }
+
+        private static int GetOrAssignSlotIndex(ulong clientId)
+        {
+            if (_clientSlotIndices.TryGetValue(clientId, out int idx))
+            {
+                return idx;
+            }
+            idx = _clientSlotIndices.Count % 4;
+            _clientSlotIndices[clientId] = idx;
+            return idx;
+        }
+
         /// <summary>스폰된 플레이어를 등록하고 현재 배리어 동기화 값을 반영합니다.</summary>
         public static void RegisterPlayer(PlayerController player)
         {
             if (player == null) return;
             if (!_registeredPlayers.Contains(player)) _registeredPlayers.Add(player);
             _connectedClientIds.Add(player.OwnerClientId);
-            player.ServerSetMatchStartSync(BuildSyncData());
+            player.ServerSetMatchStartSync(BuildSyncData(player.OwnerClientId));
         }
 
         /// <summary>디스폰된 플레이어를 해제하고 네트워크가 내려갔다면 상태를 초기화합니다.</summary>
@@ -177,14 +218,23 @@ namespace Scavenger.Network
 
         private static int GetEffectiveExpectedCount() => Mathf.Max(1, _expectedPlayers - _disconnectedClientIds.Count);
 
-        private static MatchStartSyncData BuildSyncData()
+        private static MatchStartSyncData BuildSyncData(ulong clientId)
         {
+            Vector3 spawnPos = Vector3.zero;
+            if (_hasServerSpawnSlots)
+            {
+                spawnPos = _serverSpawnSlots[GetOrAssignSlotIndex(clientId)];
+            }
+
             return new MatchStartSyncData
             {
                 IsBarrierActive = _isBarrierActive,
                 IsMatchStarted = !_isBarrierActive || _isMatchStarted,
                 ReadyCount = _readyClientIds.Count,
-                ExpectedCount = GetEffectiveExpectedCount()
+                ExpectedCount = GetEffectiveExpectedCount(),
+                HasAssignedSpawn = _hasServerSpawnSlots,
+                AssignedSpawnPosition = spawnPos,
+                AssignedSpawnYaw = _serverSpawnYaw
             };
         }
 
@@ -201,7 +251,6 @@ namespace Scavenger.Network
 
         private static void BroadcastSyncData()
         {
-            var data = BuildSyncData();
             for (int i = _registeredPlayers.Count - 1; i >= 0; i--)
             {
                 var player = _registeredPlayers[i];
@@ -210,7 +259,7 @@ namespace Scavenger.Network
                     _registeredPlayers.RemoveAt(i);
                     continue;
                 }
-                player.ServerSetMatchStartSync(data);
+                player.ServerSetMatchStartSync(BuildSyncData(player.OwnerClientId));
             }
         }
     }

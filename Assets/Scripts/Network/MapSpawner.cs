@@ -14,6 +14,26 @@ namespace Scavenger.Core
                 return;
             }
 
+            Vector3 selectedSpawnCenter = Vector3.zero;
+            var playerSpawnMarkers = Object.FindObjectsByType<Scavenger.Environment.PlayerSpawnPoint>(FindObjectsSortMode.None);
+            var chosenSpawn = Scavenger.Environment.StageSpawnSelector.SelectRandomSpawnPoint(playerSpawnMarkers);
+            if (chosenSpawn != null)
+            {
+                selectedSpawnCenter = chosenSpawn.transform.position;
+                MatchStartCoordinator.SetServerSpawnSlots(
+                    chosenSpawn.GetAllSlotWorldPositions(),
+                    chosenSpawn.transform.eulerAngles.y);
+                Debug.Log($"[MapSpawner] Selected random PlayerSpawnPoint '{chosenSpawn.name}' at {selectedSpawnCenter}.");
+            }
+            else
+            {
+                var legacySpawn = GameObject.Find("PlayerSpawnPosition");
+                if (legacySpawn != null)
+                {
+                    selectedSpawnCenter = legacySpawn.transform.position;
+                }
+            }
+
             var spawnPoints = Object.FindObjectsOfType<NetworkSpawnPoint>();
             int spawnedCount = 0;
 
@@ -53,6 +73,45 @@ namespace Scavenger.Core
             }
             Debug.Log($"[MapSpawner] Successfully triggered {mobSpawners.Length} MobSpawners.");
 
+            // 랜덤/고정 탈출 포인트 마커 기반 스폰 (Stage002 등 신규 씬)
+            var extractionMarkers = Object.FindObjectsByType<Scavenger.Environment.ExtractionSpawnPoint>(FindObjectsSortMode.None);
+            if (extractionMarkers.Length > 0)
+            {
+                var spawnSettings = Object.FindFirstObjectByType<Scavenger.Environment.StageSpawnSettings>();
+                int randomExtCount = spawnSettings != null ? spawnSettings.randomExtractionCount : 1;
+                float minExtDistance = spawnSettings != null ? spawnSettings.minExtractionDistanceFromSpawn : 0f;
+
+                var chosenExtractions = Scavenger.Environment.StageSpawnSelector.SelectExtractionPoints(
+                    extractionMarkers,
+                    selectedSpawnCenter,
+                    randomExtCount,
+                    minExtDistance);
+
+                int spawnedMarkerExtCount = 0;
+                foreach (var marker in chosenExtractions)
+                {
+                    if (SpawnExtractionFromParams(
+                        marker.prefabName,
+                        marker.transform.position,
+                        marker.transform.rotation,
+                        marker.zoneScale,
+                        marker.extractionTime,
+                        marker.gameObject.scene))
+                    {
+                        spawnedMarkerExtCount++;
+                    }
+                }
+
+                foreach (var marker in extractionMarkers)
+                {
+                    if (marker != null)
+                    {
+                        marker.gameObject.SetActive(false);
+                    }
+                }
+                Debug.Log($"[MapSpawner] Dynamically network-spawned {spawnedMarkerExtCount} ExtractionZone(s) from ExtractionSpawnPoint markers.");
+            }
+
             // Addressables 스테이지 씬에 직접 배치된 ExtractionZone은 클라이언트와 씬 해시가 동기화되지 않으므로
             // 서버에서 동적 NetworkPrefab 스폰으로 교체합니다.
             var sceneExtractionZones = Object.FindObjectsByType<Scavenger.Environment.ExtractionZone>(FindObjectsSortMode.None);
@@ -73,36 +132,9 @@ namespace Scavenger.Core
                 sceneZone.gameObject.SetActive(false);
                 Object.Destroy(sceneZone.gameObject);
 
-                GameObject extractionPrefab = FindNetworkPrefab("ExtractionZone");
-                if (extractionPrefab == null)
+                if (SpawnExtractionFromParams("ExtractionZone", pos, rot, scale, extTime, targetScene))
                 {
-                    Debug.LogError("[MapSpawner] Could not find NetworkPrefab with name ExtractionZone for dynamic spawning!");
-                    continue;
-                }
-
-                var go = Object.Instantiate(extractionPrefab, pos, rot);
-                go.transform.localScale = scale;
-
-                var spawnedZone = go.GetComponent<Scavenger.Environment.ExtractionZone>();
-                if (spawnedZone != null)
-                {
-                    spawnedZone.extractionTime = extTime;
-                }
-
-                if (targetScene.IsValid() && targetScene.isLoaded)
-                {
-                    UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(go, targetScene);
-                }
-
-                var no = go.GetComponent<NetworkObject>();
-                if (no != null)
-                {
-                    no.Spawn();
                     spawnedExtractionCount++;
-                }
-                else
-                {
-                    Debug.LogError("[MapSpawner] ExtractionZone NetworkPrefab is missing a NetworkObject component!");
                 }
             }
             Debug.Log($"[MapSpawner] Dynamically network-spawned {spawnedExtractionCount} scene-placed ExtractionZone(s).");
@@ -149,6 +181,91 @@ namespace Scavenger.Core
                 marker.gameObject.SetActive(false);
             }
             Debug.Log($"[MapSpawner] Dynamically network-spawned {spawnedBarrierCount} DestructibleBarrier(s).");
+
+            var doorMarkers = Object.FindObjectsByType<Scavenger.Environment.KeycardBlastDoorSpawnPoint>(FindObjectsSortMode.None);
+            int spawnedDoorCount = 0;
+            foreach (var marker in doorMarkers)
+            {
+                if (marker == null || !marker.gameObject.activeInHierarchy)
+                {
+                    continue;
+                }
+
+                GameObject doorPrefab = FindNetworkPrefab(marker.prefabName);
+                if (doorPrefab == null)
+                {
+                    Debug.LogError($"[MapSpawner] Could not find NetworkPrefab '{marker.prefabName}' for KeycardBlastDoorSpawnPoint '{marker.name}'.");
+                    continue;
+                }
+
+                var go = Object.Instantiate(doorPrefab, marker.transform.position, marker.transform.rotation);
+                if (marker.gameObject.scene.IsValid() && marker.gameObject.scene.isLoaded)
+                {
+                    UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(go, marker.gameObject.scene);
+                }
+
+                var door = go.GetComponent<Scavenger.Environment.KeycardBlastDoor>();
+                if (door != null)
+                {
+                    door.ConfigureServer(marker.doorSize, marker.requiredItemId, marker.consumeKeycard);
+                }
+
+                var no = go.GetComponent<NetworkObject>();
+                if (no != null)
+                {
+                    no.Spawn();
+                    spawnedDoorCount++;
+                }
+                else
+                {
+                    Debug.LogError($"[MapSpawner] BlastDoor prefab '{marker.prefabName}' is missing a NetworkObject component!");
+                }
+
+                marker.gameObject.SetActive(false);
+            }
+            Debug.Log($"[MapSpawner] Dynamically network-spawned {spawnedDoorCount} KeycardBlastDoor(s).");
+        }
+
+        private static bool SpawnExtractionFromParams(
+            string prefabName,
+            Vector3 pos,
+            Quaternion rot,
+            Vector3 scale,
+            float extTime,
+            UnityEngine.SceneManagement.Scene targetScene)
+        {
+            string resolvedName = string.IsNullOrEmpty(prefabName) ? "ExtractionZone" : prefabName;
+            GameObject extractionPrefab = FindNetworkPrefab(resolvedName);
+            if (extractionPrefab == null)
+            {
+                Debug.LogError($"[MapSpawner] Could not find NetworkPrefab '{resolvedName}' for dynamic extraction spawning!");
+                return false;
+            }
+
+            var go = Object.Instantiate(extractionPrefab, pos, rot);
+            go.transform.localScale = scale;
+
+            var spawnedZone = go.GetComponent<Scavenger.Environment.ExtractionZone>();
+            if (spawnedZone != null)
+            {
+                spawnedZone.extractionTime = extTime;
+            }
+
+            if (targetScene.IsValid() && targetScene.isLoaded)
+            {
+                UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(go, targetScene);
+            }
+
+            var no = go.GetComponent<NetworkObject>();
+            if (no == null)
+            {
+                Debug.LogError($"[MapSpawner] Extraction prefab '{resolvedName}' is missing a NetworkObject component!");
+                Object.Destroy(go);
+                return false;
+            }
+
+            no.Spawn();
+            return true;
         }
 
         private static GameObject FindNetworkPrefab(string prefabName)
