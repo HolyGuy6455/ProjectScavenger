@@ -49,6 +49,12 @@ public class BossRobotPresenter : MonoBehaviour
     [SerializeField] private Renderer[] cutsceneOnlyRenderers;
     [SerializeField] private Renderer[] combatOnlyRenderers;
 
+    [Header("Headlight")]
+    [SerializeField] private Light headlight;
+    [SerializeField, Min(0f)] private float headlightIntensity = 180f;
+    [SerializeField] private Color headlightNormalColor = new Color(0.92f, 0.96f, 1.0f, 1f);
+    [SerializeField] private Color headlightPhase2Color = new Color(1.0f, 0.30f, 0.20f, 1f);
+
     [Header("Groggy Presentation")]
     [SerializeField, Min(0.1f)] private float groggySparkInterval = 0.65f;
     [SerializeField] private SoundKey groggyStartSound = SoundKey.BossRobotGroggy;
@@ -164,6 +170,7 @@ public class BossRobotPresenter : MonoBehaviour
         _isPhase2 = false;
         _staggerRatio = 0f;
         SetIntroEyeLight(0f);
+        SetHeadlight(0f);
         HideIntroTitles();
     }
 
@@ -177,6 +184,7 @@ public class BossRobotPresenter : MonoBehaviour
 
         SetEyeGlow(eyeMult, 1f);
         SetCoreGlow(corePulse, 1f);
+        SetHeadlight(eyeMult * 0.75f);
 
         if (groggyLoopPrefab == null && Time.time >= _nextGroggySparkTime)
         {
@@ -196,6 +204,7 @@ public class BossRobotPresenter : MonoBehaviour
         SetEyeGlow(0.04f, 0.65f);
         SetCoreGlow(0.25f, 0.75f);
         SetIntroEyeLight(0f);
+        SetHeadlight(0f);
     }
 
     public void OnIntroCoreWake()
@@ -297,6 +306,7 @@ public class BossRobotPresenter : MonoBehaviour
         {
             SetEyeGlow(phase2EyeGlowMult, 1f);
             SetCoreGlow(phase2CoreGlowMult, 1f);
+            SetHeadlight(1.15f);
         }
     }
 
@@ -368,6 +378,7 @@ public class BossRobotPresenter : MonoBehaviour
             float lightT = Mathf.Clamp01(elapsed / 0.16f);
             SetEyeGlow(Mathf.Lerp(startEmission, 1.65f, t), Mathf.Lerp(startBase, 1f, t));
             SetIntroEyeLight(Mathf.Lerp(0f, introEyeLightPeakIntensity, lightT));
+            SetHeadlight(Mathf.Lerp(0f, 1.35f, t));
             yield return null;
         }
 
@@ -381,11 +392,13 @@ public class BossRobotPresenter : MonoBehaviour
             float lightT = Mathf.Clamp01(elapsed / lightFadeDuration);
             SetEyeGlow(Mathf.Lerp(1.65f, 1f, glowT), 1f);
             SetIntroEyeLight(Mathf.Lerp(introEyeLightPeakIntensity, 0f, lightT));
+            SetHeadlight(Mathf.Lerp(1.35f, 1f, glowT));
             yield return null;
         }
 
         SetEyeGlow(1f, 1f);
         SetIntroEyeLight(0f);
+        SetHeadlight(1f);
         _introCoroutine = null;
     }
 
@@ -444,6 +457,7 @@ public class BossRobotPresenter : MonoBehaviour
                 float coreFlicker = Mathf.PerlinNoise(elapsed * 24f, 4.7f) > 0.40f ? 1.35f : 0.12f;
                 SetEyeGlow(eyeFlicker, 1f);
                 SetCoreGlow(coreFlicker, 1f);
+                SetHeadlight(eyeFlicker * 0.8f);
             }
             else if (elapsed <= 2.40f)
             {
@@ -452,6 +466,7 @@ public class BossRobotPresenter : MonoBehaviour
                 float baseMult = Mathf.Lerp(1f, 0.35f, fadeT);
                 SetEyeGlow(emMult, baseMult);
                 SetCoreGlow(emMult, baseMult);
+                SetHeadlight(emMult);
             }
 
             yield return null;
@@ -459,6 +474,7 @@ public class BossRobotPresenter : MonoBehaviour
 
         SetEyeGlow(0f, 0.35f);
         SetCoreGlow(0f, 0.35f);
+        SetHeadlight(0f);
         _deathCoroutine = null;
     }
 
@@ -467,6 +483,7 @@ public class BossRobotPresenter : MonoBehaviour
         SetEyeGlow(_isPhase2 ? phase2EyeGlowMult : 1f, 1f);
         SetCoreGlow(_isPhase2 ? phase2CoreGlowMult : 1f, 1f);
         SetIntroEyeLight(0f);
+        SetHeadlight(_isPhase2 ? 1.15f : 1f);
         HideIntroTitles();
     }
 
@@ -577,6 +594,15 @@ public class BossRobotPresenter : MonoBehaviour
         if (introEyeLight == null || !CanRenderVisuals()) return;
         introEyeLight.intensity = intensity;
         introEyeLight.enabled = intensity > 0.001f;
+    }
+
+    private void SetHeadlight(float intensityMult)
+    {
+        if (headlight == null || !CanRenderVisuals()) return;
+        float value = Mathf.Max(0f, headlightIntensity * intensityMult);
+        headlight.color = _isPhase2 ? headlightPhase2Color : headlightNormalColor;
+        headlight.intensity = value;
+        headlight.enabled = value > 0.01f;
     }
 
     private void SetCutsceneDetailMode(bool cutsceneActive)

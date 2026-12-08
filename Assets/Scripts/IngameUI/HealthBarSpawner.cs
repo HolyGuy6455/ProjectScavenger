@@ -50,6 +50,11 @@ public class HealthBarSpawner : MonoBehaviour
             return;
         }
 
+        if (GetComponent<BossIntroController>() != null)
+        {
+            return;
+        }
+
         if (onlyShowForRemotePlayer)
         {
             // 싱글플레이/오프라인 상태이거나 NetworkObject가 없으면 원격 팀원이 아니므로 숨김

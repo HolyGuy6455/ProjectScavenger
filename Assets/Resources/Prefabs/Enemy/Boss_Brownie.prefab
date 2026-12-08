@@ -103,6 +103,7 @@ GameObject:
   - component: {fileID: 6936300022463704949}
   - component: {fileID: 2706786381688388156}
   - component: {fileID: 8923574045621914356}
+  - component: {fileID: 5762635083000645452}
   m_Layer: 7
   m_Name: Boss_Brownie
   m_TagString: Enemy
@@ -266,6 +267,7 @@ MonoBehaviour:
   worldOffset: {x: 0, y: 2, z: 0}
   useCustomColor: 1
   barColor: {r: 1, g: 0.3537736, b: 0.47748908, a: 1}
+  onlyShowForRemotePlayer: 0
 --- !u!114 &6165863499796765
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -388,6 +390,7 @@ MonoBehaviour:
           useDirectValue: 1
           blackboardKey: 
           directValue: SweepFire
+        waitForCompletion: 1
         useDirectSkillId: 0
         skillIdToUse: 
         directSkillId: 
@@ -409,6 +412,7 @@ MonoBehaviour:
           useDirectValue: 1
           blackboardKey: 
           directValue: Reload
+        waitForCompletion: 1
         useDirectSkillId: 0
         skillIdToUse: 
         directSkillId: 
@@ -776,6 +780,7 @@ MonoBehaviour:
         stuckTimeout: 2
         minProgressDistance: 0.1
         retryDelay: 1
+        speedOverride: 0
     - rid: 2395884903716880527
       type: {class: BTActSmartMoveTo, ns: , asm: Assembly-CSharp}
       data:
@@ -784,6 +789,7 @@ MonoBehaviour:
         stuckTimeout: 2
         minProgressDistance: 0.1
         retryDelay: 1
+        speedOverride: 0
     - rid: 2395884903716880529
       type: {class: BTActSmartMoveTo, ns: , asm: Assembly-CSharp}
       data:
@@ -792,6 +798,7 @@ MonoBehaviour:
         stuckTimeout: 2
         minProgressDistance: 0.1
         retryDelay: 1
+        speedOverride: 0
     - rid: 2871842154846355598
       type: {class: BTAction, ns: , asm: Assembly-CSharp}
       data:
@@ -1157,6 +1164,7 @@ MonoBehaviour:
         acceptedType: 0
         outPositionKey: Player/LastPos
         hasPositionBoolKey: 'HasLastPos '
+        resetBoolKeyOnAccept: 
     - rid: 5831856187308507291
       type: {class: BTAction, ns: , asm: Assembly-CSharp}
       data:
@@ -1176,6 +1184,7 @@ MonoBehaviour:
         acceptedType: 1
         outPositionKey: Player/LastPos
         hasPositionBoolKey: 'HasLastPos '
+        resetBoolKeyOnAccept: 
     - rid: 8310323941203480121
       type: {class: BTSharedNumeric, ns: , asm: Assembly-CSharp}
       data:
@@ -1323,6 +1332,9 @@ MonoBehaviour:
     specialBuff: 0
     fireSoundKey: 0
     impactSoundKey: 0
+    fireNoiseRadius: 0
+    impactNoiseRadius: 0
+    bulletSpeed: 0
   currentShotType: 0
   isReloading: 0
 --- !u!114 &4268529340943198076
@@ -1396,6 +1408,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::EnemyDeathHandler
   deathStateName: Base Layer.Boss_Death
+  deathNoiseRadius: 7
 --- !u!114 &6936300022463704949
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1439,6 +1452,21 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 27372421bcbc08b49bf58afa221fe82e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BuffController
+--- !u!114 &5762635083000645452
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1226158920139408715}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0eb4ae7be0770fc47928b1eb04ffd70f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BossMusicController
+  bossMusicKey: 76
+  fadeInDuration: 0.5
+  fadeOutDuration: 1
 --- !u!1 &6051072652957990657
 GameObject:
   m_ObjectHideFlags: 0

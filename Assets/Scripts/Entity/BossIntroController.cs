@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Cinemachine;
 using Scavenger.UI;
@@ -36,6 +37,21 @@ public class BossIntroController : NetworkBehaviour
 
     /// <summary>보스 등장 연출이 진행 중이거나 제어권을 점유하고 있는지 여부입니다.</summary>
     public bool IsIntroActive => _holdingBoss;
+
+    /// <summary>보스 등장 연출이 클라이언트에서 시작될 때 해당 방 트리거와 함께 호출됩니다.</summary>
+    public event Action<BossRoomTrigger> OnIntroStarted;
+
+    /// <summary>어느 보스든 클라이언트에서 등장 연출이 시작될 때 보스와 해당 방 트리거를 알립니다.</summary>
+    public static event Action<BossIntroController, BossRoomTrigger> AnyBossEncounterStarted;
+
+    /// <summary>가장 최근 클라이언트 보스 등장 연출을 시작한 보스입니다.</summary>
+    public static BossIntroController ActiveEncounterBoss { get; private set; }
+
+    /// <summary>활성 보스 인카운터에 연결된 보스방 트리거입니다.</summary>
+    public static BossRoomTrigger ActiveEncounterTrigger { get; private set; }
+
+    /// <summary>보스 등장 연출이 클라이언트에서 종료될 때 호출됩니다.</summary>
+    public event Action OnIntroEnded;
 
     private void Awake()
     {
@@ -121,7 +137,10 @@ public class BossIntroController : NetworkBehaviour
     }
 
     /// <summary>서버의 지역 트리거가 호출합니다. 같은 보스는 한 번만 시작할 수 있습니다.</summary>
-    public bool TryBeginIntro()
+    public bool TryBeginIntro() => TryBeginIntro(null);
+
+    /// <summary>지정한 보스방 트리거를 연결하여 보스 등장 연출을 시작합니다.</summary>
+    public bool TryBeginIntro(BossRoomTrigger trigger)
     {
         if (!isActiveAndEnabled || !IsSpawned || !IsServer || _started || _finished || _health.IsDead)
             return false;
@@ -142,7 +161,9 @@ public class BossIntroController : NetworkBehaviour
             if (client.PlayerObject != null)
                 LockPlayer(client.PlayerObject.GetComponent<PlayerController>());
         }
-        BeginIntroClientRpc();
+        bool hasTrigger = trigger != null;
+        Vector3 triggerPos = hasTrigger ? trigger.transform.position : transform.position;
+        BeginIntroClientRpc(hasTrigger, triggerPos);
         return true;
     }
 
@@ -172,7 +193,7 @@ public class BossIntroController : NetworkBehaviour
     }
 
     [ClientRpc]
-    private void BeginIntroClientRpc()
+    private void BeginIntroClientRpc(bool hasTrigger, Vector3 triggerPosition)
     {
         if (_finished || _health.IsDead) return;
 
@@ -186,6 +207,12 @@ public class BossIntroController : NetworkBehaviour
         }
         _menu = MenuToggleController.Instance;
         if (_menu != null) _menu.SetCinematicHidden(this, true);
+
+        var roomTrigger = BossRoomTrigger.FindForPosition(triggerPosition, hasTrigger);
+        ActiveEncounterBoss = this;
+        ActiveEncounterTrigger = roomTrigger;
+        OnIntroStarted?.Invoke(roomTrigger);
+        AnyBossEncounterStarted?.Invoke(this, roomTrigger);
     }
 
     private void LockPlayer(PlayerController player)
@@ -226,6 +253,7 @@ public class BossIntroController : NetworkBehaviour
             }
             if (_menu != null) _menu.SetCinematicHidden(this, false);
             _showingPresentation = false;
+            OnIntroEnded?.Invoke();
         }
         foreach (var player in _lockedPlayers)
         {
@@ -268,16 +296,27 @@ public class BossIntroController : NetworkBehaviour
         FinishIntro();
     }
 
+    private void ClearActiveEncounterIfSelf()
+    {
+        if (ActiveEncounterBoss == this)
+        {
+            ActiveEncounterBoss = null;
+            ActiveEncounterTrigger = null;
+        }
+    }
+
     public override void OnNetworkDespawn()
     {
         _health.OnDeath -= OnBossDeath;
         _finished = true;
+        ClearActiveEncounterIfSelf();
         CleanupLocal();
         ReleaseReturnCamera();
     }
 
     private void OnDisable()
     {
+        ClearActiveEncounterIfSelf();
         FinishIntro();
         ReleaseReturnCamera();
     }
