@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Scavenger.Audio;
 using Scavenger.UI;
 using TMPro;
 using UnityEditor;
@@ -341,6 +342,8 @@ public static class ShopPanelPrefabBuilder
 
             CanvasGroup panelCanvasGroup = root.AddComponent<CanvasGroup>();
             UI_Transition transition = root.AddComponent<UI_Transition>();
+            UI_SceneMusic sceneMusic = root.AddComponent<UI_SceneMusic>();
+            sceneMusic.ConfigureForEditor(SoundKey.ShopMusic, 0.5f, 0.5f);
             ShopPanelView view = root.AddComponent<ShopPanelView>();
             ShopPanel controller = root.AddComponent<ShopPanel>();
             controller.BindView(view);

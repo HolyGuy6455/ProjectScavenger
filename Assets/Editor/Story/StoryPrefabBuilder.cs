@@ -1,8 +1,10 @@
 using System.IO;
+using Scavenger.Audio;
 using Scavenger.Story;
 using Scavenger.UI;
 using TMPro;
 using UnityEditor;
+using UnityEditor.Events;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -197,6 +199,9 @@ public static class StoryPrefabBuilder
             Button logBtn = CreateCircleIconButton("LogButton", topBarRect, circleFillSprite, circleRingSprite, iconLogSprite, out _, out _, out _);
             Button autoBtn = CreateCircleIconButton("AutoButton", topBarRect, circleFillSprite, circleRingSprite, iconAutoSprite, out Image autoBg, out Image autoRing, out Image autoIcon);
             Button skipBtn = CreateCircleIconButton("SkipButton", topBarRect, circleFillSprite, circleRingSprite, iconSkipSprite, out _, out _, out _);
+            AttachButtonSound(logBtn, SoundKey.UIPopupOpen);
+            AttachButtonSound(autoBtn, SoundKey.UIClick);
+            AttachButtonSound(skipBtn, SoundKey.UIClick);
 
             // 6.5. Dialogue Log Overlay (Ivory journal style)
             StoryDialogueLogView logView = CreateDialogueLogOverlay(
@@ -432,6 +437,7 @@ public static class StoryPrefabBuilder
         backdropImg.raycastTarget = true;
         Button backdropBtn = backdropGo.AddComponent<Button>();
         backdropBtn.transition = Selectable.Transition.None;
+        AttachButtonSound(backdropBtn, SoundKey.UIBack);
 
         // Centered ivory log journal window
         GameObject windowGo = CreateUiObject("LogWindow", overlayRect);
@@ -497,6 +503,7 @@ public static class StoryPrefabBuilder
         closeBg.color = IvoryButtonColor;
         Button closeBtn = closeGo.AddComponent<Button>();
         closeBtn.targetGraphic = closeBg;
+        AttachButtonSound(closeBtn, SoundKey.UIBack);
 
         Image closeRing = CreateSlicedOrSimpleImage("Ring", closeRect, circleRingSprite, new Color(SepiaBorderColor.r, SepiaBorderColor.g, SepiaBorderColor.b, 0.55f));
         GameObject closeIconGo = CreateUiObject("Icon", closeRect);
@@ -747,6 +754,23 @@ public static class StoryPrefabBuilder
             return fallback;
         }
         return font;
+    }
+
+    private static void AttachButtonSound(Button button, SoundKey soundKey)
+    {
+        if (button == null || soundKey == SoundKey.None) return;
+        UI_ButtonSound buttonSound = button.gameObject.GetComponent<UI_ButtonSound>();
+        if (buttonSound == null) buttonSound = button.gameObject.AddComponent<UI_ButtonSound>();
+
+        SerializedObject so = new SerializedObject(buttonSound);
+        SerializedProperty prop = so.FindProperty("soundKey");
+        if (prop != null)
+        {
+            prop.intValue = (int)soundKey;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        UnityEventTools.AddPersistentListener(button.onClick, buttonSound.Play);
     }
 
     private static void EnsureDirectoryForAsset(string assetPath)

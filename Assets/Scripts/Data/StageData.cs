@@ -22,6 +22,11 @@ public class StageData : IData
     public int[] mainEnemies;
     public string sceneName;
     public string minimapImage;
+    public UnlockConditionType unlockType;
+    public int unlockTarget;
+    public int unlockValue;
+
+    public UnlockCondition UnlockCondition => new UnlockCondition(unlockType, unlockTarget, unlockValue);
 
     public int GetId()
     {

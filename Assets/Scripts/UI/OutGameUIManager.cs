@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Scavenger.Audio;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace Scavenger.UI
 {
@@ -217,6 +218,7 @@ namespace Scavenger.UI
         private Action _activePanelTransitionCleanup;
         private bool _hasClaimedLobbyPendingRewardsOnBoot;
         private Scavenger.Network.DTOs.ClaimPendingRewardsResponse _deferredRewardClaimResponse;
+        private uint _panelMusicRequestVersion;
 
         public StageType SelectedStageType { get; private set; } = StageType.Normal;
         public int SelectedStageId { get; private set; } = 1;
@@ -306,6 +308,7 @@ namespace Scavenger.UI
                 beforeEnable?.Invoke(outgoingPanel);
                 outgoingPanel.SetActive(true);
                 GetOrAddTransition(outgoingPanel, UITransitionType.Panel, panelType).ShowImmediate(true);
+                SyncPanelMusic();
                 return;
             }
 
@@ -328,6 +331,7 @@ namespace Scavenger.UI
 
                 targetPanel.SetActive(true);
                 targetPanel.transform.SetAsLastSibling();
+                SyncPanelMusic();
 
                 UI_Transition targetTrans = GetOrAddTransition(targetPanel, UITransitionType.Panel, panelType);
                 _activePanelTransitionCleanup = () =>
@@ -355,6 +359,7 @@ namespace Scavenger.UI
 
                 targetPanel.SetActive(true);
                 targetPanel.transform.SetAsLastSibling();
+                SyncPanelMusic();
                 outgoingPanel.transform.SetAsLastSibling();
                 for (int i = 0; i < outgoingPopups.Count; i++)
                 {
@@ -412,6 +417,7 @@ namespace Scavenger.UI
 
             targetPanel.SetActive(true);
             targetPanel.transform.SetAsLastSibling();
+            SyncPanelMusic();
 
             UI_Transition newTrans = GetOrAddTransition(targetPanel, UITransitionType.Panel, panelType);
             _activePanelTransitionCleanup = () =>
@@ -828,6 +834,7 @@ namespace Scavenger.UI
                     // 1) 직전 패널을 밑에 즉시 불투명 상태로 활성화
                     prevPanel.SetActive(true);
                     prevPanel.transform.SetAsLastSibling();
+                    SyncPanelMusic();
                     UI_Transition prevTrans = GetOrAddTransition(prevPanel, UITransitionType.Panel, previousPanelType);
                     prevTrans.ShowImmediate(false);
 
@@ -993,6 +1000,92 @@ namespace Scavenger.UI
                 return storyPanel.IsStoryPlaybackActive;
             }
             return false;
+        }
+
+        internal bool OwnsTransform(Transform target)
+        {
+            return canvasTransform != null && target != null && target.IsChildOf(canvasTransform);
+        }
+
+        private void SyncPanelMusic()
+        {
+            if (!TryResolveEffectivePanelMusic(out SoundKey key, out float fadeIn, out float fadeOut))
+                return;
+
+            RequestPanelMusicAsync(key, fadeIn, fadeOut);
+        }
+
+        private bool TryResolveEffectivePanelMusic(out SoundKey key, out float fadeIn, out float fadeOut)
+        {
+            if (_cachedPanels.TryGetValue(_currentPanelType, out GameObject currentObj)
+                && TryReadPanelMusic(currentObj, out key, out fadeIn, out fadeOut))
+            {
+                return true;
+            }
+
+            foreach (PanelHistoryEntry entry in _panelHistory)
+            {
+                if (_cachedPanels.TryGetValue(entry.panelType, out GameObject historyObj)
+                    && TryReadPanelMusic(historyObj, out key, out fadeIn, out fadeOut))
+                {
+                    return true;
+                }
+            }
+
+            if (_cachedPanels.TryGetValue(OutGamePanelType.MainLobby, out GameObject lobbyObj)
+                && TryReadPanelMusic(lobbyObj, out key, out fadeIn, out fadeOut))
+            {
+                return true;
+            }
+
+            key = SoundKey.LobbyMusic;
+            fadeIn = 0.5f;
+            fadeOut = 0.5f;
+            return true;
+        }
+
+        private static bool TryReadPanelMusic(GameObject panelObj, out SoundKey key, out float fadeIn, out float fadeOut)
+        {
+            if (panelObj != null
+                && panelObj.TryGetComponent<UI_SceneMusic>(out var panelMusic)
+                && panelMusic.enabled
+                && panelMusic.SoundKey != SoundKey.None)
+            {
+                key = panelMusic.SoundKey;
+                fadeIn = panelMusic.FadeInSeconds;
+                fadeOut = panelMusic.FadeOutSeconds;
+                return true;
+            }
+
+            key = SoundKey.None;
+            fadeIn = 0f;
+            fadeOut = 0f;
+            return false;
+        }
+
+        private async void RequestPanelMusicAsync(SoundKey key, float fadeIn, float fadeOut)
+        {
+            uint version = ++_panelMusicRequestVersion;
+            if (!SoundManager.IsAudioEnabled || key == SoundKey.None)
+                return;
+
+            Scene ownerScene = gameObject.scene;
+
+            try
+            {
+                if (!await SoundManager.InitializeAsync())
+                    return;
+
+                if (this == null || !isActiveAndEnabled || version != _panelMusicRequestVersion
+                    || IsStoryPlaybackActive() || !ownerScene.IsValid() || !ownerScene.isLoaded)
+                    return;
+
+                SoundManager.PlayOrResumeMusic(key, ownerScene, fadeIn, fadeOut);
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception);
+            }
         }
 
         public void RefreshActiveUI()
@@ -1177,6 +1270,16 @@ namespace Scavenger.UI
 
         public void OpenStageInfo(int stageId)
         {
+            int targetStageId = stageId > 0 ? stageId : SelectedStageId;
+            StageData stageData = DataManager.Instance != null
+                ? DataManager.Instance.GetData<StageData>("Stage", targetStageId)
+                : null;
+            if (stageData != null && !UnlockConditionEvaluator.IsSatisfied(stageData.UnlockCondition))
+            {
+                ShowToast(UnlockConditionEvaluator.GetLockedMessage(stageData.UnlockCondition));
+                return;
+            }
+
             if (stageId > 0)
             {
                 SelectedStageId = stageId;

@@ -19,6 +19,8 @@ namespace Scavenger.UI
 
         private readonly List<SelectStageCard> _spawnedCards = new List<SelectStageCard>();
         private StageType _currentStageType = StageType.Normal;
+        private Scavenger.Story.StoryProgressManager _boundStoryProgress;
+        private UserDataManager _boundUserData;
 
         public void SetStageTypeForNextOpen(StageType stageType)
         {
@@ -33,12 +35,46 @@ namespace Scavenger.UI
             }
 
             LocalizationManager.OnLanguageChanged += RefreshUI;
+
+            _boundStoryProgress = Scavenger.Story.StoryProgressManager.Instance;
+            if (_boundStoryProgress != null)
+            {
+                _boundStoryProgress.OnStoryStatesUpdated -= RefreshUI;
+                _boundStoryProgress.OnStoryStatesUpdated += RefreshUI;
+                if (!_boundStoryProgress.HasLoaded)
+                {
+                    _boundStoryProgress.FetchStoryList(showLoading: false, showErrorToast: false);
+                }
+            }
+
+            _boundUserData = UserDataManager.Instance;
+            if (_boundUserData != null)
+            {
+                _boundUserData.OnProfileUpdated -= RefreshUI;
+                _boundUserData.OnProfileUpdated += RefreshUI;
+                _boundUserData.OnItemDataUpdated -= RefreshUI;
+                _boundUserData.OnItemDataUpdated += RefreshUI;
+            }
+
             RefreshUI();
         }
 
         private void OnDisable()
         {
             LocalizationManager.OnLanguageChanged -= RefreshUI;
+
+            if (_boundStoryProgress != null)
+            {
+                _boundStoryProgress.OnStoryStatesUpdated -= RefreshUI;
+                _boundStoryProgress = null;
+            }
+
+            if (_boundUserData != null)
+            {
+                _boundUserData.OnProfileUpdated -= RefreshUI;
+                _boundUserData.OnItemDataUpdated -= RefreshUI;
+                _boundUserData = null;
+            }
         }
 
         public void RefreshUI()
@@ -80,7 +116,7 @@ namespace Scavenger.UI
                 if (i < stages.Count)
                 {
                     int displayIndex = i + 1;
-                    bool isLocked = IsStageLocked(stages[i], displayIndex);
+                    bool isLocked = IsStageLocked(stages[i]);
                     card.Setup(stages[i], displayIndex, isLocked, OnStageCardSelected, OnLockedStageCardSelected);
                 }
                 else
@@ -129,10 +165,9 @@ namespace Scavenger.UI
             }
         }
 
-        private static bool IsStageLocked(StageData stageData, int displayIndex)
+        private static bool IsStageLocked(StageData stageData)
         {
-            // TODO: 추후 실제 스테이지 해금 조건 연동 (현재는 하드코딩으로 1번 스테이지 외 모두 잠금)
-            return displayIndex != 1;
+            return stageData == null || !UnlockConditionEvaluator.IsSatisfied(stageData.UnlockCondition);
         }
 
         private void OnStageCardSelected(StageData stageData)
@@ -147,9 +182,11 @@ namespace Scavenger.UI
 
         private void OnLockedStageCardSelected(StageData stageData)
         {
-            string message = LocalizationManager.HasKey(LockedStageToastKey)
-                ? LocalizationManager.Get(LockedStageToastKey)
-                : DefaultLockedStageToastMessage;
+            string message = stageData != null
+                ? UnlockConditionEvaluator.GetLockedMessage(stageData.UnlockCondition)
+                : (LocalizationManager.HasKey(LockedStageToastKey)
+                    ? LocalizationManager.Get(LockedStageToastKey)
+                    : DefaultLockedStageToastMessage);
 
             if (OutGameUIManager.Instance != null)
             {

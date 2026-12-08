@@ -21,6 +21,13 @@ namespace Scavenger.Story
         [SerializeField] private float autoAdvanceMaxDelay = 4.0f;
         [SerializeField] private float autoSilentCutDelay = 1.2f;
 
+        [Header("UI Audio")]
+        [SerializeField] private SoundKey advanceSfxKey = SoundKey.StoryAdvance;
+        [SerializeField] private SoundKey logCloseSfxKey = SoundKey.UIBack;
+        [SerializeField] private SoundKey typewriterTickSfxKey = SoundKey.StoryTypeTick;
+        [SerializeField, Min(1)] private int typewriterTickCharInterval = 3;
+        [SerializeField] private bool playDefaultEmoteSfx = true;
+
         private CancellationTokenSource _playbackCts;
         private CancellationTokenSource _stepCts;
         private Action<bool> _onCompleted;
@@ -29,6 +36,9 @@ namespace Scavenger.Story
         private bool _advanceRequested;
         private bool _isTyping;
         private bool _skipTypingRequested;
+        private SoundKey _previousBgmKey = SoundKey.None;
+        private bool _hasCapturedPreviousBgm;
+        private bool _storyModifiedBgm;
 
         public bool IsPlaying { get; private set; }
         public bool IsAutoPlay { get; private set; }
@@ -62,7 +72,7 @@ namespace Scavenger.Story
 
         private void OnDestroy()
         {
-            StopPlayback();
+            StopPlaybackInternal(restoreBgm: false);
         }
 
         private void Update()
@@ -78,6 +88,7 @@ namespace Scavenger.Story
                 if (keyboard.escapeKey.wasPressedThisFrame)
                 {
                     view.LogView.Close();
+                    PlayUiSfx(logCloseSfxKey);
                 }
                 return;
             }
@@ -123,16 +134,29 @@ namespace Scavenger.Story
                 return;
             }
 
+            _previousBgmKey = SoundManager.CurrentMusicKey;
+            _hasCapturedPreviousBgm = true;
+            _storyModifiedBgm = false;
+
             _onCompleted = onCompleted;
             IsPlaying = true;
             gameObject.SetActive(true);
 
             _playbackCts = CancellationTokenSource.CreateLinkedTokenSource(destroyCancellationToken);
+            if (SoundManager.IsAudioEnabled && !SoundManager.IsInitialized)
+            {
+                LaunchFireAndForgetAudio(EnsureAudioInitializedAsync(_playbackCts.Token));
+            }
             int clampedStart = Mathf.Clamp(startStepIndex, 0, script.steps.Count - 1);
             RunPlaybackEntryAsync(script, clampedStart, _playbackCts.Token);
         }
 
         public void StopPlayback()
+        {
+            StopPlaybackInternal(restoreBgm: true);
+        }
+
+        private void StopPlaybackInternal(bool restoreBgm)
         {
             CancelAndDisposeCts(ref _stepCts);
             CancelAndDisposeCts(ref _playbackCts);
@@ -150,6 +174,17 @@ namespace Scavenger.Story
             _advanceRequested = false;
             _isTyping = false;
             _skipTypingRequested = false;
+
+            if (restoreBgm)
+            {
+                RestorePreviousBgmIfNeeded();
+            }
+            else
+            {
+                _previousBgmKey = SoundKey.None;
+                _hasCapturedPreviousBgm = false;
+                _storyModifiedBgm = false;
+            }
         }
 
         public void RequestAdvance()
@@ -159,11 +194,13 @@ namespace Scavenger.Story
 
             if (_isTyping)
             {
+                PlayUiSfx(advanceSfxKey);
                 _skipTypingRequested = true;
                 return;
             }
             if (_waitingForAdvance)
             {
+                PlayUiSfx(advanceSfxKey);
                 _advanceRequested = true;
             }
         }
@@ -199,6 +236,7 @@ namespace Scavenger.Story
                 SeedPriorLogEntries(script, startStepIndex);
                 if (preSnapshot.activeBgm != SoundKey.None)
                 {
+                    _storyModifiedBgm = true;
                     LaunchFireAndForgetAudio(TryPlayMusicAsync(preSnapshot.activeBgm, playbackCt));
                 }
             }
@@ -427,6 +465,10 @@ namespace Scavenger.Story
                     var slot = view.FindSlotByActorId(action.ResolveActorId());
                     if (slot != null)
                     {
+                        if (action.emoteType != StoryEmoteType.None)
+                        {
+                            PlayEmoteSfx(action.emoteType);
+                        }
                         await slot.PlayAnimAndEmoteAsync(action.animPreset, action.emoteType, action.duration, ct, action.expression);
                     }
                     break;
@@ -441,16 +483,22 @@ namespace Scavenger.Story
                         if (action.emoteType != StoryEmoteType.None)
                         {
                             slot.SetEmote(action.emoteType);
+                            PlayEmoteSfx(action.emoteType);
                         }
                     }
                     break;
                 }
 
                 case StoryActionType.PlayBgm:
+                    if (action.soundKey != SoundKey.None)
+                    {
+                        _storyModifiedBgm = true;
+                    }
                     await TryPlayMusicAsync(action.soundKey, ct);
                     break;
 
                 case StoryActionType.StopBgm:
+                    _storyModifiedBgm = true;
                     if (SoundManager.IsAudioEnabled && SoundManager.IsInitialized)
                     {
                         SoundManager.StopMusic(action.duration <= 0.01f);
@@ -493,6 +541,11 @@ namespace Scavenger.Story
                 focused: true,
                 action.emoteType,
                 action.expression);
+
+            if (action.emoteType != StoryEmoteType.None)
+            {
+                PlayEmoteSfx(action.emoteType);
+            }
 
             await slot.PlayEnterTransitionAsync(action.charTransition, targetPos, action.duration, ct);
         }
@@ -587,13 +640,45 @@ namespace Scavenger.Story
             {
                 float visible = 0f;
                 float speed = Mathf.Max(10f, charsPerSecond);
+                int interval = Mathf.Max(1, typewriterTickCharInterval);
+                int prevVisible = 0;
+                int audibleSinceLastTick = interval;
+
                 while (visible < totalChars && !_skipTypingRequested)
                 {
                     ct.ThrowIfCancellationRequested();
                     if (view == null || !view.IsLogOpen)
                     {
                         visible += Time.deltaTime * speed;
-                        bodyText.maxVisibleCharacters = Mathf.Clamp(Mathf.FloorToInt(visible), 0, totalChars);
+                        int nextVisible = Mathf.Clamp(Mathf.FloorToInt(visible), 0, totalChars);
+                        bodyText.maxVisibleCharacters = nextVisible;
+
+                        if (nextVisible > prevVisible)
+                        {
+                            TMP_CharacterInfo[] charInfos = bodyText.textInfo.characterInfo;
+                            int maxInfo = charInfos != null ? Mathf.Min(nextVisible, charInfos.Length) : 0;
+                            bool playedTickThisFrame = false;
+                            for (int c = prevVisible; c < maxInfo; c++)
+                            {
+                                char ch = charInfos[c].character;
+                                if (!char.IsWhiteSpace(ch)
+                                    && ch != '.' && ch != ',' && ch != '…'
+                                    && ch != '!' && ch != '?' && ch != '-' && ch != '~')
+                                {
+                                    audibleSinceLastTick++;
+                                    if (audibleSinceLastTick >= interval)
+                                    {
+                                        audibleSinceLastTick = 0;
+                                        if (!playedTickThisFrame)
+                                        {
+                                            PlayUiSfx(typewriterTickSfxKey);
+                                            playedTickThisFrame = true;
+                                        }
+                                    }
+                                }
+                            }
+                            prevVisible = nextVisible;
+                        }
                     }
                     await Awaitable.NextFrameAsync(ct);
                 }
@@ -627,6 +712,64 @@ namespace Scavenger.Story
             var callback = _onCompleted;
             _onCompleted = null;
             callback?.Invoke(wasSkipped);
+        }
+
+        private void RestorePreviousBgmIfNeeded()
+        {
+            bool captured = _hasCapturedPreviousBgm;
+            bool modified = _storyModifiedBgm;
+            SoundKey restoreKey = _previousBgmKey;
+
+            _hasCapturedPreviousBgm = false;
+            _storyModifiedBgm = false;
+            _previousBgmKey = SoundKey.None;
+
+            if (!captured || !modified || !SoundManager.IsAudioEnabled || !SoundManager.IsInitialized)
+            {
+                return;
+            }
+
+            if (!gameObject.scene.IsValid() || !gameObject.scene.isLoaded)
+            {
+                return;
+            }
+
+            if (restoreKey != SoundKey.None)
+            {
+                SoundManager.PlayMusic(restoreKey);
+            }
+            else
+            {
+                SoundManager.StopMusic(immediately: false);
+            }
+        }
+
+        private void PlayEmoteSfx(StoryEmoteType emote)
+        {
+            if (!playDefaultEmoteSfx || emote == StoryEmoteType.None) return;
+            SoundKey key = emote switch
+            {
+                StoryEmoteType.Exclamation => SoundKey.StoryEmoteExclamation,
+                StoryEmoteType.Question => SoundKey.StoryEmoteQuestion,
+                StoryEmoteType.Sweat => SoundKey.StoryEmoteSweat,
+                StoryEmoteType.Anger => SoundKey.StoryEmoteAnger,
+                StoryEmoteType.Heart => SoundKey.StoryEmoteHeart,
+                _ => SoundKey.None
+            };
+            PlayUiSfx(key);
+        }
+
+        private static void PlayUiSfx(SoundKey key)
+        {
+            if (key == SoundKey.None || !SoundManager.IsAudioEnabled) return;
+            SoundManager.Play(key);
+        }
+
+        private static async Awaitable EnsureAudioInitializedAsync(CancellationToken ct)
+        {
+            if (!SoundManager.IsAudioEnabled || SoundManager.IsInitialized) return;
+            await SoundManager.InitializeAsync();
+            ct.ThrowIfCancellationRequested();
         }
 
         private static async void LaunchFireAndForgetAudio(Awaitable audioTask)

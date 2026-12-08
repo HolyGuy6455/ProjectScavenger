@@ -177,6 +177,7 @@ public class DataConverterEditor : EditorWindow
             System.IO.File.Copy(clientJsonPath + "Level.json", serverResourcesPath + "Level.json", true);
             System.IO.File.Copy(clientJsonPath + "Quest.json", serverResourcesPath + "Quest.json", true);
             System.IO.File.Copy(clientJsonPath + "Story.json", serverResourcesPath + "Story.json", true);
+            System.IO.File.Copy(clientJsonPath + "Stage.json", serverResourcesPath + "Stage.json", true);
             System.IO.File.Copy(clientJsonPath + "Shop.json", serverResourcesPath + "Shop.json", true);
 
             Debug.Log($"[DataConverter] Master data successfully copied to server: {serverResourcesPath}");

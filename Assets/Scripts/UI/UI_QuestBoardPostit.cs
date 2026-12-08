@@ -210,12 +210,18 @@ namespace Scavenger.UI
             }
             else
             {
-                // 목표 미달성
-                if (goObject != null) goObject.SetActive(true);
-                if (goButton != null)
+                // 목표 미달성 (바로가기 정보가 있을 때만 버튼 표시)
+                bool hasShortcut = _masterData != null
+                    && !string.IsNullOrWhiteSpace(_masterData.Shortcut)
+                    && _masterData.Shortcut != "_";
+                if (hasShortcut && goObject != null)
                 {
-                    goButton.onClick.RemoveAllListeners();  
-                    goButton.onClick.AddListener(OnClickGo);
+                    goObject.SetActive(true);
+                    if (goButton != null)
+                    {
+                        goButton.onClick.RemoveAllListeners();
+                        goButton.onClick.AddListener(OnClickGo);
+                    }
                 }
             }
 
