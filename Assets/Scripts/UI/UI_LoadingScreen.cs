@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
+using System.Threading.Tasks;
 using Scavenger.Audio;
 using Scavenger.Core;
 using Unity.Netcode;
@@ -57,6 +58,8 @@ namespace Scavenger.UI
         private float targetProgress;
         private float displayedProgress;
         private bool hasError;
+        private DefaultConfirmPopup _failConfirmPopup;
+        private TaskCompletionSource<bool> _pendingFailConfirmation;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStaticState()
@@ -175,8 +178,16 @@ namespace Scavenger.UI
                 progressFillTip.SetActive(!hasError && clamped > 0.02f);
         }
 
+        private void OnDisable()
+        {
+            _pendingFailConfirmation?.TrySetCanceled();
+        }
+
         private void OnDestroy()
         {
+            _pendingFailConfirmation?.TrySetCanceled();
+            _pendingFailConfirmation = null;
+            if (_failConfirmPopup != null) Destroy(_failConfirmPopup.gameObject);
             CancelAndDisposeCts(ref _flowCts);
             ReleasePlayerInput();
         }
@@ -299,7 +310,7 @@ namespace Scavenger.UI
             }
 
             int attempts = 0;
-            const int maxAttempts = 20; // 시도당 15초, 최대 약 5분
+            const int maxAttempts = 4; // 시도당 10초, 최대 약 40초
 
             while (attempts < maxAttempts)
             {
@@ -356,7 +367,7 @@ namespace Scavenger.UI
                 }
 
                 // 접속 결과 대기
-                float waitTime = 15f; // 인터넷 환경에서는 씬 동기화에 수 초가 걸릴 수 있으므로 넉넉히 15초 대기
+                float waitTime = 10f; // 인터넷 환경에서는 씬 동기화에 수 초가 걸릴 수 있으므로 10초 대기
                 while (waitTime > 0f)
                 {
                     if (NetworkManager.Singleton.IsConnectedClient)
@@ -636,8 +647,77 @@ namespace Scavenger.UI
             ApplyVisuals();
             SetNotice("연결에 실패했습니다 · 로비로 복귀합니다");
             Debug.LogError($"[LoadingScreen] {message}");
-            await WaitForSecondsRealtimeAsync(3f, ct);
+
+            if (NetworkManager.Singleton != null && (NetworkManager.Singleton.IsClient || NetworkManager.Singleton.IsServer))
+            {
+                NetworkManager.Singleton.Shutdown();
+            }
+
+            Scavenger.Network.NetworkPartyManager.Instance?.ClearCurrentMatchId();
+
+            bool showedPopup = await WaitForFailConfirmPopupAsync(ct);
+            if (!showedPopup)
+            {
+                await WaitForSecondsRealtimeAsync(3f, ct);
+            }
+
             await CleanupAndLoadSceneAsync("OutgameScene", ct);
+        }
+
+        private async Task<bool> WaitForFailConfirmPopupAsync(CancellationToken ct)
+        {
+            var rootCanvas = GetComponentInParent<Canvas>()?.rootCanvas;
+            var prefab = Resources.Load<GameObject>("UIPrefabs/Popups/DefaultConfirmPopup");
+            var template = prefab != null ? prefab.GetComponent<DefaultConfirmPopup>() : null;
+            if (rootCanvas == null || template == null)
+            {
+                return false;
+            }
+
+            if (_failConfirmPopup == null)
+            {
+                _failConfirmPopup = Instantiate(template, rootCanvas.transform, false);
+                if (_failConfirmPopup.transform is RectTransform rect)
+                {
+                    rect.anchoredPosition = Vector2.zero;
+                    rect.localScale = Vector3.one;
+                }
+                _failConfirmPopup.SetStandaloneMode(true);
+            }
+
+            var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _pendingFailConfirmation = tcs;
+
+            string title = LocalizationManager.HasKey("UI_LOADING_CONNECT_FAIL_TITLE")
+                ? LocalizationManager.Get("UI_LOADING_CONNECT_FAIL_TITLE")
+                : "연결 실패";
+            string desc = LocalizationManager.HasKey("UI_LOADING_CONNECT_FAIL_DESC")
+                ? LocalizationManager.Get("UI_LOADING_CONNECT_FAIL_DESC")
+                : "게임 서버에 연결할 수 없습니다.\n로비로 복귀합니다.";
+
+            _failConfirmPopup.transform.SetAsLastSibling();
+            _failConfirmPopup.Open(
+                title,
+                () => tcs.TrySetResult(true),
+                description: desc,
+                showCancelButton: false);
+
+            using (ct.Register(() => tcs.TrySetCanceled(ct)))
+            {
+                try
+                {
+                    await tcs.Task;
+                }
+                finally
+                {
+                    if (ReferenceEquals(_pendingFailConfirmation, tcs))
+                    {
+                        _pendingFailConfirmation = null;
+                    }
+                }
+            }
+
+            return true;
         }
 
         private async Awaitable CleanupAndLoadSceneAsync(string targetSceneName, CancellationToken ct)
