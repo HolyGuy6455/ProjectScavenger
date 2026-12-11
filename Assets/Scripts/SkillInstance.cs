@@ -85,23 +85,41 @@ public class SkillInstance
         return null;
     }
 
-    public void Use(CharacterState state, Shooter shooter)
+    public bool CanUse(CharacterState state, Shooter shooter)
     {
         var data = Data;
-        if (data == null || data.activeType == SkillActiveType.Passive) return;
+        if (data == null || data.activeType == SkillActiveType.Passive) return false;
+        if (currentCooldown > 0f && data.activeType != SkillActiveType.Toggle) return false;
+
+        bool isTurningOffToggle = data.activeType == SkillActiveType.Toggle && isToggledOn;
+        if (!isTurningOffToggle)
+        {
+            if (remainAmount <= 0) return false;
+            if (!HasEnoughThirst(state, shooter)) return false;
+            if (data.func != 0 && !CanExecuteSkillFunc(data.func, shooter)) return false;
+        }
+
+        if (data.activeType == SkillActiveType.Continuous && isContinuousRunning) return false;
+        return true;
+    }
+
+    public bool Use(CharacterState state, Shooter shooter)
+    {
+        var data = Data;
+        if (data == null || data.activeType == SkillActiveType.Passive) return false;
 
         // 준비 버튼의 재입력은 비용이나 실행 함수 없이 취소만 처리합니다.
         var aim = shooter != null ? shooter.GetComponent<SkillAimController>() : null;
         if (data.activeType == SkillActiveType.Aim && aim != null && aim.IsPreparedSkill(this))
         {
             aim.CancelPreparation();
-            return;
+            return false;
         }
 
         if (currentCooldown > 0f && data.activeType != SkillActiveType.Toggle) 
         {
             Debug.Log($"[SkillInstance] 쿨타임 중입니다: {currentCooldown:F1}초 남음");
-            return;
+            return false;
         }
 
         bool isTurningOffToggle = (data.activeType == SkillActiveType.Toggle && isToggledOn);
@@ -110,67 +128,63 @@ public class SkillInstance
             if (remainAmount <= 0)
             {
                 Debug.Log($"[SkillInstance] 스킬 사용 횟수/탄창이 부족합니다.");
-                return;
+                return false;
             }
 
             if (!HasEnoughThirst(state, shooter))
             {
                 Debug.Log($"[SkillInstance] 목마름이 부족하여 스킬을 사용할 수 없습니다.");
-                return;
+                return false;
             }
 
             if (data.func != 0 && !CanExecuteSkillFunc(data.func, shooter))
             {
                 Debug.Log($"[SkillInstance] 스킬 실행 조건을 만족하지 않습니다.");
-                return;
+                return false;
             }
         }
 
         switch (data.activeType)
         {
             case SkillActiveType.Aim:
-                if (aim != null) aim.Prepare(this, state);
-                return; // 비용과 쿨타임은 조준을 확정했을 때만 적용합니다.
+                return aim != null && aim.Prepare(this, state); // 비용과 쿨타임은 조준을 확정했을 때만 적용합니다.
             case SkillActiveType.Instant:
-                if (!ExecuteSkillBeginFunc(data.func, shooter, data.funcValue)) return;
+                if (!ExecuteSkillBeginFunc(data.func, shooter, data.funcValue)) return false;
                 if (data.func != 5 || data.remainCostType != RemainCostType.Ammo)
                     ReduceRemain(shooter);
                 isInstantOffExecuted = false;
                 currentCooldown = data.cooltime;
                 break;
             case SkillActiveType.Charge:
+                if (!ExecuteSkillBeginFunc(data.func, shooter, data.funcValue)) return false;
                 isCharging = true;
-                ExecuteSkillBeginFunc(data.func, shooter, data.funcValue);
                 ReduceRemain(shooter);
                 break;
             case SkillActiveType.Toggle:
-                isToggledOn = !isToggledOn;
-                if (isToggledOn)
+                if (!isToggledOn)
                 {
-                    ExecuteSkillBeginFunc(data.func, shooter, data.funcValue);
+                    if (!ExecuteSkillBeginFunc(data.func, shooter, data.funcValue)) return false;
+                    isToggledOn = true;
                     ReduceRemain(shooter);
                 }
                 else
                 {
+                    isToggledOn = false;
                     ExecuteSkillFinishFunc(data.func, shooter, data.funcValue);
                 }
                 currentCooldown = data.cooltime;
                 break;
             case SkillActiveType.Continuous:
-                if (!isContinuousRunning)
-                {
-                    if (CanExecuteSkillFunc(data.func, shooter))
-                    {
-                        // The first shell includes the opening pose; ammunition is committed at Finish.
-                        if (data.func == 6 && !ExecuteSkillBeginFunc(data.func, shooter, data.funcValue)) return;
-                        continuousReloadInsertedAny = false;
-                        isContinuousRunning = true;
-                        continuousTimer = data.func == 6 ? 0f : data.duration;
-                    }
-                }
+                if (isContinuousRunning || !CanExecuteSkillFunc(data.func, shooter))
+                    return false;
+                // The first shell includes the opening pose; ammunition is committed at Finish.
+                if (data.func == 6 && !ExecuteSkillBeginFunc(data.func, shooter, data.funcValue)) return false;
+                continuousReloadInsertedAny = false;
+                isContinuousRunning = true;
+                continuousTimer = data.func == 6 ? 0f : data.duration;
                 break;
             default:
-                ExecuteSkillBeginFunc(data.func, shooter, data.funcValue);
+                if (!ExecuteSkillBeginFunc(data.func, shooter, data.funcValue)) return false;
                 ReduceRemain(shooter);
                 currentCooldown = data.cooltime;
                 break;
@@ -180,6 +194,8 @@ public class SkillInstance
         {
             ConsumeThirst(state, shooter, data.thirst);
         }
+
+        return true;
     }
 
     public void ReleaseUse(Shooter shooter)
@@ -550,7 +566,13 @@ public class SkillInstance
                 }
                 break;
             case RemainCostType.Infinity:
+                break;
             case RemainCostType.None:
+                if (data.func == 1 && data.remain > 0)
+                {
+                    Debug.LogWarning($"[SkillInstance] 궁극기 SkillData {data.id}의 remainCostType이 None(0)입니다. 안전장치로 1회 차감합니다.");
+                    remainAmount -= 1;
+                }
                 break;
         }
 

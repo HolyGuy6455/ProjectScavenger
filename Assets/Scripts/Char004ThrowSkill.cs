@@ -194,6 +194,7 @@ public sealed class Char004ThrowSkill : BaseCharacterSkill, ICharacterControlOve
             activeSkillId = data.id;
             // Keep the ready pose while awaiting acceptance, then begin the gesture and its cost together.
             aim.ConfirmExecution();
+            Scavenger.Audio.SoundManager.PlayAt(Scavenger.Audio.SoundKey.ThrowWhoosh, Player.transform.position);
             return;
         }
         if (IsPlayerUnavailable) return;
@@ -202,6 +203,8 @@ public sealed class Char004ThrowSkill : BaseCharacterSkill, ICharacterControlOve
         if (!ValidateSkillData(data) || prefab == null || animation == null
             || !animation.ShowAim(prefab.gameObject) || !animation.TryPlay(ThrowDuration(data)))
             Debug.LogError("[Char004ThrowSkill] Cannot play the remote character's throwing animation.", this);
+        else
+            Scavenger.Audio.SoundManager.PlayAt(Scavenger.Audio.SoundKey.ThrowWhoosh, Player.transform.position);
     }
 
     public override void OnClientRejected(SkillData data)

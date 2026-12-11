@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using Scavenger.Audio;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -68,6 +69,7 @@ public sealed class Char007MotorcycleUltimate : BaseUltimateSkill, ICharacterCon
 
     private bool _isDeferringDeath;
     private Action _pendingDeathCallback;
+    private SoundHandle _engineLoopHandle;
 
     private readonly List<(Collider playerCol, Collider otherCol, float restoreTime)> _ignoredCollisions =
         new List<(Collider, Collider, float)>();
@@ -109,6 +111,8 @@ public sealed class Char007MotorcycleUltimate : BaseUltimateSkill, ICharacterCon
         _ownerPlayer = GetComponentInParent<PlayerController>();
         _ownerHealth = _ownerPlayer != null ? _ownerPlayer.GetComponent<Health>() : GetComponentInParent<Health>();
         _presenter = CharacterAnimationPresenter.GetOrCreate(gameObject);
+
+        SoundManager.PlayAt(SoundKey.MotorcycleStart, _ownerPlayer != null ? _ownerPlayer.transform.position : transform.position);
 
         if (!isOwner)
         {
@@ -248,10 +252,16 @@ public sealed class Char007MotorcycleUltimate : BaseUltimateSkill, ICharacterCon
             _playbackToken = _presenter.PlayFullBody(FallbackRideStateName);
         }
         _ownerPlayer.BroadcastCharacterFullBodyState(stateToPlay);
+        if (_engineLoopHandle == null || !_engineLoopHandle.IsValid)
+        {
+            _engineLoopHandle = SoundManager.PlayLoopAttached(SoundKey.MotorcycleLoop, _ownerPlayer != null ? _ownerPlayer.transform : transform);
+        }
     }
 
     private void EnterCrashingPhase(Vector3 surfaceNormal)
     {
+        StopEngineLoop();
+        SoundManager.PlayAt(SoundKey.MotorcycleCrash, _ownerPlayer != null ? _ownerPlayer.transform.position : transform.position);
         _phase = RidePhase.Crashing;
         _phaseElapsed = 0f;
         _currentSteer = 0f;
@@ -266,6 +276,7 @@ public sealed class Char007MotorcycleUltimate : BaseUltimateSkill, ICharacterCon
 
     private void EnterEndingPhase(bool forDeath)
     {
+        StopEngineLoop();
         _phase = RidePhase.Ending;
         _phaseElapsed = 0f;
         _currentSteer = 0f;
@@ -283,6 +294,7 @@ public sealed class Char007MotorcycleUltimate : BaseUltimateSkill, ICharacterCon
 
     private void CompleteSequence()
     {
+        StopEngineLoop();
         RestoreAllIgnoredCollisions();
         if (_ownerHealth != null) _ownerHealth.SetInvincible(this, false);
 
@@ -314,6 +326,7 @@ public sealed class Char007MotorcycleUltimate : BaseUltimateSkill, ICharacterCon
 
     private void AbortAll(bool restoreLocomotion)
     {
+        StopEngineLoop();
         if (_sequenceRoutine != null)
         {
             StopCoroutine(_sequenceRoutine);
@@ -340,6 +353,12 @@ public sealed class Char007MotorcycleUltimate : BaseUltimateSkill, ICharacterCon
         _phase = RidePhase.None;
     }
 
+    private void StopEngineLoop()
+    {
+        _engineLoopHandle?.Stop();
+        _engineLoopHandle = null;
+    }
+
     public bool TryOverrideMovement(
         PlayerController player,
         Rigidbody rb,
@@ -362,7 +381,11 @@ public sealed class Char007MotorcycleUltimate : BaseUltimateSkill, ICharacterCon
             float targetSteer = ResolveSteerInput(forward, rawMoveInput);
             _currentSteer = Mathf.MoveTowards(_currentSteer, targetSteer, steerBlendSpeed * fixedDeltaTime);
 
-            rb.MovePosition(rb.position + forward * (_rideSpeed * fixedDeltaTime));
+            if (player.MoveWithCollision(forward * (_rideSpeed * fixedDeltaTime), out RaycastHit wallHit)
+                && wallHit.collider != null)
+            {
+                HandleSurfaceImpact(player, wallHit.collider, wallHit.point, wallHit.normal);
+            }
             worldMoveDirection = forward;
             animInput = new Vector2(_currentSteer, 1f);
             return true;
@@ -374,7 +397,11 @@ public sealed class Char007MotorcycleUltimate : BaseUltimateSkill, ICharacterCon
             if (_phaseElapsed < crashBounceDuration && _crashSurfaceNormal.sqrMagnitude > 0.001f)
             {
                 float t = 1f - (_phaseElapsed / crashBounceDuration);
-                rb.MovePosition(rb.position + _crashSurfaceNormal * (crashBounceSpeed * t * fixedDeltaTime));
+                player.MoveWithCollision(_crashSurfaceNormal * (crashBounceSpeed * t * fixedDeltaTime));
+            }
+            else
+            {
+                PlayerCollisionMover.ZeroHorizontalVelocity(rb);
             }
             animInput = Vector2.zero;
             return true;
@@ -382,6 +409,7 @@ public sealed class Char007MotorcycleUltimate : BaseUltimateSkill, ICharacterCon
 
         if (_phase == RidePhase.Ending)
         {
+            PlayerCollisionMover.ZeroHorizontalVelocity(rb);
             animInput = Vector2.zero;
             return true;
         }
@@ -463,17 +491,22 @@ public sealed class Char007MotorcycleUltimate : BaseUltimateSkill, ICharacterCon
     {
         if (_phase != RidePhase.Riding || collision == null || collision.contactCount == 0) return;
 
-        Collider hitCollider = collision.collider;
-        if (hitCollider == null || hitCollider.isTrigger || hitCollider.transform.root == player.transform.root)
+        ContactPoint contact = collision.GetContact(0);
+        HandleSurfaceImpact(player, collision.collider, contact.point, contact.normal);
+    }
+
+    private void HandleSurfaceImpact(PlayerController player, Collider hitCollider, Vector3 contactPoint, Vector3 contactNormal)
+    {
+        if (_phase != RidePhase.Riding || player == null || hitCollider == null || hitCollider.isTrigger
+            || hitCollider.transform.root == player.transform.root)
         {
             return;
         }
 
-        ContactPoint contact = collision.GetContact(0);
         // 바닥/경사면 충돌 무시
-        if (Mathf.Abs(contact.normal.y) > 0.65f) return;
+        if (Mathf.Abs(contactNormal.y) > 0.65f) return;
 
-        Vector3 surfaceNormal = contact.normal;
+        Vector3 surfaceNormal = contactNormal;
         surfaceNormal.y = 0f;
         if (surfaceNormal.sqrMagnitude < 0.0001f)
         {
@@ -525,8 +558,8 @@ public sealed class Char007MotorcycleUltimate : BaseUltimateSkill, ICharacterCon
                     player.RequestRamHit(
                         enemy.NetworkObject,
                         _collisionDamage,
-                        contact.point,
-                        contact.normal,
+                        contactPoint,
+                        contactNormal,
                         hitSourceKey,
                         targetHitCooldown,
                         pushDir,
@@ -547,8 +580,8 @@ public sealed class Char007MotorcycleUltimate : BaseUltimateSkill, ICharacterCon
                 player.RequestRamHit(
                     enemy.NetworkObject,
                     _collisionDamage,
-                    contact.point,
-                    contact.normal,
+                    contactPoint,
+                    contactNormal,
                     hitSourceKey,
                     targetHitCooldown,
                     knockDir,
@@ -579,8 +612,8 @@ public sealed class Char007MotorcycleUltimate : BaseUltimateSkill, ICharacterCon
             player.RequestRamHit(
                 netObj,
                 _collisionDamage,
-                contact.point,
-                contact.normal,
+                contactPoint,
+                contactNormal,
                 hitSourceKey,
                 targetHitCooldown,
                 Vector3.zero,

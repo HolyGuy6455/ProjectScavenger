@@ -79,6 +79,7 @@ public class AIBrainStimulusLinker : MonoBehaviour
         if (type == AIStimulusType.Noise && IsDeafened) return false;
         if (!isActiveAndEnabled || _brain == null || !_brain.IsServer) return false;
         if (_health != null && (_health.IsDead || _health.CurrentHealth <= 0f)) return false;
+        if (source != null && BTActionLogic.IsDeadTarget(source)) return false;
 
         var pending = _brain.GetVariable<BTSharedBoolean>(pendingBoolKey);
         if (pending == null) return false;

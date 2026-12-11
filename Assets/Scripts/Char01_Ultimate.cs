@@ -1,8 +1,10 @@
 using UnityEngine;
 
-/// <summary>char001 궁극기(100% 오렌지 주스!). 시네마틱 종료 시 본인 슬롯에 이속·쿨감·목마름 경감 버프를 부여합니다.</summary>
+/// <summary>char001 궁극기(100% 오렌지 주스!). 시네마틱 종료 시 목마름을 즉시 회복하고 본인 슬롯에 이속·쿨감·목마름 경감 버프를 부여합니다.</summary>
 public class Char01_Ultimate : BaseUltimateSkill
 {
+    private const int BuffSlotCount = 3;
+
     [Header("Char01 Specific Settings")]
     [SerializeField] private ParticleSystem ultimateEffect;
 
@@ -38,12 +40,22 @@ public class Char01_Ultimate : BaseUltimateSkill
         }
 
         _pendingBuffGrant = false;
-        foreach (float rawBuffId in data.funcValue)
+        int buffCount = Mathf.Min(BuffSlotCount, data.funcValue.Length);
+        for (int i = 0; i < buffCount; i++)
         {
-            int buffId = Mathf.RoundToInt(rawBuffId);
+            int buffId = Mathf.RoundToInt(data.funcValue[i]);
             if (buffId > 0)
             {
                 buffs.AddSlotBuff(slotIndex, buffId, data.duration);
+            }
+        }
+
+        if (data.funcValue.Length > BuffSlotCount)
+        {
+            float thirstRestore = data.funcValue[BuffSlotCount];
+            if (!float.IsNaN(thirstRestore) && !float.IsInfinity(thirstRestore) && thirstRestore > 0f)
+            {
+                player.ModifyCharacterSurvivalStats(data.charId, 0f, thirstRestore);
             }
         }
     }

@@ -10,9 +10,22 @@ public class ObstacleController : NetworkBehaviour, ILootTableProvider
     [SerializeField] private SoundKey breakSoundKey = SoundKey.DestructibleDoorBreak;
     [SerializeField, Min(0.2f)] private float deathDespawnDelay = 1.25f;
 
+    [Header("Combat & Placement")]
+    [SerializeField] private bool passThroughPlayerBullets;
+    [SerializeField, Min(1f)] private float dropGravity = 28f;
+
     private ObstacleData myData;
     private Health _health;
     private bool _isBroken;
+    private readonly NetworkVariable<bool> _hasDropTarget = new NetworkVariable<bool>(
+        false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+    private readonly NetworkVariable<float> _dropTargetY = new NetworkVariable<float>(
+        0f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+    private bool _hasPendingDrop;
+    private float _pendingDropTargetY;
+    private float _dropVelocity;
+
+    public bool PassThroughPlayerBullets => passThroughPlayerBullets;
 
     private void Awake()
     {
@@ -59,9 +72,50 @@ public class ObstacleController : NetworkBehaviour, ILootTableProvider
         }
     }
 
+    public void ConfigureGroundDrop(float targetGroundY)
+    {
+        _hasPendingDrop = true;
+        _pendingDropTargetY = targetGroundY;
+        _dropVelocity = 0f;
+
+        if (IsServer && IsSpawned)
+        {
+            _dropTargetY.Value = targetGroundY;
+            _hasDropTarget.Value = true;
+            _hasPendingDrop = false;
+        }
+    }
+
+    private void Update()
+    {
+        if (_isBroken || !_hasDropTarget.Value) return;
+
+        float targetY = _dropTargetY.Value;
+        Vector3 pos = transform.position;
+        if (pos.y > targetY + 0.001f)
+        {
+            _dropVelocity += dropGravity * Time.deltaTime;
+            pos.y = Mathf.Max(targetY, pos.y - _dropVelocity * Time.deltaTime);
+            transform.position = pos;
+        }
+        else if (pos.y > targetY)
+        {
+            pos.y = targetY;
+            transform.position = pos;
+            _dropVelocity = 0f;
+        }
+    }
+
     public override void OnNetworkSpawn()
     {
         if (!IsServer) return;
+
+        if (_hasPendingDrop)
+        {
+            _dropTargetY.Value = _pendingDropTargetY;
+            _hasDropTarget.Value = true;
+            _hasPendingDrop = false;
+        }
 
         // 자신의 프리팹 이름을 기반으로 DataManager에서 데이터를 검색합니다.
         // 유니티 인스턴스화 시 붙는 " (Clone)" 등을 제거합니다.

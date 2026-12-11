@@ -1,3 +1,4 @@
+using Scavenger.Audio;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -47,6 +48,8 @@ public sealed class Char002SandbagUltimate : BaseUltimateSkill
         if (!IsPresentationPlaying || index < 0 || index >= 3) return;
         // Animator가 재질과 Transform을 계속 평가해도 연출용 메쉬가 다시 보이지 않습니다.
         animatedSandbags[index].forceRenderingOff = true;
+        Vector3 pos = animatedSandbags[index] != null ? animatedSandbags[index].transform.position : transform.position;
+        SoundManager.PlayAt(SoundKey.SandbagDeploy, pos);
         TriggerAnimationEvent(index);
     }
 
@@ -68,8 +71,46 @@ public sealed class Char002SandbagUltimate : BaseUltimateSkill
         var point = placementPoints[eventId];
         var obstacle = Instantiate(sandbagPrefab, point.position, point.rotation);
         obstacle.transform.localScale = Vector3.Scale(sandbagPrefab.transform.localScale, point.lossyScale);
+        if (TryResolveTerrainGroundY(point.position, out float groundY) && point.position.y - groundY > 0.02f)
+        {
+            obstacle.GetComponent<ObstacleController>()?.ConfigureGroundDrop(groundY);
+        }
         obstacle.Spawn(true);
         obstacle.GetComponent<Health>().SetHealth(data.funcValue[0], data.funcValue[0]);
+    }
+
+    private static bool TryResolveTerrainGroundY(Vector3 spawnPosition, out float groundY)
+    {
+        Vector3 rayOrigin = new Vector3(spawnPosition.x, spawnPosition.y + 0.5f, spawnPosition.z);
+        RaycastHit[] hits = Physics.RaycastAll(rayOrigin, Vector3.down, 30f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+
+        bool found = false;
+        float bestY = float.NegativeInfinity;
+        int waterLayer = LayerMask.NameToLayer("Water");
+
+        for (int i = 0; i < hits.Length; i++)
+        {
+            RaycastHit hit = hits[i];
+            Collider col = hit.collider;
+            if (col == null || col.isTrigger) continue;
+            if (hit.normal.y < 0.5f) continue;
+            if (hit.point.y > spawnPosition.y + 0.35f) continue;
+            if (waterLayer >= 0 && col.gameObject.layer == waterLayer) continue;
+            if (col.GetComponentInParent<ObstacleController>() != null) continue;
+            if (col.GetComponentInParent<PlayerController>() != null) continue;
+            if (col.GetComponentInParent<EnemyController>() != null) continue;
+            if (col.GetComponentInParent<Bullet>() != null) continue;
+            if (col.GetComponentInParent<Scavenger.Environment.ObscurableCeiling>() != null) continue;
+
+            if (hit.point.y > bestY)
+            {
+                bestY = hit.point.y;
+                found = true;
+            }
+        }
+
+        groundY = found ? bestY : spawnPosition.y;
+        return found;
     }
 
     protected override void OnUltimateCinematicCancelledClient()

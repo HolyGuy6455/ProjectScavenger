@@ -15,20 +15,25 @@ internal sealed class EnemyAudioPresenter
 
     private readonly Transform _emitter;
     private readonly EnemyController _controller;
+    private readonly AIBrain _brain;
 
     private SoundHandle _skillLoopHandle;
     private SoundHandle _treadLoopHandle;
     private float _footstepTimer;
     private float _vocalTimer;
     private SoundKey _vocalKey;
+    private SoundKey _alertKey;
     private bool _isWorkerRobot;
     private bool _isProctor;
+    private bool _isSecurityRobot;
     private bool _identityResolved;
+    private AIAwarenessState _lastAwareness = AIAwarenessState.Unaware;
 
-    public EnemyAudioPresenter(Transform emitterTransform, EnemyController enemyController)
+    public EnemyAudioPresenter(Transform emitterTransform, EnemyController enemyController, AIBrain brain = null)
     {
         _emitter = emitterTransform;
         _controller = enemyController;
+        _brain = brain;
         Reset();
     }
 
@@ -38,9 +43,12 @@ internal sealed class EnemyAudioPresenter
         _footstepTimer = InitialFootstepDelay;
         _vocalTimer = UnityEngine.Random.Range(1.5f, 6.0f);
         _vocalKey = SoundKey.None;
+        _alertKey = SoundKey.None;
         _isWorkerRobot = false;
         _isProctor = false;
+        _isSecurityRobot = false;
         _identityResolved = false;
+        _lastAwareness = AIAwarenessState.Unaware;
     }
 
     public void StopAll()
@@ -78,7 +86,10 @@ internal sealed class EnemyAudioPresenter
             if (_footstepTimer <= 0f)
             {
                 _footstepTimer = _isProctor ? ProctorFootstepInterval : FootstepInterval;
-                SoundManager.PlayAt(_isProctor ? SoundKey.ProctorFootstep : SoundKey.Footstep, _emitter.position);
+                SoundKey footstepKey = _isProctor
+                    ? SoundKey.ProctorFootstep
+                    : (_isSecurityRobot ? SoundKey.SecurityRobotFootstep : SoundKey.Footstep);
+                SoundManager.PlayAt(footstepKey, _emitter.position);
             }
         }
         else
@@ -151,6 +162,18 @@ internal sealed class EnemyAudioPresenter
         }
     }
 
+    public void TickAwareness()
+    {
+        if (_emitter == null || _brain == null) return;
+        ResolveVocalKey(out _);
+        AIAwarenessState current = _brain.AwarenessState;
+        if (current == AIAwarenessState.Spotted && _lastAwareness != AIAwarenessState.Spotted && _alertKey != SoundKey.None)
+        {
+            SoundManager.PlayAt(_alertKey, _emitter.position);
+        }
+        _lastAwareness = current;
+    }
+
     private SoundKey ResolveVocalKey(out bool isWorkerRobot)
     {
         if (_identityResolved)
@@ -162,15 +185,17 @@ internal sealed class EnemyAudioPresenter
         EnemyData data = _controller != null ? _controller.GetEnemyData() : null;
         if (data != null)
         {
-            _vocalKey = MapVocalKey(data.prefabName, out _isWorkerRobot, out _isProctor);
+            _vocalKey = MapIdentity(data.prefabName, out _isWorkerRobot, out _isProctor, out _isSecurityRobot, out _alertKey);
             _identityResolved = true;
             isWorkerRobot = _isWorkerRobot;
             return _vocalKey;
         }
 
         string rawName = _controller != null ? _controller.gameObject.name : _emitter.name;
-        SoundKey fallbackKey = MapVocalKey(CleanObjectName(rawName), out isWorkerRobot, out bool isProctor);
+        SoundKey fallbackKey = MapIdentity(CleanObjectName(rawName), out isWorkerRobot, out bool isProctor, out bool isSecurityRobot, out SoundKey alertKey);
         _isProctor = isProctor;
+        _isSecurityRobot = isSecurityRobot;
+        _alertKey = alertKey;
         if (DataManager.Instance != null && DataManager.Instance.IsDataLoaded)
         {
             _vocalKey = fallbackKey;
@@ -188,10 +213,27 @@ internal sealed class EnemyAudioPresenter
         return spaceIndex > 0 ? trimmed.Substring(0, spaceIndex) : trimmed;
     }
 
-    private static SoundKey MapVocalKey(string enemyKey, out bool isWorkerRobot, out bool isProctor)
+    private static SoundKey MapIdentity(
+        string enemyKey,
+        out bool isWorkerRobot,
+        out bool isProctor,
+        out bool isSecurityRobot,
+        out SoundKey alertKey)
     {
         isWorkerRobot = !string.IsNullOrEmpty(enemyKey) && enemyKey.StartsWith("WorkerRobot", StringComparison.Ordinal);
         isProctor = string.Equals(enemyKey, "Proctor", StringComparison.Ordinal);
+        isSecurityRobot = !string.IsNullOrEmpty(enemyKey) && enemyKey.StartsWith("SecurityRobot", StringComparison.Ordinal);
+        bool isBossBrownie = !string.IsNullOrEmpty(enemyKey) && enemyKey.StartsWith("Boss_Brownie", StringComparison.Ordinal);
+
+        if (string.Equals(enemyKey, "Animal_Boar", StringComparison.Ordinal))
+            alertKey = SoundKey.BoarAlert;
+        else if (isSecurityRobot)
+            alertKey = SoundKey.SecurityRobotAlert;
+        else if (isBossBrownie)
+            alertKey = SoundKey.BossBrownieAlert;
+        else
+            alertKey = SoundKey.None;
+
         if (isWorkerRobot)
             return SoundKey.WorkerRobotChirp;
         if (isProctor)

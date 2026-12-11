@@ -24,6 +24,10 @@ public class BTActCopyPos : BTActionLogic
             Debug.LogError("[BTActCopyPos] Blackboard key is missing, target object is null, or out key is not Vector3.");
             return NodeState.FAILURE;
         }
+        if (IsDeadTarget(targetProp.value))
+        {
+            return NodeState.FAILURE;
+        }
 
         outPosProp.value = targetProp.value.transform.position;
         return NodeState.SUCCESS;

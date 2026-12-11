@@ -52,6 +52,8 @@ public class Bullet : NetworkBehaviour
     private float groggy = 0f;
     private SoundKey impactSoundKey = SoundKey.None;
     private float impactNoiseRadius;
+    private Vector3 initialSweepOrigin;
+    private bool needsInitialSweep;
 
     private static readonly List<Bullet> s_activeBullets = new List<Bullet>();
     public static IReadOnlyList<Bullet> ActiveBullets => s_activeBullets;
@@ -69,7 +71,7 @@ public class Bullet : NetworkBehaviour
         s_activeBullets.Remove(this);
     }
 
-    public void Initialize(Vector3 direction, GameObject shooter, BulletTarget target, AmmoData ammoData = null)
+    public void Initialize(Vector3 direction, GameObject shooter, BulletTarget target, AmmoData ammoData = null, Vector3? sweepOrigin = null)
     {
         impactSoundKey = ammoData != null ? ammoData.impactSoundKey : SoundKey.None;
         impactNoiseRadius = ammoData != null ? ammoData.impactNoiseRadius : 0f;
@@ -84,7 +86,9 @@ public class Bullet : NetworkBehaviour
         moveDirection = direction.normalized;
         attacker = shooter;
         targetType = target;
-        startPosition = transform.position;
+        initialSweepOrigin = sweepOrigin ?? transform.position;
+        needsInitialSweep = true;
+        startPosition = initialSweepOrigin;
         isParabola = false;
         isInitialized = true;
 
@@ -172,41 +176,116 @@ public class Bullet : NetworkBehaviour
         }
         else
         {
+            Vector3 currentPos = transform.position;
+            if (needsInitialSweep)
+            {
+                needsInitialSweep = false;
+                if (TryFindNearestHit(initialSweepOrigin, currentPos, out RaycastHit preHit))
+                {
+                    transform.position = preHit.point;
+                    HitTarget(preHit.collider, preHit.point, preHit.normal);
+                    if (!isInitialized) return;
+                }
+                else if (TryFindInitialOverlapHit(initialSweepOrigin, currentPos, out Collider overlapCol, out Vector3 overlapPoint, out Vector3 overlapNormal))
+                {
+                    transform.position = overlapPoint;
+                    HitTarget(overlapCol, overlapPoint, overlapNormal);
+                    if (!isInitialized) return;
+                }
+            }
+
             // 이번 프레임에서 이동할 거리
             float moveDistance = speed * Time.deltaTime;
+            Vector3 nextPos = currentPos + moveDirection * moveDistance;
 
             // 아군 뒤에 있는 적/벽도 같은 프레임에 찾도록 유효한 충돌 중 가장 가까운 것을 고릅니다.
-            var hits = Physics.RaycastAll(transform.position, moveDirection, moveDistance,
-                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-            RaycastHit nearest = default;
-            float nearestDistance = float.PositiveInfinity;
-            foreach (var hit in hits)
+            if (TryFindNearestHit(currentPos, nextPos, out RaycastHit hit))
             {
-                if (hit.distance >= nearestDistance || ShouldIgnore(hit.collider)) continue;
-                nearest = hit;
-                nearestDistance = hit.distance;
-            }
-            if (nearest.collider != null)
-            {
-                HitTarget(nearest.collider, nearest.point, nearest.normal);
+                HitTarget(hit.collider, hit.point, hit.normal);
                 if (!isInitialized) return;
             }
             
             // 실제 이동 처리
-            transform.position += moveDirection * moveDistance;
+            transform.position = nextPos;
         }
     }
 
-    private bool ShouldIgnore(Collider other)
+    private bool TryFindNearestHit(Vector3 from, Vector3 to, out RaycastHit nearest)
     {
-        if (other == null || other.isTrigger || other.transform.IsChildOf(transform)) return true;
+        nearest = default;
+        Vector3 delta = to - from;
+        float distance = delta.magnitude;
+        if (distance <= 0.0001f) return false;
+
+        var hits = Physics.RaycastAll(from, delta / distance, distance,
+            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        float nearestDistance = float.PositiveInfinity;
+        for (int i = 0; i < hits.Length; i++)
+        {
+            var hit = hits[i];
+            if (hit.distance >= nearestDistance || ShouldIgnore(hit.collider)) continue;
+            nearest = hit;
+            nearestDistance = hit.distance;
+        }
+
+        return nearest.collider != null;
+    }
+
+    private bool TryFindInitialOverlapHit(Vector3 from, Vector3 to, out Collider bestCollider, out Vector3 hitPoint, out Vector3 hitNormal)
+    {
+        bestCollider = null;
+        hitPoint = to;
+        hitNormal = -moveDirection;
+
+        Vector3 segment = to - from;
+        float segmentLength = segment.magnitude;
+        Collider[] overlaps = segmentLength > 0.05f
+            ? Physics.OverlapCapsule(from + (segment / segmentLength) * 0.05f, to, 0.02f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+            : Physics.OverlapCapsule(to + moveDirection * 0.05f, to + moveDirection * 0.05f, 0.03f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+
+        float bestDistSqr = float.PositiveInfinity;
+        for (int i = 0; i < overlaps.Length; i++)
+        {
+            Collider col = overlaps[i];
+            if (ShouldIgnore(col)) continue;
+
+            Vector3 closest = col.ClosestPointOnBounds(from);
+            float distSqr = (closest - from).sqrMagnitude;
+            if (distSqr < bestDistSqr)
+            {
+                bestDistSqr = distSqr;
+                bestCollider = col;
+                hitPoint = closest;
+            }
+        }
+
+        return bestCollider != null;
+    }
+
+    public static bool ShouldIgnoreCollider(Collider other, Transform bulletTransform, GameObject attacker, BulletTarget targetType, bool isParabola = false)
+    {
+        if (other == null || other.isTrigger) return true;
+        if (bulletTransform != null && other.transform.IsChildOf(bulletTransform)) return true;
+        int waterLayer = LayerMask.NameToLayer("Water");
+        if (waterLayer >= 0 && other.gameObject.layer == waterLayer) return true;
         if (attacker != null && other.transform.IsChildOf(attacker.transform)) return true;
         if (isParabola && ParabolicObstacleUtility.IsOverheadCeiling(other, Vector3.up)) return true;
 
         var health = other.GetComponentInParent<Health>();
         if (health != null && (health.IsDead || health.CurrentHealth <= 0f)) return true;
 
+        if (targetType == BulletTarget.Enemy)
+        {
+            var obstacle = other.GetComponentInParent<ObstacleController>();
+            if (obstacle != null && obstacle.PassThroughPlayerBullets) return true;
+        }
+
         return TryGetTarget(other.transform, out var actor) && actor != targetType;
+    }
+
+    private bool ShouldIgnore(Collider other)
+    {
+        return ShouldIgnoreCollider(other, transform, attacker, targetType, isParabola);
     }
 
     // 감지와 피격에서 같은 분류를 사용합니다. 태그가 없는 레거시 모델은 레이어로 판별합니다.

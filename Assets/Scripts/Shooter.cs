@@ -55,6 +55,7 @@ public class Shooter : NetworkBehaviour
     
     public event Action<int, int> OnAmmoChanged;
     public event Action<AmmoData> OnWeaponChanged;
+    public event Func<bool> EmptyAmmoShootAttempt;
     
     [SerializeField] private bool isReloading;
     public bool IsReloading => isReloading;
@@ -73,15 +74,18 @@ public class Shooter : NetworkBehaviour
     private Coroutine pendingPumpSoundRoutine;
 
     private const float EquipSyncTimeoutSeconds = 1.5f;
+    private const float ReloadSyncTimeoutSeconds = 1.5f;
     private bool _isApplyingServerEquip;
     private int _equipListSettledFrame = -10;
     private float _awaitingEquipUntil = -1f;
+    private float _awaitingReloadSyncUntil = -1f;
 
     private bool _hasStashedMagazine;
     private AmmoData _stashedWeaponData;
     private AmmoGroup[] _stashedChamber;
 
     public bool IsAwaitingEquipSync => !IsServer && Time.unscaledTime < _awaitingEquipUntil;
+    public bool IsAwaitingReloadSync => !IsServer && Time.unscaledTime < _awaitingReloadSyncUntil;
     public bool IsHandlingEquipListChange => _isApplyingServerEquip || _equipListSettledFrame == Time.frameCount || IsAwaitingEquipSync;
     public bool HasStashedMagazine => _hasStashedMagazine;
 
@@ -99,6 +103,7 @@ public class Shooter : NetworkBehaviour
     public override void OnNetworkSpawn()
     {
         _awaitingEquipUntil = -1f;
+        _awaitingReloadSyncUntil = -1f;
         _equipListSettledFrame = -10;
         if (IsServer && currentAmmoData != null)
         {
@@ -115,6 +120,7 @@ public class Shooter : NetworkBehaviour
         CancelPendingPumpSound();
         ClearStashedMagazineState();
         _awaitingEquipUntil = -1f;
+        _awaitingReloadSyncUntil = -1f;
         _equipListSettledFrame = -10;
         chamberAmmoQueue.OnListChanged -= HandleAmmoListChanged;
         isReloading = false;
@@ -129,6 +135,15 @@ public class Shooter : NetworkBehaviour
         {
             _awaitingEquipUntil = -1f;
             _equipListSettledFrame = Time.frameCount;
+        }
+
+        if (IsAwaitingReloadSync && CurrentAmmo > 0
+            && (changeEvent.Type == NetworkListEvent<AmmoGroup>.EventType.Add
+                || changeEvent.Type == NetworkListEvent<AmmoGroup>.EventType.Insert
+                || changeEvent.Type == NetworkListEvent<AmmoGroup>.EventType.Value
+                || changeEvent.Type == NetworkListEvent<AmmoGroup>.EventType.Full))
+        {
+            _awaitingReloadSyncUntil = -1f;
         }
 
         NotifyAmmoChanged();
@@ -360,6 +375,7 @@ public class Shooter : NetworkBehaviour
     {
         isReloading = false;
         isTriggerPulled = false;
+        _awaitingReloadSyncUntil = -1f;
         if (resetClientFireTime) clientLastFireTime = 0f;
         serverLastFireTime = 0f;
         currentSpread = 0f;
@@ -433,6 +449,15 @@ public class Shooter : NetworkBehaviour
     private float clientLastFireTime;
     private float serverLastFireTime;
 
+    private bool TryHandleEmptyAmmoShootAttempt()
+    {
+        if (!IsSpawned || !IsOwner || IsHandlingEquipListChange || IsAwaitingReloadSync || HasStashedMagazine)
+            return false;
+        if (playerController != null && playerController.IsInputLocked)
+            return false;
+        return EmptyAmmoShootAttempt != null && EmptyAmmoShootAttempt.Invoke();
+    }
+
     /// <summary>
     /// 단발 사격을 시도하거나 수동으로 한 발씩 발사할 때 호출합니다.
     /// 서버에서는 발사 성공 여부, 클라이언트에서는 발사 요청 수락 여부를 반환합니다.
@@ -442,9 +467,18 @@ public class Shooter : NetworkBehaviour
         if (!IsSpawned || !IsOwner) return false; // 발사 요청은 소유자(Owner)만 할 수 있습니다.
         if (playerController != null && playerController.IsInputLocked) return false;
 
-        if (currentAmmoData == null || isReloading || CurrentAmmo <= 0) return false;
+        if (currentAmmoData == null || isReloading) return false;
         if (Time.time - clientLastFireTime < currentAmmoData.fireRate) return false;
         if (IsServer && Time.time - serverLastFireTime < currentAmmoData.fireRate) return false;
+
+        if (CurrentAmmo <= 0)
+        {
+            if (TryHandleEmptyAmmoShootAttempt())
+            {
+                isTriggerPulled = false;
+            }
+            return false;
+        }
 
         // 로컬 쿨타임 갱신 (클라이언트 측에서 쿨타임을 관리하여 연속 요청 방지)
         clientLastFireTime = Time.time;
@@ -526,11 +560,12 @@ public class Shooter : NetworkBehaviour
             impactNoiseRadius = baseData != null ? baseData.impactNoiseRadius : 0f
         };
 
-        Vector3 spawnPosition = firePoint != null ? firePoint.position : transform.position;
+        Vector3 rawSpawnPosition = firePoint != null ? firePoint.position : transform.position;
+        Vector3 spawnPosition = ResolveSafeSpawnPosition(rawSpawnPosition, direction, false, out Vector3 sweepOrigin);
         Quaternion spawnRotation = Quaternion.LookRotation(direction);
         Bullet newBullet = Instantiate(bulletPrefab, spawnPosition, spawnRotation);
         newBullet.GetComponent<NetworkObject>()?.Spawn();
-        newBullet.Initialize(direction, gameObject, Target, bonusData);
+        newBullet.Initialize(direction, gameObject, Target, bonusData, sweepOrigin);
 
         if (bonusData.fireSoundKey != SoundKey.None)
         {
@@ -570,12 +605,21 @@ public class Shooter : NetworkBehaviour
             currentTargetPosition = targetPosition;
 
             if (!wasPulled && currentAmmoData != null && CurrentAmmo <= 0 && !isReloading
-                && (playerController == null || !playerController.IsInputLocked)
-                && Time.time - _lastDryFireTime >= DryFireCooldown)
+                && !IsHandlingEquipListChange && !IsAwaitingReloadSync
+                && (playerController == null || !playerController.IsInputLocked))
             {
-                _lastDryFireTime = Time.time;
-                PlayReloadSound(SoundKey.DryFire);
-                return;
+                if (TryHandleEmptyAmmoShootAttempt())
+                {
+                    isTriggerPulled = false;
+                    return;
+                }
+
+                if (Time.time - _lastDryFireTime >= DryFireCooldown)
+                {
+                    _lastDryFireTime = Time.time;
+                    PlayReloadSound(SoundKey.DryFire);
+                    return;
+                }
             }
 
             if (currentAmmoData != null && currentShotType == 2)
@@ -669,7 +713,9 @@ public class Shooter : NetworkBehaviour
             currentSpread = shotData.maxSpread;
         }
 
-        Vector3 spawnPosition = firePoint != null ? firePoint.position : transform.position;
+        Vector3 rawSpawnPosition = firePoint != null ? firePoint.position : transform.position;
+        bool isParabola = currentShotType == 2;
+        Vector3 spawnPosition = ResolveSafeSpawnPosition(rawSpawnPosition, direction, isParabola, out Vector3 sweepOrigin);
         int shots = shotData.bulletsPerShot > 0 ? shotData.bulletsPerShot : 1;
         float degree = shotData.bulletDegree;
 
@@ -681,13 +727,13 @@ public class Shooter : NetworkBehaviour
             // 네트워크 오브젝트 스폰
             newBullet.GetComponent<NetworkObject>()?.Spawn();
 
-            if (currentShotType == 2)
+            if (isParabola)
             {
                 newBullet.InitializeParabola(targetPosition, gameObject, shotData.ExplosionRadius, Target, shotData);
             }
             else
             {
-                newBullet.Initialize(direction, gameObject, Target, shotData);
+                newBullet.Initialize(direction, gameObject, Target, shotData, sweepOrigin);
             }
         }
         else
@@ -706,13 +752,13 @@ public class Shooter : NetworkBehaviour
                 // 네트워크 오브젝트 스폰
                 newBullet.GetComponent<NetworkObject>()?.Spawn();
 
-                if (currentShotType == 2)
+                if (isParabola)
                 {
                     newBullet.InitializeParabola(targetPosition, gameObject, shotData.ExplosionRadius, Target, shotData);
                 }
                 else
                 {
-                    newBullet.Initialize(rotatedDir, gameObject, Target, shotData);
+                    newBullet.Initialize(rotatedDir, gameObject, Target, shotData, sweepOrigin);
                 }
             }
         }
@@ -728,6 +774,58 @@ public class Shooter : NetworkBehaviour
         {
             AINoiseSystem.EmitNoise(spawnPosition, shotData.fireNoiseRadius, gameObject);
         }
+    }
+
+    private Vector3 ResolveSafeSpawnPosition(Vector3 rawSpawnPosition, Vector3 aimDirection, bool isParabola, out Vector3 sweepOrigin)
+    {
+        Vector3 bodyOrigin = new Vector3(transform.position.x, rawSpawnPosition.y, transform.position.z);
+        Vector3 toMuzzle = rawSpawnPosition - bodyOrigin;
+        float muzzleDist = toMuzzle.magnitude;
+        if (muzzleDist <= 0.001f || Vector3.Dot(toMuzzle, aimDirection) <= 0f)
+        {
+            sweepOrigin = rawSpawnPosition;
+            return rawSpawnPosition;
+        }
+
+        sweepOrigin = bodyOrigin;
+        Vector3 segDir = toMuzzle / muzzleDist;
+
+        if (isParabola)
+        {
+            if (ParabolicObstacleUtility.TryCheckParabolicWallBlock(
+                    bodyOrigin, rawSpawnPosition, 0.06f, Physics.DefaultRaycastLayers, null, transform, out RaycastHit wallHit))
+            {
+                return bodyOrigin + segDir * Mathf.Max(0f, wallHit.distance - 0.08f);
+            }
+            return rawSpawnPosition;
+        }
+
+        var hits = Physics.RaycastAll(bodyOrigin, segDir, muzzleDist, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        float nearestDistance = float.PositiveInfinity;
+        for (int i = 0; i < hits.Length; i++)
+        {
+            var hit = hits[i];
+            if (hit.distance >= nearestDistance || Bullet.ShouldIgnoreCollider(hit.collider, null, gameObject, Target, false))
+                continue;
+            nearestDistance = hit.distance;
+        }
+
+        if (nearestDistance < float.PositiveInfinity)
+        {
+            return bodyOrigin + segDir * Mathf.Max(0f, nearestDistance - 0.05f);
+        }
+
+        Vector3 overlapStart = bodyOrigin + segDir * Mathf.Min(0.05f, muzzleDist);
+        var overlaps = Physics.OverlapCapsule(overlapStart, rawSpawnPosition, 0.02f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < overlaps.Length; i++)
+        {
+            if (!Bullet.ShouldIgnoreCollider(overlaps[i], null, gameObject, Target, false))
+            {
+                return bodyOrigin;
+            }
+        }
+
+        return rawSpawnPosition;
     }
 
     [ClientRpc(Delivery = RpcDelivery.Reliable)]
@@ -862,7 +960,10 @@ public class Shooter : NetworkBehaviour
         if (IsServer)
             PerformReload(amount, ammoId);
         else
+        {
+            _awaitingReloadSyncUntil = Time.unscaledTime + ReloadSyncTimeoutSeconds;
             CmdReloadServerRpc(amount, ammoId);
+        }
     }
 
     [ServerRpc]
@@ -903,6 +1004,11 @@ public class Shooter : NetworkBehaviour
         }
 
         if (!IsOwner) return;
+
+        if (!IsServer && amount > 0 && CurrentAmmo < currentAmmoData.maxAmmo)
+        {
+            _awaitingReloadSyncUntil = Time.unscaledTime + ReloadSyncTimeoutSeconds;
+        }
 
         CmdLoadAmmoServerRpc(amount, ammoId);
     }

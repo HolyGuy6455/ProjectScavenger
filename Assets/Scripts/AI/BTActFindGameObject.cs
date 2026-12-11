@@ -68,31 +68,45 @@ public class BTActFindGameObject : BTActionLogic
             return returnRunningIfNotFound ? NodeState.RUNNING : NodeState.FAILURE;
         }
 
+        GameObject selectedObj = null;
         if (findClosest)
         {
             var mySelfProp = brain.GetVariable<BTSharedGameObject>(mySelfKey);
             if (mySelfProp != null && mySelfProp.value != null)
             {
                 Vector3 myPos = mySelfProp.value.transform.position;
-                GameObject closestObj = null;
                 float closestDist = float.MaxValue;
 
                 foreach (var obj in foundObjs)
                 {
+                    if (IsDeadTarget(obj)) continue;
                     float dist = Vector3.SqrMagnitude(obj.transform.position - myPos);
                     if (dist < closestDist)
                     {
                         closestDist = dist;
-                        closestObj = obj;
+                        selectedObj = obj;
                     }
                 }
-                outGoProp.value = closestObj;
-                return NodeState.SUCCESS;
             }
         }
 
-        // If not finding closest or mySelfKey is invalid, just return the first one found
-        outGoProp.value = foundObjs[0];
+        if (selectedObj == null)
+        {
+            foreach (var obj in foundObjs)
+            {
+                if (!IsDeadTarget(obj))
+                {
+                    selectedObj = obj;
+                    break;
+                }
+            }
+        }
+
+        outGoProp.value = selectedObj;
+        if (selectedObj == null)
+        {
+            return returnRunningIfNotFound ? NodeState.RUNNING : NodeState.FAILURE;
+        }
         return NodeState.SUCCESS;
     }
 }

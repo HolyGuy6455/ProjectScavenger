@@ -50,6 +50,10 @@ public class BTActShoot : BTActionLogic
 
         Vector3 direction = target.value - shooter.FirePoint.position;
         direction.y = 0f;
+        Vector3 bodyToTarget = target.value - self.value.transform.position;
+        bodyToTarget.y = 0f;
+        if (bodyToTarget.sqrMagnitude > 0.000001f && Vector3.Dot(direction, bodyToTarget) <= 0f)
+            direction = bodyToTarget;
         if (direction.sqrMagnitude < 0.000001f)
             direction = Vector3.ProjectOnPlane(self.value.transform.forward, Vector3.up);
 

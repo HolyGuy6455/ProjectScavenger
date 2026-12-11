@@ -184,6 +184,8 @@ MonoBehaviour:
   destroyDelay: 0
   NetworkCurrentHealth:
     m_InternalValue: 100
+  NetworkMaxHealth:
+    m_InternalValue: 100
   onHealthChangedUnityEvent:
     m_PersistentCalls:
       m_Calls: []
@@ -1601,12 +1603,15 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::EnemyHeadlightController
   headlight: {fileID: 3868761364510890245}
-  baseIntensity: 95
-  unawareColor: {r: 0.75, g: 1, b: 0.92, a: 1}
-  suspiciousColor: {r: 1, g: 0.72, b: 0.22, a: 1}
-  spottedColor: {r: 1, g: 0.22, b: 0.16, a: 1}
+  baseIntensity: 125
+  unawareColor: {r: 1, g: 0.28, b: 0.14, a: 1}
+  suspiciousColor: {r: 1, g: 0.45, b: 0.05, a: 1}
+  spottedColor: {r: 1, g: 0.05, b: 0.05, a: 1}
   colorLerpSpeed: 8
   deathFadeDuration: 0.6
+  spottedIntensityMultiplier: 1.25
+  spottedPulseAmplitude: 0.35
+  spottedPulseSpeed: 10
   spottedSound: 89
 --- !u!1 &7793922549986812511
 GameObject:
@@ -1650,8 +1655,8 @@ Light:
   m_Enabled: 1
   serializedVersion: 12
   m_Type: 0
-  m_Color: {r: 0.75, g: 1, b: 0.92, a: 1}
-  m_Intensity: 95
+  m_Color: {r: 1, g: 0.28, b: 0.14, a: 1}
+  m_Intensity: 125
   m_Range: 18
   m_SpotAngle: 54
   m_InnerSpotAngle: 22

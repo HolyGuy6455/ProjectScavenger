@@ -164,7 +164,7 @@ public class AIBrain : NetworkBehaviour
         if (_losNode != null && !string.IsNullOrEmpty(_losNode.outGameObjectKey))
         {
             var targetProp = GetVariable<BTSharedGameObject>(_losNode.outGameObjectKey);
-            if (targetProp != null && targetProp.value != null)
+            if (targetProp != null && !BTActionLogic.IsDeadTarget(targetProp.value))
                 return AIAwarenessState.Spotted;
         }
 

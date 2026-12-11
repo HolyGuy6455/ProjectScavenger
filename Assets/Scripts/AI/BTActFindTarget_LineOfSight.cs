@@ -78,7 +78,7 @@ public class BTActFindTarget_LineOfSight : BTActionLogic
 
         foreach (var target in potentialTargets)
         {
-            if (target == null) continue;
+            if (IsDeadTarget(target)) continue;
 
             Vector3 targetPos = target.transform.position + Vector3.up * 1.0f;
             Vector3 toTarget = targetPos - rayStartPos;
@@ -160,6 +160,8 @@ public class BTActFindTarget_LineOfSight : BTActionLogic
     private static bool IsBlockingCollider(Collider collider, Transform observer, string targetTag, int visionBlockerMask)
     {
         if (collider == null || (collider.isTrigger && ((1 << collider.gameObject.layer) & visionBlockerMask) == 0)) return false;
+        int waterLayer = LayerMask.NameToLayer("Water");
+        if (waterLayer >= 0 && collider.gameObject.layer == waterLayer) return false;
         Transform hitTransform = collider.transform;
         if (observer != null && hitTransform.IsChildOf(observer)) return false;
 

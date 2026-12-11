@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using Scavenger.Audio;
 using Scavenger.Manager;
 using UnityEngine;
 
@@ -37,6 +38,7 @@ public sealed class Char008SonarUltimate : BaseUltimateSkill, ICharacterControlO
 
     private UltimatePhase _phase = UltimatePhase.None;
     private bool _temporaryMagazineActive;
+    private bool _earlyFireRequested;
     private Coroutine _sequenceRoutine;
 
     private PlayerController _player;
@@ -83,11 +85,13 @@ public sealed class Char008SonarUltimate : BaseUltimateSkill, ICharacterControlO
     private void OnEnable()
     {
         CacheOwnerComponents();
+        BindAimReleaseListener(true);
         if (_skillRouter != null) _skillRouter.ActiveActionsCancelled += AbortUltimate;
     }
 
     protected override void OnDisable()
     {
+        BindAimReleaseListener(false);
         if (_skillRouter != null) _skillRouter.ActiveActionsCancelled -= AbortUltimate;
         AbortUltimate();
         base.OnDisable();
@@ -111,6 +115,7 @@ public sealed class Char008SonarUltimate : BaseUltimateSkill, ICharacterControlO
         if (IsPresentationPlaying) return;
 
         CacheOwnerComponents();
+        BindAimReleaseListener(true);
         ResolveParameters(data);
 
         int previousVersion = PresentationVersion;
@@ -159,7 +164,7 @@ public sealed class Char008SonarUltimate : BaseUltimateSkill, ICharacterControlO
 
         float multiplier = Mathf.Clamp01(activeMoveSpeedMultiplier);
         worldMoveDirection = new Vector3(rawMoveInput.x, 0f, rawMoveInput.y);
-        rb.MovePosition(rb.position + worldMoveDirection * (baseMoveSpeed * multiplier * fixedDeltaTime));
+        player.MoveWithCollision(worldMoveDirection * (baseMoveSpeed * multiplier * fixedDeltaTime));
 
         Vector3 localMoveDir = player.transform.InverseTransformDirection(worldMoveDirection) * multiplier;
         animInput = new Vector2(localMoveDir.x, localMoveDir.z);
@@ -258,6 +263,11 @@ public sealed class Char008SonarUltimate : BaseUltimateSkill, ICharacterControlO
     private IEnumerator MarkAndExecuteRoutine()
     {
         _phase = UltimatePhase.Marking;
+        if (_player != null)
+        {
+            SoundManager.PlayAt(SoundKey.SonarPulse, _player.transform.position);
+        }
+        _earlyFireRequested = false;
         _markedTargets.Clear();
         _currentFiringTarget = null;
         EnsureMarkUI();
@@ -269,7 +279,7 @@ public sealed class Char008SonarUltimate : BaseUltimateSkill, ICharacterControlO
         }
 
         float elapsed = 0f;
-        while (elapsed < _markingDuration)
+        while (elapsed < _markingDuration && !_earlyFireRequested)
         {
             if (IsPlayerUnavailable())
             {
@@ -329,11 +339,12 @@ public sealed class Char008SonarUltimate : BaseUltimateSkill, ICharacterControlO
                 : entry.Transform.position + Vector3.up * 1.1f;
 
             Rigidbody rb = _player.GetComponent<Rigidbody>();
+            Vector3 bodyPos = rb != null ? rb.position : _player.transform.position;
             Vector3 fireOrigin = (_shooter != null && _shooter.FirePoint != null)
                 ? _shooter.FirePoint.position
-                : (rb != null ? rb.position : _player.transform.position) + Vector3.up * 0.8f;
+                : bodyPos + Vector3.up * 0.8f;
 
-            Vector3 flatFacing = aimPoint - (rb != null ? rb.position : _player.transform.position);
+            Vector3 flatFacing = aimPoint - bodyPos;
             flatFacing.y = 0f;
             if (flatFacing.sqrMagnitude > 0.0001f && rb != null)
             {
@@ -341,9 +352,16 @@ public sealed class Char008SonarUltimate : BaseUltimateSkill, ICharacterControlO
             }
 
             Vector3 shotDir = (aimPoint - fireOrigin);
+            Vector3 flatShotDir = shotDir;
+            flatShotDir.y = 0f;
+            if (flatFacing.sqrMagnitude > 0.0001f && Vector3.Dot(flatShotDir, flatFacing.normalized) <= 0.1f)
+            {
+                shotDir = aimPoint - new Vector3(bodyPos.x, fireOrigin.y, bodyPos.z);
+            }
             if (shotDir.sqrMagnitude > 0.0001f && _shooter != null)
             {
                 _shooter.FireBonusShot(shotDir.normalized, _shotDamage);
+                SoundManager.PlayAt(SoundKey.SonarVolleyFire, fireOrigin);
             }
 
             if (_remainingShotsPerIndex != null && chosenIdx < _remainingShotsPerIndex.Length)
@@ -404,6 +422,7 @@ public sealed class Char008SonarUltimate : BaseUltimateSkill, ICharacterControlO
                     Collider = col,
                     Health = targetHealth
                 });
+                SoundManager.Play(SoundKey.SonarMark);
             }
         }
 
@@ -506,6 +525,7 @@ public sealed class Char008SonarUltimate : BaseUltimateSkill, ICharacterControlO
         }
 
         _phase = UltimatePhase.None;
+        _earlyFireRequested = false;
         _currentFiringTarget = null;
         _markedTargets.Clear();
         _remainingShotsPerIndex = Array.Empty<int>();
@@ -528,6 +548,29 @@ public sealed class Char008SonarUltimate : BaseUltimateSkill, ICharacterControlO
         _shotDamage = fv != null && fv.Length > 1 && fv[1] > 0f ? fv[1] : defaultShotDamage;
         _markRange = fv != null && fv.Length > 2 && fv[2] > 0f ? fv[2] : defaultMarkRange;
         _fireInterval = fv != null && fv.Length > 3 && fv[3] > 0.05f ? fv[3] : defaultFireInterval;
+    }
+
+    private void BindAimReleaseListener(bool subscribe)
+    {
+        if (_player != null)
+        {
+            _player.AimPointerReleased -= HandleAimPointerReleased;
+            if (subscribe)
+            {
+                _player.AimPointerReleased += HandleAimPointerReleased;
+            }
+        }
+    }
+
+    private void HandleAimPointerReleased(Vector2 finalInput)
+    {
+        if (_phase != UltimatePhase.Marking) return;
+
+        PruneDeadMarkedTargets();
+        if (_markedTargets.Count > 0)
+        {
+            _earlyFireRequested = true;
+        }
     }
 
     private void CacheOwnerComponents()

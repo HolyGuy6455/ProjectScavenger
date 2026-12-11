@@ -36,6 +36,15 @@ public class PlayerSkillController : NetworkBehaviour
         }
     }
 
+    private bool IsUsingItem
+    {
+        get
+        {
+            if (cachedPlayerController == null) cachedPlayerController = GetComponent<PlayerController>();
+            return cachedPlayerController != null && cachedPlayerController.IsUsingItem;
+        }
+    }
+
     private bool HasGameEnded
     {
         get
@@ -154,11 +163,22 @@ public class PlayerSkillController : NetworkBehaviour
     private void OnEnable()
     {
         CharacterStateManager.Instance.OnCharacterChanged += HandleCharacterChanged;
+        var shooter = GetShooter();
+        if (shooter != null)
+        {
+            shooter.EmptyAmmoShootAttempt -= HandleEmptyAmmoShootAttempt;
+            shooter.EmptyAmmoShootAttempt += HandleEmptyAmmoShootAttempt;
+        }
     }
 
     private void OnDisable()
     {
         CharacterStateManager.Instance.OnCharacterChanged -= HandleCharacterChanged;
+        var shooter = GetShooter();
+        if (shooter != null)
+        {
+            shooter.EmptyAmmoShootAttempt -= HandleEmptyAmmoShootAttempt;
+        }
     }
 
     private void HandleCharacterChanged(CharData charData)
@@ -269,7 +289,7 @@ public class PlayerSkillController : NetworkBehaviour
     [ServerRpc]
     public void CmdUseUltimateServerRpc(int skillId)
     {
-        if (HasGameEnded || HasDied || IsInputLocked) return;
+        if (HasGameEnded || HasDied || IsInputLocked || IsUsingItem) return;
         var player = GetComponent<PlayerController>();
         var ultimate = player != null ? player.GetActiveUltimateSkill() : null;
         var data = DataManager.Instance != null ? DataManager.Instance.GetData<SkillData>("Skill", skillId) : null;
@@ -366,7 +386,7 @@ public class PlayerSkillController : NetworkBehaviour
 
     public void OnSkillPointerDown(int skillSlotIndex)
     {
-        if (HasGameEnded || HasDied || IsInputLocked || currentCharData == null) return;
+        if (HasGameEnded || HasDied || IsInputLocked || IsUsingItem || currentCharData == null) return;
         CharacterState state = GetSkillState(currentCharData.id);
         if (state == null) return;
         if (skillSlotIndex < 0 || skillSlotIndex >= state.normalSkills.Length) return;
@@ -398,12 +418,43 @@ public class PlayerSkillController : NetworkBehaviour
         SkillInstance skill = state.normalSkills[skillSlotIndex];
         if (skill == null || skill.skillId == 0) return;
 
-        if (HasGameEnded || HasDied || IsInputLocked)
+        if (HasGameEnded || HasDied || IsInputLocked || IsUsingItem)
         {
             skill.CancelActiveAction(GetShooter());
             return;
         }
         skill.ReleaseUse(GetShooter());
+    }
+
+    private bool HandleEmptyAmmoShootAttempt()
+    {
+        if (!IsOwner || !SettingManager.AutoSkillOnEmptyAmmo) return false;
+        if (HasGameEnded || HasDied || IsInputLocked || IsUsingItem || currentCharData == null) return false;
+
+        if (cachedPlayerController == null) cachedPlayerController = GetComponent<PlayerController>();
+        if (cachedPlayerController != null && cachedPlayerController.IsRolling) return false;
+        if (IsReloading()) return false;
+
+        var aim = GetComponent<SkillAimController>();
+        if (aim != null && (aim.BlocksOtherActions || aim.IsPrepared)) return false;
+
+        CharacterState state = GetSkillState(currentCharData.id);
+        Shooter shooter = GetShooter();
+        if (state == null || state.normalSkills == null || shooter == null) return false;
+
+        return TryAutoUseSkillSlot(state, shooter, 1) || TryAutoUseSkillSlot(state, shooter, 2);
+    }
+
+    private bool TryAutoUseSkillSlot(CharacterState state, Shooter shooter, int slotIndex)
+    {
+        if (slotIndex < 0 || slotIndex >= state.normalSkills.Length) return false;
+        SkillInstance skill = state.normalSkills[slotIndex];
+        if (skill == null || skill.skillId == 0) return false;
+
+        if ((skill.Data?.func == 5 || skill.Data?.func == 6) && IsReloading()) return false;
+        if (!skill.CanUse(state, shooter)) return false;
+
+        return skill.Use(state, shooter);
     }
 
     public BaseCharacterSkill FindActiveCharacterSkill(int skillId, out SkillData data)
@@ -434,7 +485,7 @@ public class PlayerSkillController : NetworkBehaviour
 
     public void RequestCharacterSkill(int skillId, Vector3 target = default, Vector3 origin = default)
     {
-        if (!IsOwner || !IsSpawned || HasGameEnded || HasDied) return;
+        if (!IsOwner || !IsSpawned || HasGameEnded || HasDied || IsUsingItem) return;
         RequestCharacterSkillServerRpc(skillId, target, origin);
     }
 

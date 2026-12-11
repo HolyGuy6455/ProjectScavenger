@@ -61,7 +61,7 @@ public class EnemyAnimator : NetworkBehaviour, IShooterAnimationReceiver
 
         _animator = GetComponentInChildren<Animator>();
         _skills = GetComponentsInParent<EnemySkill>();
-        _audio = new EnemyAudioPresenter(movementRoot, GetComponentInParent<EnemyController>());
+        _audio = new EnemyAudioPresenter(movementRoot, GetComponentInParent<EnemyController>(), GetComponentInParent<AIBrain>());
         CacheMovementParameters();
         ResetMovementTracking();
     }
@@ -137,6 +137,7 @@ public class EnemyAnimator : NetworkBehaviour, IShooterAnimationReceiver
         }
 
         UpdateMovementParameters();
+        _audio?.TickAwareness();
 
         // 원격 클라이언트에서도 전신 스킬이 끝날 때까지 이동 상태 전환을 기다립니다.
         if (_isSkillAnimationPlaying) return;
@@ -317,6 +318,23 @@ public class EnemyAnimator : NetworkBehaviour, IShooterAnimationReceiver
         PlayConfiguredAnimation(_isMoving ? movementStateName : "Idle", 0);
         _wasMoving = _isMoving;
         _wasSkillExecuting = false;
+    }
+
+    public void PlayOneShotSound(Scavenger.Audio.SoundKey soundKey, Vector3 position)
+    {
+        if (_isDead || soundKey == Scavenger.Audio.SoundKey.None) return;
+        Scavenger.Audio.SoundManager.PlayAt(soundKey, position);
+        if (IsSpawned && IsServer)
+        {
+            PlayOneShotSoundClientRpc((int)soundKey, position);
+        }
+    }
+
+    [ClientRpc]
+    private void PlayOneShotSoundClientRpc(int soundKey, Vector3 position)
+    {
+        if (IsServer || _isDead) return;
+        Scavenger.Audio.SoundManager.PlayAt((Scavenger.Audio.SoundKey)soundKey, position);
     }
 
     public void PlayReloadAnimation()

@@ -1,3 +1,4 @@
+using Scavenger.Audio;
 using UnityEngine;
 
 /// <summary>char008(소나)의 일반 스킬 '노이즈 캔슬링'. 적 시야 시각화 및 발소리 소음 축소·파동을 활성화합니다.</summary>
@@ -45,6 +46,8 @@ public sealed class Char008NoiseCancelingSkill : BaseCharacterSkill
     {
         if (!isOwner && !IsPlayerUnavailable) PlayAnimation();
         if (!ValidateSkillData(data) || Player == null) return;
+
+        SoundManager.PlayAt(SoundKey.SonarNoiseCancel, Player.transform.position);
 
         _clientActive = true;
         _clientRemaining = data.duration;

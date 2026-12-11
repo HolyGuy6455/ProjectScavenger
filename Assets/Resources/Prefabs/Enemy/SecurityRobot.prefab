@@ -179,6 +179,8 @@ MonoBehaviour:
   destroyDelay: 0
   NetworkCurrentHealth:
     m_InternalValue: 100
+  NetworkMaxHealth:
+    m_InternalValue: 100
   onHealthChangedUnityEvent:
     m_PersistentCalls:
       m_Calls: []
@@ -274,6 +276,7 @@ MonoBehaviour:
     SearchAngle: 120
     ExplosionRadius: 0
     damage: 5
+    groggy: 0
     bulletsPerShot: 1
     bulletDegree: 0
     fireRate: 0.8
@@ -282,6 +285,11 @@ MonoBehaviour:
     spreadRecoveryRate: 8
     maxAmmo: 10000
     specialBuff: 0
+    fireSoundKey: 0
+    impactSoundKey: 0
+    fireNoiseRadius: 0
+    impactNoiseRadius: 0
+    bulletSpeed: 0
   currentShotType: 0
   isReloading: 0
 --- !u!114 &7792384174823996096
@@ -310,6 +318,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::EnemyDeathHandler
   deathStateName: Base Layer.Death
+  deathNoiseRadius: 7
+  deathSoundKey: 100
 --- !u!114 &1157677472319441215
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -329,6 +339,7 @@ MonoBehaviour:
   worldOffset: {x: 0, y: 1.25, z: 0}
   useCustomColor: 0
   barColor: {r: 1, g: 0, b: 0, a: 1}
+  onlyShowForRemotePlayer: 0
 --- !u!114 &2468933159735407793
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -493,6 +504,7 @@ MonoBehaviour:
         acceptedType: 0
         outPositionKey: Player/LastPos
         hasPositionBoolKey: HasLastPos
+        resetBoolKeyOnAccept: 
     - rid: 5831856210622283902
       type: {class: BTActRememberStimulus, ns: , asm: Assembly-CSharp}
       data:
@@ -502,6 +514,7 @@ MonoBehaviour:
         acceptedType: 1
         outPositionKey: Player/LastPos
         hasPositionBoolKey: HasLastPos
+        resetBoolKeyOnAccept: 
     - rid: 5831856210622283903
       type: {class: BTSequence, ns: , asm: Assembly-CSharp}
       data:
@@ -808,6 +821,7 @@ MonoBehaviour:
         stuckTimeout: 2
         minProgressDistance: 0.1
         retryDelay: 1
+        speedOverride: 0
     - rid: 5831856210622283942
       type: {class: BTActCheckBool, ns: , asm: Assembly-CSharp}
       data:
@@ -923,6 +937,7 @@ MonoBehaviour:
         stuckTimeout: 2
         minProgressDistance: 0.1
         retryDelay: 1
+        speedOverride: 0
     - rid: 5831856210622283959
       type: {class: BTActSetBool, ns: , asm: Assembly-CSharp}
       data:
@@ -978,6 +993,7 @@ MonoBehaviour:
         stuckTimeout: 2
         minProgressDistance: 0.1
         retryDelay: 1
+        speedOverride: 0
     - rid: 5831856210622283967
       type: {class: BTActSetBool, ns: , asm: Assembly-CSharp}
       data:
@@ -991,6 +1007,7 @@ MonoBehaviour:
         stuckTimeout: 2
         minProgressDistance: 0.1
         retryDelay: 1
+        speedOverride: 0
     - rid: 5831856210622283969
       type: {class: BTActSetBool, ns: , asm: Assembly-CSharp}
       data:
@@ -1022,7 +1039,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 27372421bcbc08b49bf58afa221fe82e, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BuffController
 --- !u!1 &3988485360831649573
 GameObject:

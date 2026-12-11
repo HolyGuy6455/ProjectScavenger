@@ -202,6 +202,7 @@ public class BoarChargeSkill : EnemySkill
             Vector3 hitPoint = hitCollider.ClosestPoint(sphereCenter);
             Vector3 hitNormal = (hitPoint - sphereCenter).normalized;
             targetHealth.TakeDamage(new DamageInfo(attackDamage, gameObject, hitPoint, hitNormal));
+            GetComponent<EnemyAnimator>()?.PlayOneShotSound(Scavenger.Audio.SoundKey.BoarImpact, hitPoint);
 
             Vector3 outward = targetHealth.transform.position - _body.position;
             outward.y = 0f;

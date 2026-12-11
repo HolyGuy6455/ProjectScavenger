@@ -1,8 +1,19 @@
 using System;
+using UnityEngine;
 
 [Serializable]
 public abstract class BTActionLogic
 {
+    public static bool IsDeadTarget(GameObject target)
+    {
+        if (target == null) return true;
+        var health = target.GetComponentInParent<Health>();
+        if (health != null && (health.IsDead || health.CurrentHealth <= 0f)) return true;
+        var player = target.GetComponentInParent<PlayerController>();
+        if (player != null && player.IsDeathPresented) return true;
+        return false;
+    }
+
     public virtual string GetDescription(AIBrain brain) { return "No description available."; }
 
     protected string GetKeyValueString<T>(AIBrain brain, string key) where T : BTSharedVariable

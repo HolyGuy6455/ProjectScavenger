@@ -28,7 +28,7 @@ public class Char03_Ultimate : BaseUltimateSkill
             || System.Array.Exists(data.funcValue, value => float.IsNaN(value) || float.IsInfinity(value) || value < 0f)
             || data.funcValue[3] <= 0f)
         {
-            Debug.LogError("[Char03_Ultimate] SkillData에 체력·배고픔·목마름 회복량과 부활 체력을 지정하세요.", this);
+            Debug.LogError("[Char03_Ultimate] SkillData에 체력·목마름 회복량과 부활 체력을 지정하세요.", this);
             return;
         }
 

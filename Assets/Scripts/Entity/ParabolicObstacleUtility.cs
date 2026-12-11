@@ -12,6 +12,8 @@ public static class ParabolicObstacleUtility
     private const float FullWallMinTopY = 2.6f;
     private const float FullWallMaxBottomY = 2.2f;
 
+    private static int GetWaterLayer() => LayerMask.NameToLayer("Water");
+
     public static bool IsOverheadCeiling(Collider col, Vector3 hitNormal)
     {
         if (col == null) return false;
@@ -23,6 +25,8 @@ public static class ParabolicObstacleUtility
     public static bool IsFullHeightVerticalWall(Collider col, Vector3 hitNormal)
     {
         if (col == null || col.isTrigger) return false;
+        int waterLayer = GetWaterLayer();
+        if (waterLayer >= 0 && col.gameObject.layer == waterLayer) return false;
         if (IsOverheadCeiling(col, hitNormal)) return false;
         if (Mathf.Abs(hitNormal.y) >= 0.5f) return false;
         if (Bullet.TryGetTarget(col.transform, out _)) return false;
@@ -45,12 +49,14 @@ public static class ParabolicObstacleUtility
         bool found = false;
         float bestHeightDiff = float.PositiveInfinity;
         float bestY = referenceY;
+        int waterLayer = GetWaterLayer();
 
         for (int i = 0; i < hits.Length; i++)
         {
             RaycastHit hit = hits[i];
             Collider col = hit.collider;
             if (col == null || col.isTrigger) continue;
+            if (waterLayer >= 0 && col.gameObject.layer == waterLayer) continue;
             if (ignoreRoot != null && col.transform.IsChildOf(ignoreRoot)) continue;
             if (hit.normal.y < 0.5f) continue;
             if (col.GetComponentInParent<ObscurableCeiling>() != null) continue;

@@ -13,6 +13,17 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
 {
     [SerializeField] private float moveSpeed = 5f;
     [SerializeField] private float rotationSpeed = 720f;
+    private const float MovementAnimDampTime = 0.08f;
+
+    [Header("Vertical Physics")]
+    [SerializeField, Min(0f)] private float extraGravity = 25f;
+    [SerializeField, Min(1f)] private float maxFallSpeed = 30f;
+    [SerializeField, Min(0f)] private float groundStickDistance = 0.28f;
+    [SerializeField, Min(0f)] private float groundStickSpeed = 8f;
+    [SerializeField] private float fallRescueMinY = -20f;
+    [SerializeField, Min(0f)] private float fallRescueCooldown = 1.5f;
+
+    private float _nextFallRescueTime;
     
     [Header("Combat")]
     [SerializeField] private Shooter shooter;
@@ -61,10 +72,12 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         || (IsSpawned && !IsMatchReadyForGameplay)
         || (IsOwner && IsSpawned && !IsLoadingReady)
         || (IsOwner && IsSpawned && !IsServer && _receivedStateSlot != ActiveSlotIndex);
-    public bool CanChangeCharacter => !IsInputLocked && !(GetActiveUltimateSkill()?.IsPresentationPlaying ?? false)
+    public bool CanChangeCharacter => (!IsInputLocked || IsAwaitingManualRevive)
+        && !(GetActiveUltimateSkill()?.IsPresentationPlaying ?? false)
         && !IsControlOverrideBlockingCharacterSwitch();
     private Health _health;
     private BuffController _buffController;
+    private PlayerCollisionMover _collisionMover;
     private SectorIndicator _sectorIndicator;
     public SectorIndicator SectorIndicator => _sectorIndicator;
     private readonly List<ICharacterControlOverride> _controlOverrideBuffer = new List<ICharacterControlOverride>(4);
@@ -78,10 +91,56 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
     }
 
     // 네트워크 동기화를 위한 변수 (오너가 쓰고 모두가 읽음)
+    private static readonly List<PlayerController> s_activePlayers = new List<PlayerController>();
+    public static IReadOnlyList<PlayerController> ActivePlayers => s_activePlayers;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetActivePlayersRegistry() => s_activePlayers.Clear();
+
+    private NetworkVariable<bool> _netIsEliminated = new NetworkVariable<bool>(
+        false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+    public bool IsEliminated => IsSpawned ? _netIsEliminated.Value : IsLocallyEliminated();
+
+    private bool IsLocallyEliminated() =>
+        _deathHandled
+        && !IsWaitingForDeathAnimation
+        && (_health == null || _health.IsDead || _health.CurrentHealth <= 0f)
+        && !HasLivingReserveCharacter();
+
+    private void RefreshServerEliminatedState()
+    {
+        if (!IsServer || !IsSpawned) return;
+        bool eliminated = IsLocallyEliminated();
+        if (_netIsEliminated.Value != eliminated)
+        {
+            _netIsEliminated.Value = eliminated;
+        }
+    }
+
+    public string GetDisplayName()
+    {
+        var allySpawner = GetComponent<OffScreenAllySpawner>();
+        if (allySpawner != null && allySpawner.NetPlayerName.Value.Length > 0)
+        {
+            return allySpawner.NetPlayerName.Value.ToString();
+        }
+        string localized = LocalizationManager.Get("UI_SPECTATOR_FALLBACK_PLAYER", OwnerClientId + 1);
+        return !string.IsNullOrEmpty(localized) && !localized.StartsWith("#", System.StringComparison.Ordinal)
+            ? localized
+            : $"Player {OwnerClientId + 1}";
+    }
+
     private NetworkVariable<Vector2> _netAnimInput = new NetworkVariable<Vector2>(Vector2.zero, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
     // Remote clients also suppress walking sounds while the owner is rolling.
     private NetworkVariable<bool> _netIsRolling = new NetworkVariable<bool>(false,
         NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+    private readonly NetworkVariable<bool> _netAutoSwitchOnDeath = new NetworkVariable<bool>(
+        Scavenger.Manager.SettingManager.DefaultAutoSwitchOnDeath,
+        NetworkVariableReadPermission.Everyone,
+        NetworkVariableWritePermission.Owner);
+    private bool IsAutoSwitchOnDeathEnabled => IsSpawned
+        ? _netAutoSwitchOnDeath.Value
+        : Scavenger.Manager.SettingManager.AutoSwitchOnDeath;
     
     // 캐릭터 동적 교체를 위한 변수
     private NetworkVariable<int> _activeSlotIndex = new NetworkVariable<int>(0);
@@ -221,6 +280,7 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
 
         if (locked)
         {
+            ResolveItemUseController()?.CancelItemUse();
             if (source != null && _cinematicInputLocks.Add(source))
             {
                 ClearGameplayInput();
@@ -355,6 +415,11 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         if (shooter == null) shooter = GetComponent<Shooter>();
         if (shooter != null) shooter.Target = BulletTarget.Enemy;
         _rb = GetComponent<Rigidbody>();
+        if (_rb != null && !_rb.isKinematic)
+        {
+            _rb.collisionDetectionMode = CollisionDetectionMode.Continuous;
+        }
+        _collisionMover = new PlayerCollisionMover(transform, _rb, GetComponent<CapsuleCollider>());
         _health = GetComponent<Health>();
         _buffController = GetComponent<BuffController>();
         // Awake에서는 InputSystem을 미리 생성해둡니다.
@@ -375,6 +440,7 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         _knockbackDuration = 0f;
         _knockbackEndTime = 0f;
         IsWaitingForDeathAnimation = false;
+        _collisionMover?.ResetSafePosition();
         if (_health != null)
         {
             _health.OnDeath -= HandleDeath;
@@ -429,12 +495,69 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         if (!IsWaitingForDeathAnimation
             || IsControlOverrideDeferringDeathAnimation()
             || GetAnimationPresenter()?.IsDeathAnimationPlaying == true) return;
-        if (IsServer) TrySwitchToLivingCharacter();
+        if (IsServer)
+        {
+            if (IsAutoSwitchOnDeathEnabled)
+            {
+                TrySwitchToLivingCharacter();
+            }
+            else
+            {
+                FinalizeManualReviveWaitOnServer();
+            }
+        }
         IsWaitingForDeathAnimation = false;
+        RefreshServerEliminatedState();
     }
+
+    private void FinalizeManualReviveWaitOnServer()
+    {
+        if (!IsServer || _health.CurrentHealth > 0f) return;
+        if (_characterStates[ActiveSlotIndex] != null)
+        {
+            _characterStates[ActiveSlotIndex].currentHealth = 0f;
+        }
+        RefreshLocalParty();
+        SendCharacterStates();
+    }
+
+    public bool HasLivingReserveCharacter()
+    {
+        for (int i = 0; i < _characterStates.Length; i++)
+        {
+            if (i == ActiveSlotIndex) continue;
+            if (_characterStates[i] != null && _characterStates[i].currentHealth > 0f)
+                return true;
+        }
+        return false;
+    }
+
+    private bool HasNonSelfCinematicLock()
+    {
+        foreach (var lockOwner in _cinematicInputLocks)
+        {
+            if (!ReferenceEquals(lockOwner, this)) return true;
+        }
+        return false;
+    }
+
+    public bool IsAwaitingManualRevive =>
+        _deathHandled
+        && !IsWaitingForDeathAnimation
+        && !HasCleared
+        && !_isCinematicPlaying
+        && !HasNonSelfCinematicLock()
+        && (!IsSpawned || IsMatchReadyForGameplay)
+        && (!IsOwner || !IsSpawned || IsLoadingReady)
+        && (!IsOwner || !IsSpawned || IsServer || _receivedStateSlot == ActiveSlotIndex)
+        && (Scavenger.Manager.GameFlowManager.Instance == null
+            || Scavenger.Manager.GameFlowManager.Instance.CurrentState == Scavenger.Manager.GameResultState.None)
+        && (_health == null || _health.IsDead || _health.CurrentHealth <= 0f)
+        && HasLivingReserveCharacter();
 
     private void CancelGameplayActions()
     {
+        ResolveItemUseController()?.CancelItemUse();
         if (shooter == null) shooter = GetComponent<Shooter>();
         if (shooter != null)
         {
@@ -451,6 +574,7 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         if (_rollRoutine != null) StopCoroutine(_rollRoutine);
         _rollRoutine = null;
         if (_health != null) _health.SetInvincible(this, false);
+        PlayerCollisionMover.ZeroHorizontalVelocity(_rb);
         SetRolling(false);
         StopRemoteRoll();
         if (wasOwnerRolling && IsOwner && IsSpawned) BroadcastRollCancelServerRpc();
@@ -511,8 +635,10 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
     {
         base.OnNetworkSpawn();
         _spawnPositionReady = false;
+        _nextFallRescueTime = 0f;
         _cameraAndUIReady = false;
         _reportedLoadingReady = false;
+        _collisionMover?.ResetSafePosition();
         if (IsOwner) SetRolling(false);
         _deathHandled = false;
         IsWaitingForDeathAnimation = false;
@@ -520,8 +646,17 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         _cinematicInputLocks.Clear();
         System.Array.Clear(_characterStates, 0, _characterStates.Length);
         _receivedStateSlot = -1;
-        if (IsServer) _activeSlotIndex.Value = 0;
+        if (!s_activePlayers.Contains(this)) s_activePlayers.Add(this);
+        if (IsServer)
+        {
+            _activeSlotIndex.Value = 0;
+            _netIsEliminated.Value = false;
+        }
         if (IsOwner) LocalInstance = this;
+        if (IsOwner && _rb != null && !_rb.isKinematic)
+        {
+            _rb.collisionDetectionMode = CollisionDetectionMode.Continuous;
+        }
         
         Debug.Log($"[PlayerController] OnNetworkSpawn 호출됨! (OwnerClientId: {OwnerClientId}, IsServer: {IsServer}, IsOwner: {IsOwner})");
 
@@ -562,6 +697,10 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         // 내 캐릭터일 때만 입력을 활성화합니다.
         if (IsOwner)
         {
+            SyncAutoSwitchOnDeathSetting();
+            Scavenger.Manager.SettingManager.OnSettingsChanged -= SyncAutoSwitchOnDeathSetting;
+            Scavenger.Manager.SettingManager.OnSettingsChanged += SyncAutoSwitchOnDeathSetting;
+
             _inputActions.Player.Enable();
             _inputActions.Player.Move.performed += OnMove;
             _inputActions.Player.Move.canceled += OnMove;
@@ -582,9 +721,11 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         _knockbackDuration = 0f;
         _knockbackEndTime = 0f;
         _spawnPositionReady = false;
+        _nextFallRescueTime = 0f;
         _cameraAndUIReady = false;
         _reportedLoadingReady = false;
         IsWaitingForDeathAnimation = false;
+        _collisionMover?.ResetSafePosition();
         CancelGameplayActions();
         InterruptPresentation();
         if (IsServer)
@@ -594,10 +735,12 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         base.OnNetworkDespawn();
         _cinematicInputLocks.Clear();
         if (IsOwner) LocalInstance = null;
+        s_activePlayers.Remove(this);
         
         _activeSlotIndex.OnValueChanged -= OnActiveSlotChanged;
         _netSquadCharIds.OnValueChanged -= OnSquadCharIdsChanged;
         _netMatchStart.OnValueChanged -= OnMatchStartSyncChanged;
+        Scavenger.Manager.SettingManager.OnSettingsChanged -= SyncAutoSwitchOnDeathSetting;
 
         if (IsOwner)
         {
@@ -607,6 +750,12 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         }
     }
 
+
+    private void SyncAutoSwitchOnDeathSetting()
+    {
+        if (!IsOwner || !IsSpawned) return;
+        _netAutoSwitchOnDeath.Value = Scavenger.Manager.SettingManager.AutoSwitchOnDeath;
+    }
 
     private void OnSquadCharIdsChanged(CharacterDeckData previousValue, CharacterDeckData newValue)
     {
@@ -701,6 +850,10 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
     private void OnActiveSlotChanged(int previousValue, int newValue)
     {
         GetComponent<PlayerSkillController>()?.RefreshRemoteCharacterData();
+        if (previousValue >= 0 && previousValue != newValue && (!IsSpawned || IsOwner))
+        {
+            SoundManager.Play(SoundKey.CharacterSwap);
+        }
         if (previousValue >= 0 && previousValue != newValue)
         {
             bool wasPresenting = _isCinematicPlaying
@@ -750,7 +903,7 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
             if (id <= 0) { _characterStates[slot] = null; continue; }
             if (_characterStates[slot]?.charId == id) continue;
             _characterStates[slot] = new CharacterState(new CharData { id = id })
-                { currentHealth = _health.MaxHealth, maxHealth = _health.MaxHealth };
+                { currentHealth = _health.MaxHealth, currentMaxHealth = _health.MaxHealth, maxHealth = _health.MaxHealth };
         }
         if (IsServer && _characterStates[ActiveSlotIndex] == null)
             for (int slot = 0; slot < 4; slot++)
@@ -798,8 +951,11 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         return false;
     }
 
+    private const float ReviveInvincibilityDuration = 3f;
+
     private void SwitchCharacterSlot(int slot)
     {
+        bool wasDead = _health != null && (_health.IsDead || _health.CurrentHealth <= 0f);
         HandleCharacterHealthChanged(_health.CurrentHealth, _health.MaxHealth);
         CancelGameplayActions();
         InterruptPresentation();
@@ -807,6 +963,10 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         _activeSlotIndex.Value = slot;
         var state = _characterStates[slot];
         _health.SetHealth(state.currentHealth, state.maxHealth);
+        if (wasDead && state.currentHealth > 0f)
+        {
+            _health.GrantTimedInvincibility(ReviveInvincibilityDuration);
+        }
         SendCharacterStates();
     }
 
@@ -814,8 +974,14 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
     {
         var state = _characterStates[ActiveSlotIndex];
         if (!IsServer || state == null) return;
-        state.currentHealth = Mathf.Max(0f, hp);
+        float clampedHp = Mathf.Max(0f, hp);
+        if (clampedHp < state.currentHealth - 0.001f)
+        {
+            state.NotifyDamaged();
+        }
         state.maxHealth = maxHp;
+        state.currentMaxHealth = Mathf.Clamp(state.currentMaxHealth, 0f, maxHp);
+        state.currentHealth = Mathf.Clamp(clampedHp, 0f, maxHp);
     }
 
     private void UpdateCharacterStates(float deltaTime)
@@ -877,7 +1043,7 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
     }
 
     /// <summary>서버에서 대기 캐릭터까지 회복합니다. 전투 불능 캐릭터는 지정 체력으로 부활합니다.</summary>
-    public void RestoreParty(float healthAmount, float hungerAmount, float thirstAmount, float revivedHealth)
+    public void RestoreParty(float healthAmount, float unusedHungerAmount, float thirstAmount, float revivedHealth)
     {
         if (!IsServer || !IsSpawned) return;
         HandleCharacterHealthChanged(_health.CurrentHealth, _health.MaxHealth);
@@ -886,11 +1052,17 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         {
             var state = _characterStates[slot];
             if (state == null) continue;
-            float hp = state.currentHealth <= 0f
-                ? revivedHealth
-                : state.currentHealth + healthAmount * (buffs != null ? buffs.GetTotalHealMultiplier(slot) : 1f);
-            state.currentHealth = Mathf.Clamp(hp, 0f, state.maxHealth);
-            state.currentHunger = Mathf.Clamp(state.currentHunger + hungerAmount, 0f, state.maxHunger);
+            if (state.currentHealth <= 0f)
+            {
+                state.currentMaxHealth = Mathf.Clamp(Mathf.Max(state.currentMaxHealth, revivedHealth), 0f, state.maxHealth);
+                state.currentHealth = Mathf.Clamp(revivedHealth, 0f, state.currentMaxHealth);
+            }
+            else
+            {
+                float healCap = state.currentMaxHealth > 0f ? state.currentMaxHealth : state.maxHealth;
+                float hp = state.currentHealth + healthAmount * (buffs != null ? buffs.GetTotalHealMultiplier(slot) : 1f);
+                state.currentHealth = Mathf.Clamp(hp, 0f, healCap);
+            }
             state.RestoreThirst(thirstAmount);
         }
         var active = _characterStates[ActiveSlotIndex];
@@ -899,19 +1071,26 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         SendCharacterStates();
     }
 
-    public void ModifyCharacterSurvivalStats(int charId, float hungerDelta, float thirstDelta)
+    public void ModifyCharacterSurvivalStats(int charId, float foodHealDelta, float thirstDelta)
     {
         if (!IsServer)
         {
-            if (IsOwner && IsSpawned) ModifySurvivalStatsServerRpc(charId, hungerDelta, thirstDelta);
+            if (IsOwner && IsSpawned) ModifySurvivalStatsServerRpc(charId, foodHealDelta, thirstDelta);
             return;
         }
         int slot = System.Array.FindIndex(_characterStates, s => s != null && s.charId == charId);
         var state = slot >= 0 ? _characterStates[slot] : null;
         if (state == null || state.currentHealth <= 0f || HasCleared
-            || float.IsNaN(hungerDelta) || float.IsInfinity(hungerDelta)
+            || float.IsNaN(foodHealDelta) || float.IsInfinity(foodHealDelta)
             || float.IsNaN(thirstDelta) || float.IsInfinity(thirstDelta)) return;
-        state.currentHunger = Mathf.Clamp(state.currentHunger + hungerDelta, 0f, state.maxHunger);
+        if (foodHealDelta > 0f)
+        {
+            state.RestoreHealthFromFood(foodHealDelta);
+            if (slot == ActiveSlotIndex && _health != null)
+            {
+                _health.SetHealth(state.currentHealth, state.maxHealth);
+            }
+        }
         if (thirstDelta < 0f)
         {
             BuffController buffs = ResolveBuffController();
@@ -927,8 +1106,8 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
     }
 
     [ServerRpc]
-    private void ModifySurvivalStatsServerRpc(int charId, float hungerDelta, float thirstDelta)
-        => ModifyCharacterSurvivalStats(charId, hungerDelta, thirstDelta);
+    private void ModifySurvivalStatsServerRpc(int charId, float foodHealDelta, float thirstDelta)
+        => ModifyCharacterSurvivalStats(charId, foodHealDelta, thirstDelta);
 
     private System.Collections.IEnumerator WaitAndLinkUIRoutine()
     {
@@ -962,15 +1141,29 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         if (_rb != null) _rb.isKinematic = true;
 
         GameObject spawnObj = null;
+        float fallbackPointSeenAt = -1f;
+        const float NetworkSpawnPointFallbackDelay = 10f;
         while (spawnObj == null
             && !(IsSpawned && _netMatchStart.Value.HasAssignedSpawn)
-            && !( !IsSpawned && Scavenger.Environment.StageSpawnSelector.OfflineSelectedSpawnPoint != null))
+            && !(!IsSpawned && Scavenger.Environment.StageSpawnSelector.OfflineSelectedSpawnPoint != null))
         {
             spawnObj = GameObject.Find("PlayerSpawnPosition");
-            if (!IsSpawned && spawnObj == null)
+            if (spawnObj == null)
             {
-                var offlineCandidate = Object.FindFirstObjectByType<Scavenger.Environment.PlayerSpawnPoint>();
-                if (offlineCandidate != null) break;
+                var spawnPointCandidate = Object.FindFirstObjectByType<Scavenger.Environment.PlayerSpawnPoint>();
+                if (spawnPointCandidate != null)
+                {
+                    if (!IsSpawned) break;
+                    if (fallbackPointSeenAt < 0f)
+                    {
+                        fallbackPointSeenAt = Time.realtimeSinceStartup;
+                    }
+                    else if ((Time.realtimeSinceStartup - fallbackPointSeenAt) >= NetworkSpawnPointFallbackDelay)
+                    {
+                        Debug.LogWarning("[PlayerController] 서버 스폰 슬롯(HasAssignedSpawn) 수신 지연으로 로컬 PlayerSpawnPoint 폴백을 사용합니다.");
+                        break;
+                    }
+                }
             }
             yield return null;
         }
@@ -1012,9 +1205,15 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
             else if (spawnObj == null)
             {
                 var fallbackPoint = Object.FindFirstObjectByType<Scavenger.Environment.PlayerSpawnPoint>();
-                spawnPos = fallbackPoint != null
-                    ? fallbackPoint.GetSlotWorldPosition((int)(OwnerClientId % 4))
-                    : transform.position;
+                if (fallbackPoint != null)
+                {
+                    spawnPos = fallbackPoint.GetSlotWorldPosition((int)(OwnerClientId % 4));
+                    spawnRot = Quaternion.Euler(0f, fallbackPoint.transform.eulerAngles.y, 0f);
+                }
+                else
+                {
+                    spawnPos = transform.position;
+                }
             }
             else
             {
@@ -1047,11 +1246,16 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
                 _rb.position = spawnPos;
                 _rb.linearVelocity = Vector3.zero;
             }
+            _collisionMover?.NotifyTeleported(spawnPos);
             _spawnPositionReady = true;
         }
 
         // 물리 복구
-        if (_rb != null) _rb.isKinematic = false;
+        if (_rb != null)
+        {
+            _rb.isKinematic = false;
+            _rb.collisionDetectionMode = CollisionDetectionMode.Continuous;
+        }
 
         while (IsSpawned && !IsMatchReadyForGameplay)
         {
@@ -1067,8 +1271,9 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
     {
         if (IsServer) Scavenger.Network.MatchStartCoordinator.TickServer();
         UpdateDeathAnimation();
+        RefreshServerEliminatedState();
         UpdateCharacterStates(Time.deltaTime);
-        if (IsOwner && !IsInputLocked)
+        if (IsOwner && (!IsInputLocked || IsAwaitingManualRevive))
         {
             // 테스트용 캐릭터 스왑 (숫자키 1~4)
             if (Keyboard.current != null)
@@ -1076,10 +1281,13 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
                 bool ctrlHeld = Keyboard.current.leftCtrlKey.isPressed || Keyboard.current.rightCtrlKey.isPressed;
                 if (ctrlHeld)
                 {
-                    if (Keyboard.current.digit1Key.wasPressedThisFrame) PlayerInventory.Instance?.UseItem(0);
-                    if (Keyboard.current.digit2Key.wasPressedThisFrame) PlayerInventory.Instance?.UseItem(1);
-                    if (Keyboard.current.digit3Key.wasPressedThisFrame) PlayerInventory.Instance?.UseItem(2);
-                    if (Keyboard.current.digit4Key.wasPressedThisFrame) PlayerInventory.Instance?.UseItem(3);
+                    if (!IsInputLocked)
+                    {
+                        if (Keyboard.current.digit1Key.wasPressedThisFrame) PlayerInventory.Instance?.UseItem(0);
+                        if (Keyboard.current.digit2Key.wasPressedThisFrame) PlayerInventory.Instance?.UseItem(1);
+                        if (Keyboard.current.digit3Key.wasPressedThisFrame) PlayerInventory.Instance?.UseItem(2);
+                        if (Keyboard.current.digit4Key.wasPressedThisFrame) PlayerInventory.Instance?.UseItem(3);
+                    }
                 }
                 else
                 {
@@ -1092,7 +1300,10 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         }
 
         // 애니메이션은 모든 클라이언트에서 동일하게 재생되어야 하므로 IsOwner 체크 밖에서 처리
-        GetAnimationPresenter()?.SetMovement(IsInputLocked ? Vector2.zero : _netAnimInput.Value);
+        GetAnimationPresenter()?.SetMovement(
+            IsInputLocked ? Vector2.zero : _netAnimInput.Value,
+            MovementAnimDampTime,
+            Time.deltaTime);
     }
 
     private void OnMove(InputAction.CallbackContext ctx)
@@ -1116,6 +1327,14 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         _joystickRotationInput = IsInputLocked ? Vector2.zero : input;
     }
 
+    public event System.Action<Vector2> AimPointerReleased;
+
+    public void NotifyAimPointerUp(Vector2 finalInput)
+    {
+        if (IsInputLocked) return;
+        AimPointerReleased?.Invoke(finalInput);
+    }
+
     private Transform FindClosestEnemyInSector(Vector3 forwardDir, float radius, float angle, out Vector3 targetAimPoint)
     {
         targetAimPoint = Vector3.zero;
@@ -1136,6 +1355,11 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         {
             if (col.CompareTag("Enemy") || col.CompareTag("Obstacle"))
             {
+                if (col.CompareTag("Obstacle") && col.GetComponentInParent<ObstacleController>()?.PassThroughPlayerBullets == true)
+                {
+                    continue;
+                }
+
                 var targetHealth = col.GetComponentInParent<Health>();
                 if (targetHealth != null && (targetHealth.IsDead || targetHealth.CurrentHealth <= 0f))
                 {
@@ -1164,11 +1388,13 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
                         if (rayDist > 0.001f)
                         {
                             Vector3 rayDir = toTarget / rayDist;
+                            int waterLayer = LayerMask.NameToLayer("Water");
                             RaycastHit[] losHits = Physics.RaycastAll(rayOrigin, rayDir, rayDist, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
                             for (int i = 0; i < losHits.Length; i++)
                             {
                                 Collider hitCol = losHits[i].collider;
                                 if (hitCol == null || hitCol == col || hitCol.transform.root == this.transform.root) continue;
+                                if (waterLayer >= 0 && hitCol.gameObject.layer == waterLayer) continue;
 
                                 // IDamageable(체력)이 있는 적/파괴 가능 엄폐물(사망 중인 개체 포함)은 시야를 가리지 않음
                                 if (hitCol.GetComponentInParent<IDamageable>() != null) continue;
@@ -1223,8 +1449,15 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         return null;
     }
 
+    private PlayerItemUseController _itemUseController;
+
     private BuffController ResolveBuffController()
         => _buffController != null ? _buffController : (_buffController = GetComponent<BuffController>());
+
+    private PlayerItemUseController ResolveItemUseController()
+        => _itemUseController != null ? _itemUseController : (_itemUseController = GetComponent<PlayerItemUseController>());
+
+    public bool IsUsingItem => ResolveItemUseController()?.IsUsingItem == true;
 
     private float GetEffectiveMoveSpeed()
     {
@@ -1232,24 +1465,150 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         float multiplier = buffs != null
             ? Mathf.Max(0f, buffs.GetTotalMoveSpeedMultiplier(ActiveSlotIndex))
             : 1f;
+        PlayerItemUseController itemUse = ResolveItemUseController();
+        if (itemUse != null)
+        {
+            multiplier *= itemUse.MoveSpeedMultiplier;
+        }
         return moveSpeed * multiplier;
+    }
+
+    public bool MoveWithCollision(Vector3 horizontalDisplacement)
+        => MoveWithCollision(horizontalDisplacement, out _);
+
+    public bool MoveWithCollision(Vector3 horizontalDisplacement, out RaycastHit wallHit)
+    {
+        if (_collisionMover != null)
+        {
+            return _collisionMover.MoveWithCollision(horizontalDisplacement, out wallHit);
+        }
+
+        wallHit = default;
+        if (_rb != null)
+        {
+            horizontalDisplacement.y = 0f;
+            Vector3 startPos = _rb.position;
+            PlayerCollisionMover.ApplyHorizontalDisplacement(_rb, startPos, startPos + horizontalDisplacement);
+        }
+        return false;
+    }
+
+    public void NotifyTeleported(Vector3 worldPosition)
+    {
+        _collisionMover?.NotifyTeleported(worldPosition);
+    }
+
+    private float GetFallRescueThresholdY()
+    {
+        return HasAssignedSpawnPosition
+            ? Mathf.Min(fallRescueMinY, AssignedSpawnPosition.y + fallRescueMinY)
+            : fallRescueMinY;
+    }
+
+    private bool TryResolveSpawnDestination(out Vector3 destination)
+    {
+        if (HasAssignedSpawnPosition)
+        {
+            destination = AssignedSpawnPosition;
+            return true;
+        }
+        if (Scavenger.Environment.StageSpawnSelector.OfflineSelectedSpawnPoint != null)
+        {
+            destination = Scavenger.Environment.StageSpawnSelector.OfflineSelectedSpawnPoint.GetSlotWorldPosition(0);
+            return true;
+        }
+        GameObject spawnObj = GameObject.Find("PlayerSpawnPosition");
+        if (spawnObj != null)
+        {
+            destination = spawnObj.transform.position;
+            return true;
+        }
+        var fallbackPoint = FindFirstObjectByType<Scavenger.Environment.PlayerSpawnPoint>();
+        if (fallbackPoint != null)
+        {
+            destination = fallbackPoint.GetSlotWorldPosition((int)(OwnerClientId % 4));
+            return true;
+        }
+        destination = default;
+        return false;
+    }
+
+    private void TryRescueFromOutOfBoundsFall()
+    {
+        float fallenY = _rb.position.y;
+        float rescueY = GetFallRescueThresholdY();
+        if (fallenY >= rescueY || Time.unscaledTime < _nextFallRescueTime) return;
+
+        _nextFallRescueTime = Time.unscaledTime + fallRescueCooldown;
+        if (!TryResolveSpawnDestination(out Vector3 destination))
+        {
+            Debug.LogWarning("[PlayerController] 낙하 이탈이 감지됐으나 복귀할 스폰 위치를 찾지 못했습니다.", this);
+            return;
+        }
+
+        StopRoll();
+        _knockbackDuration = 0f;
+        _knockbackEndTime = 0f;
+
+        if (TryGetComponent<Unity.Netcode.Components.NetworkTransform>(out var nt)
+            && IsSpawned && nt.CanCommitToTransform)
+        {
+            nt.Teleport(destination, transform.rotation, transform.localScale);
+        }
+        else
+        {
+            transform.position = destination;
+        }
+
+        _rb.position = destination;
+        _rb.linearVelocity = Vector3.zero;
+        _rb.angularVelocity = Vector3.zero;
+        _collisionMover?.NotifyTeleported(destination);
+
+        Debug.LogWarning($"[PlayerController] 낙하 이탈 감지 (y={fallenY:F2} < {rescueY:F2}) → 스폰 위치({destination})로 복귀합니다.", this);
+
+        if (Application.isPlaying && !Scavenger.Network.DedicatedServerBootstrapper.IsDedicatedServer())
+        {
+            string msg = LocalizationManager.HasKey("UI_FALL_RESCUE_WARNING")
+                ? LocalizationManager.Get("UI_FALL_RESCUE_WARNING")
+                : "맵 밖으로 이탈하여 시작 위치로 복귀했습니다.";
+            Scavenger.Network.NetworkRequestManager.Instance?.ShowToast(msg, 3f);
+        }
     }
 
     private void FixedUpdate()
     {
         if (!IsOwner) return; // 위치 이동과 물리 연산, 입력 처리는 로컬 오너만 수행합니다.
 
+        if (_spawnPositionReady && _rb != null && !_rb.isKinematic)
+        {
+            _collisionMover?.ValidateAndEnforceSafePosition();
+            if (!HasCleared)
+            {
+                TryRescueFromOutOfBoundsFall();
+            }
+        }
+
         if (IsInputLocked)
         {
             ClearGameplayInput();
             return;
+        }
+        if (_spawnPositionReady && _rb != null && !_rb.isKinematic)
+        {
+            _collisionMover?.ApplyVerticalPhysics(
+                Time.fixedDeltaTime,
+                extraGravity,
+                maxFallSpeed,
+                groundStickDistance,
+                groundStickSpeed);
         }
         if (_isRolling) return;
         if (Time.time < _knockbackEndTime)
         {
             float remaining = Mathf.Clamp01((_knockbackEndTime - Time.time) / Mathf.Max(0.01f, _knockbackDuration));
             float currentSpeed = _knockbackSpeed * (remaining * remaining * 2.4f);
-            _rb.MovePosition(_rb.position + _knockbackDirection * (currentSpeed * Time.fixedDeltaTime));
+            MoveWithCollision(_knockbackDirection * (currentSpeed * Time.fixedDeltaTime));
             _netAnimInput.Value = Vector2.zero;
             return;
         }
@@ -1282,10 +1641,16 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         if (!movementOverridden)
         {
             moveDir = new Vector3(combinedInput.x, 0f, combinedInput.y);
-            _rb.MovePosition(_rb.position + moveDir * (effectiveMoveSpeed * Time.fixedDeltaTime));
+            if (moveDir.sqrMagnitude < 1e-6f)
+            {
+                PlayerCollisionMover.ZeroHorizontalVelocity(_rb);
+            }
+            MoveWithCollision(moveDir * (effectiveMoveSpeed * Time.fixedDeltaTime));
 
-            // 애니메이션 동기화 변수 업데이트 (로컬 이동 방향 기준)
-            Vector3 localMoveDir = transform.InverseTransformDirection(moveDir);
+            // 애니메이션 동기화 변수 업데이트 (물리 회전 기준 로컬 이동 방향)
+            Vector3 localMoveDir = _rb != null
+                ? Quaternion.Inverse(_rb.rotation) * moveDir
+                : transform.InverseTransformDirection(moveDir);
             _netAnimInput.Value = new Vector2(localMoveDir.x, localMoveDir.z);
         }
         else
@@ -1309,8 +1674,8 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
 
         bool isReloading = PlayerSkillController.Instance != null && PlayerSkillController.Instance.IsReloading();
 
-        // 우측 회전 조이스틱 입력이 있는 경우 우선 처리 (발사 방향), 단 장전 중이 아닐 때만
-        if (_joystickRotationInput.sqrMagnitude > 0.001f && !isReloading)
+        // 우측 회전 조이스틱 입력이 있는 경우 우선 처리 (발사 방향), 단 장전/아이템 사용 중이 아닐 때만
+        if (_joystickRotationInput.sqrMagnitude > 0.001f && !isReloading && !IsUsingItem)
         {
             Vector3 inputDir = new Vector3(_joystickRotationInput.x, 0f, _joystickRotationInput.y).normalized;
             float inputMag = Mathf.Clamp01(_joystickRotationInput.magnitude);
@@ -1353,6 +1718,13 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
                         ? shooter.FirePoint.position
                         : _rb.position;
                     Vector3 muzzleToTarget = targetAimPoint - fireOrigin;
+                    Vector3 flatMuzzleToTarget = muzzleToTarget;
+                    flatMuzzleToTarget.y = 0f;
+                    if (Vector3.Dot(flatMuzzleToTarget, lookDir) <= 0.1f)
+                    {
+                        Vector3 bodyOrigin = new Vector3(_rb.position.x, fireOrigin.y, _rb.position.z);
+                        muzzleToTarget = targetAimPoint - bodyOrigin;
+                    }
                     Vector3 aimDir = muzzleToTarget.sqrMagnitude > 0.0001f ? muzzleToTarget.normalized : lookDir;
 
                     if (shooter != null)
@@ -1456,7 +1828,7 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
 
     public void StartRoll(float duration, float distance, float invincibleTime)
     {
-        if (_isRolling || !IsOwner || IsInputLocked || duration <= 0f) return;
+        if (_isRolling || !IsOwner || IsInputLocked || IsUsingItem || duration <= 0f) return;
         if (IsControlOverrideBlockingRoll()) return;
         NotifyControlOverridesBeforeRoll();
         _rollRoutine = StartCoroutine(RollRoutine(duration, distance, invincibleTime));
@@ -1665,32 +2037,37 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         Vector3 localMoveDir = transform.InverseTransformDirection(rollDir);
         _netAnimInput.Value = new Vector2(localMoveDir.x, localMoveDir.z);
 
-        while (elapsedTime < duration && !IsInputLocked
-            && interruptionVersion == _presentationInterruptionVersion)
+        while (elapsedTime < duration)
         {
+            yield return new WaitForFixedUpdate();
+
+            if (IsInputLocked || interruptionVersion != _presentationInterruptionVersion)
+            {
+                break;
+            }
+
             elapsedTime += Time.fixedDeltaTime;
-            
+
             if (!invincibilityEnded && elapsedTime >= invincibleTime)
             {
                 invincibilityEnded = true;
                 if (_health != null) _health.SetInvincible(this, false);
             }
 
-            _rb.MovePosition(_rb.position + rollDir * (speed * Time.fixedDeltaTime));
-            
+            MoveWithCollision(rollDir * (speed * Time.fixedDeltaTime));
+
             if (rollDir.sqrMagnitude > 0.001f)
             {
                 Quaternion targetRotation = Quaternion.LookRotation(rollDir, Vector3.up);
                 _rb.MoveRotation(Quaternion.RotateTowards(_rb.rotation, targetRotation, rotationSpeed * Time.fixedDeltaTime));
             }
-
-            yield return new WaitForFixedUpdate();
         }
 
         if (rollPresenter != null && interruptionVersion == _presentationInterruptionVersion)
             rollPresenter.FinishFullBody(rollPlayback, true);
 
         if (_health != null) _health.SetInvincible(this, false);
+        PlayerCollisionMover.ZeroHorizontalVelocity(_rb);
         SetRolling(false);
         _rollRoutine = null;
     }
@@ -1991,5 +2368,20 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
     {
         Debug.LogError($"[PlayerController] {stateName} 연출 오류: {reason}", this);
         CancelCinematic();
+    }
+
+    [ClientRpc]
+    public void NotifyGameFailedClientRpc()
+    {
+        if (Scavenger.Manager.GameFlowManager.Instance != null)
+        {
+            Scavenger.Manager.GameFlowManager.Instance.OnGameFailed();
+        }
+    }
+
+    public override void OnDestroy()
+    {
+        s_activePlayers.Remove(this);
+        base.OnDestroy();
     }
 }
