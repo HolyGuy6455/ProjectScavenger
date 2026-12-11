@@ -68,10 +68,26 @@ public sealed class CharacterAnimationPresenter : MonoBehaviour
         InvalidatePlayback();
     }
 
-    public void SetMovement(Vector2 movement)
+    public void SetMovement(Vector2 movement) => SetMovement(movement, 0f, 0f);
+
+    public void SetMovement(Vector2 movement, float dampTime, float deltaTime)
     {
         if (animator == null) return;
-        if (IsDeathPresented) movement = Vector2.zero;
+        if (IsDeathPresented)
+        {
+            movement = Vector2.zero;
+            dampTime = 0f;
+        }
+
+        if (dampTime > 0f && deltaTime > 0f)
+        {
+            animator.SetFloat("InputX", movement.x, dampTime, deltaTime);
+            animator.SetFloat("InputY", movement.y, dampTime, deltaTime);
+            if (HasParameter("SteerX", AnimatorControllerParameterType.Float))
+                animator.SetFloat("SteerX", Mathf.Clamp(movement.x, -1f, 1f), dampTime, deltaTime);
+            return;
+        }
+
         animator.SetFloat("InputX", movement.x);
         animator.SetFloat("InputY", movement.y);
         if (HasParameter("SteerX", AnimatorControllerParameterType.Float))
@@ -134,6 +150,67 @@ public sealed class CharacterAnimationPresenter : MonoBehaviour
         if (HasParameter("UpperSkillSpeed", AnimatorControllerParameterType.Float)) animator.SetFloat("UpperSkillSpeed", 1f);
         if (!IsDeathPresented && !IsFullBodyPlaying) PlayUpperBody("Armature|idle");
     }
+
+    public bool PlayUpperBodyItemUse(ItemUseAnimType animType, out float clipDuration)
+    {
+        clipDuration = 0f;
+        if (!TryGetItemUseState(animType, out string stateName, out string clipSuffix)) return false;
+        if (!isActiveAndEnabled || IsDeathPresented || IsFullBodyPlaying || animator == null || !HasState(1, stateName))
+            return false;
+
+        CancelReload();
+        clipDuration = 2f;
+        if (animator.runtimeAnimatorController != null)
+        {
+            var clip = Array.Find(animator.runtimeAnimatorController.animationClips,
+                item => item != null && item.name.EndsWith(clipSuffix, StringComparison.Ordinal));
+            if (clip != null && IsPositiveFinite(clip.length))
+                clipDuration = clip.length;
+        }
+
+        return PlayUpperBody(stateName);
+    }
+
+    public void CancelUpperBodyItemUse()
+    {
+        if (animator == null) return;
+        if (!IsDeathPresented && !IsFullBodyPlaying)
+            PlayUpperBody("Armature|idle");
+        expression?.ResetExpression();
+    }
+
+    public bool IsItemUsePoseActive()
+    {
+        if (animator == null || animator.layerCount < 2) return false;
+        return IsItemUseState(animator.GetCurrentAnimatorStateInfo(1))
+            || (animator.IsInTransition(1) && IsItemUseState(animator.GetNextAnimatorStateInfo(1)));
+    }
+
+    private static bool TryGetItemUseState(ItemUseAnimType animType, out string stateName, out string clipSuffix)
+    {
+        switch (animType)
+        {
+            case ItemUseAnimType.Eat:
+                stateName = "UseEat";
+                clipSuffix = "_upperbody_use_eat";
+                return true;
+            case ItemUseAnimType.Drink:
+                stateName = "UseDrink";
+                clipSuffix = "_upperbody_use_drink";
+                return true;
+            case ItemUseAnimType.Bandage:
+                stateName = "UseBandage";
+                clipSuffix = "_upperbody_use_bandage";
+                return true;
+            default:
+                stateName = null;
+                clipSuffix = null;
+                return false;
+        }
+    }
+
+    private static bool IsItemUseState(AnimatorStateInfo state) =>
+        state.IsName("UseEat") || state.IsName("UseDrink") || state.IsName("UseBandage");
 
     public bool PlayReload(float duration, bool firstRound)
     {
@@ -254,7 +331,7 @@ public sealed class CharacterAnimationPresenter : MonoBehaviour
 
     public void PlayHit(bool gameplayReloadInProgress)
     {
-        if (!enableDamageAnimations || gameplayReloadInProgress || IsReloadPoseActive()) return;
+        if (!enableDamageAnimations || gameplayReloadInProgress || IsReloadPoseActive() || IsItemUsePoseActive()) return;
         if (GetComponent<Char004ThrowAnimation>()?.IsPlaying == true
             || GetComponentInParent<SkillAimController>()?.IsPrepared == true) return;
         PlayUpperBody(hitStateName);

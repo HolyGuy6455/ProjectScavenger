@@ -17,6 +17,7 @@ MonoBehaviour:
     displayName: "\uB2E8\uB378\uB9AC\uC628"
     characterMemo: "\uB2E8\uB378\uB9AC\uC628 \u2014 \uC785\uC2DC\uD559\uC6D0"
     defaultStandSprite: {fileID: 21300000, guid: 90e3dded36b876d46a5d8bc6c5ed2260, type: 3}
+    expressionBaseStandSprite: {fileID: 0}
     faceNormalizedRect:
       serializedVersion: 2
       x: 0.4234914
@@ -100,13 +101,14 @@ MonoBehaviour:
     displayName: "\uBCA0\uB85C\uB2C8\uCE74"
     characterMemo: "\uBCA0\uB85C\uB2C8\uCE74 \u2014 \uC785\uC2DC\uD559\uC6D0"
     defaultStandSprite: {fileID: 21300000, guid: 10d84b20b8504e14590112d3b07988b4, type: 3}
+    expressionBaseStandSprite: {fileID: 0}
     faceNormalizedRect:
       serializedVersion: 2
-      x: 0
-      y: 0
-      width: 1
-      height: 1
-    blinkOverlaySprite: {fileID: 0}
+      x: 0.33081895
+      y: 0.65178573
+      width: 0.34590518
+      height: 0.18181819
+    blinkOverlaySprite: {fileID: 21300000, guid: 2052d778fb888ce459f0e21cf2764313, type: 3}
     blinkResourcePath: char/char_002_face_blink
     blinkIntervalMin: 2.6
     blinkIntervalMax: 5.2
@@ -114,8 +116,8 @@ MonoBehaviour:
     doubleBlinkChance: 0.22
     expressions:
     - expressionId: smile
-      memo: "\uBBF8\uC18C (\uC6C3\uB294 \uD45C\uC815)"
-      overlaySprite: {fileID: 0}
+      memo: "\uBBF8\uC18C (\uC794\uC794\uD55C \uBBF8\uC18C)"
+      overlaySprite: {fileID: 21300000, guid: 8ea0d2443b795bb4cbe9f929ee0f85b5, type: 3}
       spriteResourcePath: char/char_002_face_smile
       overrideFaceRect: 0
       customFaceNormalizedRect:
@@ -125,8 +127,8 @@ MonoBehaviour:
         width: 1
         height: 1
     - expressionId: angry
-      memo: "\uD654\uB0A8 (\uCC21\uADF8\uB9B0 \uD45C\uC815)"
-      overlaySprite: {fileID: 0}
+      memo: "\uD654\uB0A8 (\uCC28\uAC00\uC6B4 \uBD84\uB178)"
+      overlaySprite: {fileID: 21300000, guid: b34647df5f837ae4d9b5162ff0ac1e8e, type: 3}
       spriteResourcePath: char/char_002_face_angry
       overrideFaceRect: 0
       customFaceNormalizedRect:
@@ -136,8 +138,8 @@ MonoBehaviour:
         width: 1
         height: 1
     - expressionId: sad
-      memo: "\uC2AC\uD514 (\uD480 \uC8FD\uC740 \uD45C\uC815)"
-      overlaySprite: {fileID: 0}
+      memo: "\uC2AC\uD514 (\uACE4\uB780 / \uC6B0\uC6B8)"
+      overlaySprite: {fileID: 21300000, guid: 85af245407e55bc4a9230f7a71fcb8fc, type: 3}
       spriteResourcePath: char/char_002_face_sad
       overrideFaceRect: 0
       customFaceNormalizedRect:
@@ -146,21 +148,10 @@ MonoBehaviour:
         y: 0
         width: 1
         height: 1
-    - expressionId: surprised
-      memo: "\uB180\uB78C (\uB208 \uD06C\uAC8C \uB72C \uD45C\uC815)"
-      overlaySprite: {fileID: 0}
-      spriteResourcePath: char/char_002_face_surprised
-      overrideFaceRect: 0
-      customFaceNormalizedRect:
-        serializedVersion: 2
-        x: 0
-        y: 0
-        width: 1
-        height: 1
-    - expressionId: serious
-      memo: "\uC9C4\uC9C0 (\uC9C4\uC911\uD55C \uB208\uB9E4)"
-      overlaySprite: {fileID: 0}
-      spriteResourcePath: char/char_002_face_serious
+    - expressionId: panic
+      memo: "\uB2F9\uD669 (\uCDA9\uACA9 / \uACBD\uC9C1)"
+      overlaySprite: {fileID: 21300000, guid: c40775f64e0696e4cb60ec49d0f27ed8, type: 3}
+      spriteResourcePath: char/char_002_face_panic
       overrideFaceRect: 0
       customFaceNormalizedRect:
         serializedVersion: 2
@@ -169,16 +160,17 @@ MonoBehaviour:
         width: 1
         height: 1
   - profileId: char_003
-    displayName: "\uB9C8\uB9AC\uCE74"
-    characterMemo: "\uB9C8\uB9AC\uCE74 \u2014 \uC785\uC2DC\uD559\uC6D0"
+    displayName: "\uB85C\uC988\uB9C8\uB9AC"
+    characterMemo: "\uB85C\uC988\uB9C8\uB9AC \u2014 \uC785\uC2DC\uD559\uC6D0"
     defaultStandSprite: {fileID: 21300000, guid: 05ede74e9fbfb2545a4cb741c4a5f3f6, type: 3}
+    expressionBaseStandSprite: {fileID: 21300000, guid: 38c98cd24e119df4498052abbfbb5540, type: 3}
     faceNormalizedRect:
       serializedVersion: 2
-      x: 0
-      y: 0
-      width: 1
-      height: 1
-    blinkOverlaySprite: {fileID: 0}
+      x: 0.1531207
+      y: 0.5383444
+      width: 0.6231885
+      height: 0.4574551
+    blinkOverlaySprite: {fileID: 21300000, guid: c74c1727cc76a1c4c9abc65a9d325fd6, type: 3}
     blinkResourcePath: char/char_003_face_blink
     blinkIntervalMin: 2.6
     blinkIntervalMax: 5.2
@@ -186,8 +178,8 @@ MonoBehaviour:
     doubleBlinkChance: 0.22
     expressions:
     - expressionId: smile
-      memo: "\uBBF8\uC18C (\uC6C3\uB294 \uD45C\uC815)"
-      overlaySprite: {fileID: 0}
+      memo: "\uBBF8\uC18C (\uCD08\uC2B9\uB2EC \uB208 \uD3EC\uADFC\uD55C \uBBF8\uC18C)"
+      overlaySprite: {fileID: 21300000, guid: 92dc36c4c1db8374abbd814289c8725a, type: 3}
       spriteResourcePath: char/char_003_face_smile
       overrideFaceRect: 0
       customFaceNormalizedRect:
@@ -196,20 +188,9 @@ MonoBehaviour:
         y: 0
         width: 1
         height: 1
-    - expressionId: angry
-      memo: "\uD654\uB0A8 (\uCC21\uADF8\uB9B0 \uD45C\uC815)"
-      overlaySprite: {fileID: 0}
-      spriteResourcePath: char/char_003_face_angry
-      overrideFaceRect: 0
-      customFaceNormalizedRect:
-        serializedVersion: 2
-        x: 0
-        y: 0
-        width: 1
-        height: 1
     - expressionId: sad
-      memo: "\uC2AC\uD514 (\uD480 \uC8FD\uC740 \uD45C\uC815)"
-      overlaySprite: {fileID: 0}
+      memo: "\uC2AC\uD514 (\uB208 \uAC10\uACE0 \uACE4\uB780/\uC12D\uC12D\uD568)"
+      overlaySprite: {fileID: 21300000, guid: b8f3af2fb3901ed45a9ff7fbe06518a6, type: 3}
       spriteResourcePath: char/char_003_face_sad
       overrideFaceRect: 0
       customFaceNormalizedRect:
@@ -218,10 +199,10 @@ MonoBehaviour:
         y: 0
         width: 1
         height: 1
-    - expressionId: surprised
-      memo: "\uB180\uB78C (\uB208 \uD06C\uAC8C \uB72C \uD45C\uC815)"
-      overlaySprite: {fileID: 0}
-      spriteResourcePath: char/char_003_face_surprised
+    - expressionId: cry
+      memo: "\uC6B8\uBA39\uC784 (\uB208\uBB3C \uADF8\uB801\uADF8\uB801)"
+      overlaySprite: {fileID: 21300000, guid: 17757197e99be414b8de2682416f7e47, type: 3}
+      spriteResourcePath: char/char_003_face_cry
       overrideFaceRect: 0
       customFaceNormalizedRect:
         serializedVersion: 2
@@ -230,8 +211,8 @@ MonoBehaviour:
         width: 1
         height: 1
     - expressionId: serious
-      memo: "\uC9C4\uC9C0 (\uC9C4\uC911\uD55C \uB208\uB9E4)"
-      overlaySprite: {fileID: 0}
+      memo: "\uC9C4\uC9C0 (\uCC28\uBD84\uD558\uACE0 \uB2E8\uD638\uD55C \uB208\uB9E4)"
+      overlaySprite: {fileID: 21300000, guid: f9f2b2f87fd39dd42ad2b80f3113fd4a, type: 3}
       spriteResourcePath: char/char_003_face_serious
       overrideFaceRect: 0
       customFaceNormalizedRect:
@@ -240,17 +221,40 @@ MonoBehaviour:
         y: 0
         width: 1
         height: 1
+    - expressionId: question
+      memo: "\uC758\uBB38 (\uACE0\uAC1C \uAC38\uC6C3 / \uBA4D\uD568)"
+      overlaySprite: {fileID: 21300000, guid: 13c62b27710027a4dbb13207d66f9a5c, type: 3}
+      spriteResourcePath: char/char_003_face_question
+      overrideFaceRect: 0
+      customFaceNormalizedRect:
+        serializedVersion: 2
+        x: 0
+        y: 0
+        width: 1
+        height: 1
+    - expressionId: surprised
+      memo: "\uB180\uB78C (\uD06C\uAC8C \uB72C \uB208 + \uB540\uBC29\uC6B8)"
+      overlaySprite: {fileID: 21300000, guid: 4f12a90c792ecdc478648c4000fae3f7, type: 3}
+      spriteResourcePath: char/char_003_face_surprised
+      overrideFaceRect: 0
+      customFaceNormalizedRect:
+        serializedVersion: 2
+        x: 0
+        y: 0
+        width: 1
+        height: 1
   - profileId: char_004
-    displayName: char004
-    characterMemo: "char004 \u2014 \uC785\uC2DC\uD559\uC6D0"
+    displayName: "\uC544\uB124\uBAA8\uB124"
+    characterMemo: "\uC544\uB124\uBAA8\uB124 \u2014 \uC785\uC2DC\uD559\uC6D0"
     defaultStandSprite: {fileID: 21300000, guid: 88d4dfb5534ef9342afaf62242b66f18, type: 3}
+    expressionBaseStandSprite: {fileID: 0}
     faceNormalizedRect:
       serializedVersion: 2
-      x: 0
-      y: 0
-      width: 1
-      height: 1
-    blinkOverlaySprite: {fileID: 0}
+      x: 0.32004312
+      y: 0.6850649
+      width: 0.3297414
+      height: 0.20292208
+    blinkOverlaySprite: {fileID: 21300000, guid: 426a172e07b923043846f3756d6a47e7, type: 3}
     blinkResourcePath: char/char_004_face_blink
     blinkIntervalMin: 2.6
     blinkIntervalMax: 5.2
@@ -258,8 +262,8 @@ MonoBehaviour:
     doubleBlinkChance: 0.22
     expressions:
     - expressionId: smile
-      memo: "\uBBF8\uC18C (\uC6C3\uB294 \uD45C\uC815)"
-      overlaySprite: {fileID: 0}
+      memo: "\uBBF8\uC18C (\uBCFC \uD64D\uC870 + \uBD80\uB4DC\uB7EC\uC6B4 \uBBF8\uC18C)"
+      overlaySprite: {fileID: 21300000, guid: a78b9315a83567f4a939bf3e97bae45d, type: 3}
       spriteResourcePath: char/char_004_face_smile
       overrideFaceRect: 0
       customFaceNormalizedRect:
@@ -269,8 +273,9 @@ MonoBehaviour:
         width: 1
         height: 1
     - expressionId: angry
-      memo: "\uD654\uB0A8 (\uCC21\uADF8\uB9B0 \uD45C\uC815)"
-      overlaySprite: {fileID: 0}
+      memo: "\uD654\uB0A8 (\uCC0C\uD478\uB9B0 \uB208\uC379 + \uC774 \uC545\uBB38
+        \uC785)"
+      overlaySprite: {fileID: 21300000, guid: 45c13c52df510df4aa42cbbef30e8cc4, type: 3}
       spriteResourcePath: char/char_004_face_angry
       overrideFaceRect: 0
       customFaceNormalizedRect:
@@ -279,10 +284,10 @@ MonoBehaviour:
         y: 0
         width: 1
         height: 1
-    - expressionId: sad
-      memo: "\uC2AC\uD514 (\uD480 \uC8FD\uC740 \uD45C\uC815)"
-      overlaySprite: {fileID: 0}
-      spriteResourcePath: char/char_004_face_sad
+    - expressionId: cry
+      memo: "\uC6B8\uBA39\uC784 (\uB208\uBB3C + \uC090\uC8FD \uC785)"
+      overlaySprite: {fileID: 21300000, guid: c8f77054634768b4a8b014a2af1fc7ee, type: 3}
+      spriteResourcePath: char/char_004_face_cry
       overrideFaceRect: 0
       customFaceNormalizedRect:
         serializedVersion: 2
@@ -290,10 +295,10 @@ MonoBehaviour:
         y: 0
         width: 1
         height: 1
-    - expressionId: surprised
-      memo: "\uB180\uB78C (\uB208 \uD06C\uAC8C \uB72C \uD45C\uC815)"
-      overlaySprite: {fileID: 0}
-      spriteResourcePath: char/char_004_face_surprised
+    - expressionId: flustered
+      memo: "\uB2F9\uD669 / \uBD80\uB044\uB7EC\uC6C0 (\uCEE4\uC9C4 \uB208 + \uD64D\uC870)"
+      overlaySprite: {fileID: 21300000, guid: a4a91b6e14f183d4387c1686702d9491, type: 3}
+      spriteResourcePath: char/char_004_face_flustered
       overrideFaceRect: 0
       customFaceNormalizedRect:
         serializedVersion: 2
@@ -301,10 +306,23 @@ MonoBehaviour:
         y: 0
         width: 1
         height: 1
-    - expressionId: serious
-      memo: "\uC9C4\uC9C0 (\uC9C4\uC911\uD55C \uB208\uB9E4)"
-      overlaySprite: {fileID: 0}
-      spriteResourcePath: char/char_004_face_serious
+    - expressionId: fragile
+      memo: "\uD480\uC8FD\uC74C / \uC57D\uD574\uC9D0 (\uB0B4\uB824\uAC04 \uB208\uC379
+        + \uC2DC\uBB34\uB8E9)"
+      overlaySprite: {fileID: 21300000, guid: 0876d8706950ad04fa0de469b1dbe307, type: 3}
+      spriteResourcePath: char/char_004_face_fragile
+      overrideFaceRect: 0
+      customFaceNormalizedRect:
+        serializedVersion: 2
+        x: 0
+        y: 0
+        width: 1
+        height: 1
+    - expressionId: panic
+      memo: "\uD328\uB2C9 / \uACBD\uC545 (\uB3D9\uACF5 \uCD95\uC18C + \uBBF8\uAC04
+        \uADF8\uB298 + \uB540\uBC29\uC6B8)"
+      overlaySprite: {fileID: 21300000, guid: ef38b41dd1340da43abe670e4be90e84, type: 3}
+      spriteResourcePath: char/char_004_face_panic
       overrideFaceRect: 0
       customFaceNormalizedRect:
         serializedVersion: 2
@@ -316,6 +334,7 @@ MonoBehaviour:
     displayName: char005
     characterMemo: "char005 \u2014 \uC7AC\uC218\uD559\uC6D0"
     defaultStandSprite: {fileID: 21300000, guid: 56b56cb990643fb4784a9251e28d8180, type: 3}
+    expressionBaseStandSprite: {fileID: 0}
     faceNormalizedRect:
       serializedVersion: 2
       x: 0
@@ -388,6 +407,7 @@ MonoBehaviour:
     displayName: "\uADF8\uB808\uC774\uC2A4"
     characterMemo: "\uADF8\uB808\uC774\uC2A4 \u2014 \uC6B4\uC804\uD559\uC6D0"
     defaultStandSprite: {fileID: 21300000, guid: 71206558546aa6b4b83797d7de99188a, type: 3}
+    expressionBaseStandSprite: {fileID: 0}
     faceNormalizedRect:
       serializedVersion: 2
       x: 0
@@ -460,6 +480,7 @@ MonoBehaviour:
     displayName: "\uC18C\uB098"
     characterMemo: "\uC18C\uB098 \u2014 \uD1A0\uC775\uD559\uC6D0"
     defaultStandSprite: {fileID: 0}
+    expressionBaseStandSprite: {fileID: 0}
     faceNormalizedRect:
       serializedVersion: 2
       x: 0
@@ -533,6 +554,7 @@ MonoBehaviour:
     characterMemo: "\uD3D0\uD5C8 \uAD6C\uC5ED 24\uC2DC\uAC04 \uD3B8\uC758\uC810 \uC810\uC6D0
       NPC"
     defaultStandSprite: {fileID: 21300000, guid: 4fd301338d1bf6b46a5bee20bb6d991f, type: 3}
+    expressionBaseStandSprite: {fileID: 0}
     faceNormalizedRect:
       serializedVersion: 2
       x: 0.34541985

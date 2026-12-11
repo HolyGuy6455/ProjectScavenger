@@ -26,6 +26,8 @@ namespace Scavenger.UI
         private Rect _currentOverlayNormalizedRect = new Rect(0f, 0f, 1f, 1f);
         private string _currentExpression = CharacterExpressionIds.Default;
         private Color _currentTint = Color.white;
+        private Sprite _baseStandSprite;
+        private Sprite _expressionBaseStandSprite;
 
         public string ProfileId { get; private set; } = string.Empty;
         public string CurrentExpression => _currentExpression;
@@ -97,10 +99,20 @@ namespace Scavenger.UI
         {
             ProfileId = CharacterExpressionDatabase.NormalizeProfileId(profileId);
 
-            if (baseStandSprite == null && !string.IsNullOrEmpty(ProfileId) && CharacterExpressionDatabase.Instance != null)
+            var db = CharacterExpressionDatabase.Instance;
+            Sprite defaultStand = (!string.IsNullOrEmpty(ProfileId) && db != null)
+                ? db.ResolveDefaultStandSprite(ProfileId)
+                : null;
+
+            if (baseStandSprite == null)
             {
-                baseStandSprite = CharacterExpressionDatabase.Instance.ResolveDefaultStandSprite(ProfileId);
+                baseStandSprite = defaultStand;
             }
+
+            _baseStandSprite = baseStandSprite;
+            _expressionBaseStandSprite = (!string.IsNullOrEmpty(ProfileId) && db != null && baseStandSprite != null && baseStandSprite == defaultStand)
+                ? db.ResolveExpressionBaseStandSprite(ProfileId)
+                : null;
 
             if (portraitImage != null)
             {
@@ -332,6 +344,11 @@ namespace Scavenger.UI
             EnsureFaceOverlayImage();
             if (faceOverlayImage == null) return;
 
+            if (portraitImage != null && sprite != null && _expressionBaseStandSprite != null)
+            {
+                portraitImage.sprite = _expressionBaseStandSprite;
+            }
+
             _currentOverlayNormalizedRect = normalizedRect;
             ApplyFaceOverlayRect(normalizedRect);
             faceOverlayImage.sprite = sprite;
@@ -342,9 +359,16 @@ namespace Scavenger.UI
 
         private void HideFaceOverlay()
         {
-            if (faceOverlayImage == null) return;
-            faceOverlayImage.sprite = null;
-            faceOverlayImage.enabled = false;
+            if (faceOverlayImage != null)
+            {
+                faceOverlayImage.sprite = null;
+                faceOverlayImage.enabled = false;
+            }
+
+            if (portraitImage != null && _baseStandSprite != null && portraitImage.sprite != _baseStandSprite)
+            {
+                portraitImage.sprite = _baseStandSprite;
+            }
         }
 
         private void ApplyFaceOverlayRect(Rect normalizedRect)

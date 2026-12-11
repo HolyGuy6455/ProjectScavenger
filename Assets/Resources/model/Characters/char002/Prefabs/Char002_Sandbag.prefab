@@ -75,6 +75,8 @@ MonoBehaviour:
   destroyDelay: 0
   NetworkCurrentHealth:
     m_InternalValue: 100
+  NetworkMaxHealth:
+    m_InternalValue: 100
   onHealthChangedUnityEvent:
     m_PersistentCalls:
       m_Calls: []
@@ -99,6 +101,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0a6a9089a6b581f4b99b72858747c451, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ObstacleController
+  breakSoundKey: 63
+  deathDespawnDelay: 1.25
+  passThroughPlayerBullets: 1
+  dropGravity: 28
 --- !u!65 &6873070332977268323
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -118,8 +124,8 @@ BoxCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Size: {x: 1.15, y: 0.34, z: 0.45}
-  m_Center: {x: 0, y: 0.17, z: 0}
+  m_Size: {x: 2.875, y: 2, z: 1.125}
+  m_Center: {x: 0, y: 1, z: 0}
 --- !u!208 &6203085239279632652
 NavMeshObstacle:
   m_ObjectHideFlags: 0
@@ -130,11 +136,11 @@ NavMeshObstacle:
   m_Enabled: 1
   serializedVersion: 3
   m_Shape: 1
-  m_Extents: {x: 0.575, y: 0.17, z: 0.225}
+  m_Extents: {x: 1.4375, y: 1, z: 0.5625}
   m_MoveThreshold: 0.1
   m_Carve: 1
   m_CarveOnlyStationary: 1
-  m_Center: {x: 0, y: 0.17, z: 0}
+  m_Center: {x: 0, y: 1, z: 0}
   m_TimeToStationary: 0.5
 --- !u!1001 &8943747992115349632
 PrefabInstance:

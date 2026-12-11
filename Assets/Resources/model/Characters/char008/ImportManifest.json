@@ -180,6 +180,33 @@
       "loop": true,
       "filledChannels": 0,
       "fov": 40
+    },
+    {
+      "name": "use_eat",
+      "start": 1.0,
+      "end": 49.0,
+      "fps": 24,
+      "loop": false,
+      "filledChannels": 20,
+      "fov": 40
+    },
+    {
+      "name": "use_drink",
+      "start": 1.0,
+      "end": 49.0,
+      "fps": 24,
+      "loop": false,
+      "filledChannels": 20,
+      "fov": 40
+    },
+    {
+      "name": "use_bandage",
+      "start": 1.0,
+      "end": 49.0,
+      "fps": 24,
+      "loop": false,
+      "filledChannels": 20,
+      "fov": 40
     }
   ],
   "materials": [
@@ -266,7 +293,8 @@
     "Char008:Weapon_Mag",
     "Char008:Reload_Round",
     "Char008:CameraPosition",
-    "Char008:CameraAim"
+    "Char008:CameraAim",
+    "ItemMount"
   ],
   "bindPose": "All pose-bone matrix_basis identity, action unassigned; prevents zero-scale child bind transforms."
 }

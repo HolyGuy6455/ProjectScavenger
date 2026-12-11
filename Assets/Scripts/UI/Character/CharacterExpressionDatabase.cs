@@ -74,6 +74,9 @@ namespace Scavenger.UI
         [Tooltip("기본 전신 스탠딩 스프라이트 (미지정 시 Resources/char/{profileId}_stand 폴백)")]
         public Sprite defaultStandSprite;
 
+        [Tooltip("표정 오버레이 표시 시 기본 스탠딩 대신 깔 바디 베이스 스프라이트 (머리 제거본 등, 미지정 시 기본 스탠딩 유지)")]
+        public Sprite expressionBaseStandSprite;
+
         [Tooltip("기본 스탠딩 이미지 기준 얼굴 오버레이 정규화 영역 (동일 캔버스 투명 PNG면 0,0,1,1 / 크롭 패치면 x,y,w,h 지정)")]
         public Rect faceNormalizedRect = new Rect(0f, 0f, 1f, 1f);
 
@@ -167,6 +170,12 @@ namespace Scavenger.UI
             }
 
             return Resources.Load<Sprite>($"char/{normalized}_stand");
+        }
+
+        public Sprite ResolveExpressionBaseStandSprite(string profileId)
+        {
+            var profile = GetProfile(profileId);
+            return profile != null ? profile.expressionBaseStandSprite : null;
         }
 
         public bool TryResolveExpression(int charId, string expressionId, out Sprite sprite, out Rect normalizedRect)
