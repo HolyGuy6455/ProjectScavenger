@@ -273,6 +273,7 @@ namespace Scavenger.UI
                     await ConnectToDedicatedServerAsync(ct);
                     break;
                 case LoadingIntent.ReturnToLobby:
+                    SceneTransitionManager.MarkReturnToStageInfoIfAvailable();
                     await CleanupAndLoadSceneAsync("OutgameScene", ct);
                     break;
                 case LoadingIntent.StartSingleplayerHost:
@@ -282,6 +283,7 @@ namespace Scavenger.UI
                     await CleanupAndLoadSceneAsync("IngameTestScene", ct);
                     break;
                 case LoadingIntent.ReturnToLogin:
+                    SceneTransitionManager.ClearReturnToStageInfo(clearLastPlayedStage: true);
                     Scavenger.Network.NetworkAuthManager.Instance?.ClearSessionForRelogin();
                     await CleanupAndLoadSceneAsync("LoginScene", ct);
                     break;
@@ -645,7 +647,7 @@ namespace Scavenger.UI
             returning = true;
             hasError = true;
             ApplyVisuals();
-            SetNotice("연결에 실패했습니다 · 로비로 복귀합니다");
+            SetNotice("연결에 실패했습니다 · 이전 화면으로 복귀합니다");
             Debug.LogError($"[LoadingScreen] {message}");
 
             if (NetworkManager.Singleton != null && (NetworkManager.Singleton.IsClient || NetworkManager.Singleton.IsServer))
@@ -661,6 +663,7 @@ namespace Scavenger.UI
                 await WaitForSecondsRealtimeAsync(3f, ct);
             }
 
+            SceneTransitionManager.MarkReturnToStageInfoIfAvailable();
             await CleanupAndLoadSceneAsync("OutgameScene", ct);
         }
 
@@ -693,13 +696,13 @@ namespace Scavenger.UI
                 : "연결 실패";
             string desc = LocalizationManager.HasKey("UI_LOADING_CONNECT_FAIL_DESC")
                 ? LocalizationManager.Get("UI_LOADING_CONNECT_FAIL_DESC")
-                : "게임 서버에 연결할 수 없습니다.\n로비로 복귀합니다.";
+                : "게임 서버에 연결할 수 없습니다.\n이전 화면으로 복귀합니다.";
 
             _failConfirmPopup.transform.SetAsLastSibling();
             _failConfirmPopup.Open(
-                title,
+                desc,
                 () => tcs.TrySetResult(true),
-                description: desc,
+                description: title,
                 showCancelButton: false);
 
             using (ct.Register(() => tcs.TrySetCanceled(ct)))

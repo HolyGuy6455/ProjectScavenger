@@ -103,8 +103,10 @@ namespace Scavenger.UI
             }
 
             // 비활성 상태에서는 초기 표시와 코루틴만 준비하고, 팝업이 나타난 뒤 실행합니다.
-            if (expBarFill != null) expBarFill.fillAmount = (float)oldExp / maxExpForOldLevel;
-            _pendingExpBarAnimation = ExpBarAnimation(oldLevel, newLevel, oldExp, newExp, maxExpForOldLevel, maxExpForNewLevel, addedExp);
+            int safeOldMax = Mathf.Max(1, maxExpForOldLevel);
+            int safeNewMax = Mathf.Max(1, maxExpForNewLevel);
+            if (expBarFill != null) expBarFill.fillAmount = Mathf.Clamp01((float)oldExp / safeOldMax);
+            _pendingExpBarAnimation = ExpBarAnimation(oldLevel, newLevel, oldExp, newExp, safeOldMax, safeNewMax, addedExp);
         }
 
         public void PlayExpBarAnimation()
@@ -124,17 +126,19 @@ namespace Scavenger.UI
             float time = 0f;
             
             bool isLevelUp = newLevel > oldLevel;
+            int safeOldMax = Mathf.Max(1, maxExpForOldLevel);
+            int safeNewMax = Mathf.Max(1, maxExpForNewLevel);
 
             if (isLevelUp)
             {
                 // 이전 레벨의 경험치 바를 끝까지 채움
-                float startFill = (float)oldExp / maxExpForOldLevel;
+                float startFill = Mathf.Clamp01((float)oldExp / safeOldMax);
                 float halfDuration = duration / 2f;
                 
                 while (time < halfDuration)
                 {
                     time += Time.deltaTime;
-                    float progress = time / halfDuration;
+                    float progress = Mathf.Clamp01(time / halfDuration);
                     expBarFill.fillAmount = Mathf.Lerp(startFill, 1f, progress);
                     if (expText != null) expText.text = $"+{Mathf.RoundToInt(Mathf.Lerp(0, addedExp / 2f, progress))} EXP";
                     yield return null;
@@ -142,12 +146,12 @@ namespace Scavenger.UI
 
                 // 새로운 레벨의 목표 경험치까지 채움
                 time = 0f;
-                float targetFill = (float)newExp / maxExpForNewLevel;
+                float targetFill = Mathf.Clamp01((float)newExp / safeNewMax);
 
                 while (time < halfDuration)
                 {
                     time += Time.deltaTime;
-                    float progress = time / halfDuration;
+                    float progress = Mathf.Clamp01(time / halfDuration);
                     expBarFill.fillAmount = Mathf.Lerp(0f, targetFill, progress);
                     if (expText != null) expText.text = $"+{Mathf.RoundToInt(Mathf.Lerp(addedExp / 2f, addedExp, progress))} EXP";
                     yield return null;
@@ -159,13 +163,13 @@ namespace Scavenger.UI
             else
             {
                 // 레벨업이 없는 경우
-                float startFill = (float)oldExp / maxExpForOldLevel;
-                float targetFill = (float)newExp / maxExpForNewLevel;
+                float startFill = Mathf.Clamp01((float)oldExp / safeOldMax);
+                float targetFill = Mathf.Clamp01((float)newExp / safeNewMax);
 
                 while (time < duration)
                 {
                     time += Time.deltaTime;
-                    float progress = time / duration;
+                    float progress = Mathf.Clamp01(time / duration);
                     expBarFill.fillAmount = Mathf.Lerp(startFill, targetFill, progress);
                     if (expText != null) expText.text = $"+{Mathf.RoundToInt(Mathf.Lerp(0, addedExp, progress))} EXP";
                     yield return null;

@@ -59,6 +59,10 @@ namespace Scavenger.UI
         [Header("Setting Rows - Gameplay")]
         [SerializeField] private SettingRowSelector languageRow;
         [SerializeField] private SettingRowRadioButton ultimatePlaybackRow;
+        [SerializeField] private SettingRowCheckBox autoSkillOnEmptyAmmoRow;
+        [SerializeField] private SettingRowCheckBox autoSwitchOnDeathRow;
+        [SerializeField] private SettingRowSelector screenModeRow;
+        [SerializeField] private SettingRowSelector resolutionRow;
 
         [Header("Setting Rows - Sound")]
         [SerializeField] private SettingRowSlider masterVolumeRow;
@@ -86,12 +90,15 @@ namespace Scavenger.UI
         private void OnEnable()
         {
             BindListeners();
+            LocalizationManager.OnLanguageChanged -= HandleLanguageChanged;
+            LocalizationManager.OnLanguageChanged += HandleLanguageChanged;
             SelectTab(SettingTab.Gameplay);
             SyncFromManager();
         }
 
         private void OnDisable()
         {
+            LocalizationManager.OnLanguageChanged -= HandleLanguageChanged;
             SettingManager.ApplySavedSoundVolumes();
         }
 
@@ -99,6 +106,10 @@ namespace Scavenger.UI
         {
             if (languageRow != null) languageRow.OnValueChanged -= HandleRowValueChanged;
             if (ultimatePlaybackRow != null) ultimatePlaybackRow.OnValueChanged -= HandleRowValueChanged;
+            if (autoSkillOnEmptyAmmoRow != null) autoSkillOnEmptyAmmoRow.OnValueChanged -= HandleRowValueChanged;
+            if (autoSwitchOnDeathRow != null) autoSwitchOnDeathRow.OnValueChanged -= HandleRowValueChanged;
+            if (screenModeRow != null) screenModeRow.OnValueChanged -= HandleRowValueChanged;
+            if (resolutionRow != null) resolutionRow.OnValueChanged -= HandleRowValueChanged;
             if (masterVolumeRow != null) masterVolumeRow.OnValueChanged -= HandleSoundRowValueChanged;
             if (bgmVolumeRow != null) bgmVolumeRow.OnValueChanged -= HandleSoundRowValueChanged;
             if (sfxVolumeRow != null) sfxVolumeRow.OnValueChanged -= HandleSoundRowValueChanged;
@@ -146,6 +157,10 @@ namespace Scavenger.UI
 
             BindRow(languageRow, HandleRowValueChanged);
             BindRow(ultimatePlaybackRow, HandleRowValueChanged);
+            BindRow(autoSkillOnEmptyAmmoRow, HandleRowValueChanged);
+            BindRow(autoSwitchOnDeathRow, HandleRowValueChanged);
+            BindRow(screenModeRow, HandleRowValueChanged);
+            BindRow(resolutionRow, HandleRowValueChanged);
             BindRow(masterVolumeRow, HandleSoundRowValueChanged);
             BindRow(bgmVolumeRow, HandleSoundRowValueChanged);
             BindRow(sfxVolumeRow, HandleSoundRowValueChanged);
@@ -209,12 +224,74 @@ namespace Scavenger.UI
 
             ultimatePlaybackRow?.Configure(null, (int)SettingManager.UltimatePlayback, (int)SettingManager.DefaultUltimatePlayback);
 
+            autoSkillOnEmptyAmmoRow?.Configure(
+                SettingManager.AutoSkillOnEmptyAmmo,
+                SettingManager.DefaultAutoSkillOnEmptyAmmo,
+                ResolveLocalized("UI_SETTING_CHECK_ON", "사용"),
+                ResolveLocalized("UI_SETTING_CHECK_OFF", "사용 안 함"));
+
+            autoSwitchOnDeathRow?.Configure(
+                SettingManager.AutoSwitchOnDeath,
+                SettingManager.DefaultAutoSwitchOnDeath,
+                ResolveLocalized("UI_SETTING_CHECK_ON", "사용"),
+                ResolveLocalized("UI_SETTING_CHECK_OFF", "사용 안 함"));
+
+            bool showDisplay = SettingManager.SupportsDisplaySettings;
+            if (screenModeRow != null)
+            {
+                screenModeRow.gameObject.SetActive(showDisplay);
+                if (showDisplay)
+                {
+                    screenModeRow.Configure(GetScreenModeDisplayNames(), (int)SettingManager.ScreenMode, (int)SettingManager.DefaultScreenMode, false);
+                }
+            }
+
+            if (resolutionRow != null)
+            {
+                resolutionRow.gameObject.SetActive(showDisplay);
+                if (showDisplay)
+                {
+                    var resLabels = SettingManager.GetResolutionDisplayNames();
+                    int currentResIdx = SettingManager.GetResolutionIndex(SettingManager.ResolutionWidth, SettingManager.ResolutionHeight);
+                    Vector2Int defaultRes = SettingManager.GetDefaultResolution();
+                    int defaultResIdx = SettingManager.GetResolutionIndex(defaultRes.x, defaultRes.y);
+                    resolutionRow.Configure(resLabels, currentResIdx, defaultResIdx, false);
+                }
+            }
+
             masterVolumeRow?.Configure(0f, 100f, SettingManager.MasterVolume, SettingManager.DefaultMasterVolume, true);
             bgmVolumeRow?.Configure(0f, 100f, SettingManager.BgmVolume, SettingManager.DefaultBgmVolume, true);
             sfxVolumeRow?.Configure(0f, 100f, SettingManager.SfxVolume, SettingManager.DefaultSfxVolume, true);
 
             _suppressPreview = false;
             RefreshActionButtonsState();
+        }
+
+        private void HandleLanguageChanged()
+        {
+            RefreshLocalizedRowLabels();
+        }
+
+        private static string[] GetScreenModeDisplayNames()
+        {
+            return new[]
+            {
+                ResolveLocalized("UI_SETTING_SCREEN_MODE_FULLSCREEN", "전체 화면"),
+                ResolveLocalized("UI_SETTING_SCREEN_MODE_WINDOWED", "창 모드")
+            };
+        }
+
+        private void RefreshLocalizedRowLabels()
+        {
+            string onLabel = ResolveLocalized("UI_SETTING_CHECK_ON", "사용");
+            string offLabel = ResolveLocalized("UI_SETTING_CHECK_OFF", "사용 안 함");
+            autoSkillOnEmptyAmmoRow?.SetLabels(onLabel, offLabel);
+            autoSwitchOnDeathRow?.SetLabels(onLabel, offLabel);
+
+            if (SettingManager.SupportsDisplaySettings && screenModeRow != null)
+            {
+                screenModeRow.SetOptionLabels(GetScreenModeDisplayNames());
+            }
         }
 
         private void HandleRowValueChanged(SettingRow row)
@@ -244,6 +321,9 @@ namespace Scavenger.UI
         {
             return (languageRow != null && languageRow.IsDirty)
                 || (ultimatePlaybackRow != null && ultimatePlaybackRow.IsDirty)
+                || (autoSkillOnEmptyAmmoRow != null && autoSkillOnEmptyAmmoRow.IsDirty)
+                || (autoSwitchOnDeathRow != null && autoSwitchOnDeathRow.IsDirty)
+                || (SettingManager.SupportsDisplaySettings && ((screenModeRow != null && screenModeRow.IsDirty) || (resolutionRow != null && resolutionRow.IsDirty)))
                 || (masterVolumeRow != null && masterVolumeRow.IsDirty)
                 || (bgmVolumeRow != null && bgmVolumeRow.IsDirty)
                 || (sfxVolumeRow != null && sfxVolumeRow.IsDirty);
@@ -264,6 +344,14 @@ namespace Scavenger.UI
                 }
 
                 ultimatePlaybackRow?.ResetToDefault();
+                autoSkillOnEmptyAmmoRow?.ResetToDefault();
+                autoSwitchOnDeathRow?.ResetToDefault();
+
+                if (SettingManager.SupportsDisplaySettings)
+                {
+                    screenModeRow?.ResetToDefault();
+                    resolutionRow?.ResetToDefault();
+                }
             }
             else
             {
@@ -291,6 +379,34 @@ namespace Scavenger.UI
                 ultimatePlaybackRow.Apply();
             }
 
+            if (autoSkillOnEmptyAmmoRow != null && autoSkillOnEmptyAmmoRow.IsDirty)
+            {
+                SettingManager.SetAutoSkillOnEmptyAmmo(autoSkillOnEmptyAmmoRow.IsChecked, true);
+                autoSkillOnEmptyAmmoRow.Apply();
+            }
+
+            if (autoSwitchOnDeathRow != null && autoSwitchOnDeathRow.IsDirty)
+            {
+                SettingManager.SetAutoSwitchOnDeath(autoSwitchOnDeathRow.IsChecked, true);
+                autoSwitchOnDeathRow.Apply();
+            }
+
+            bool displayDirty = SettingManager.SupportsDisplaySettings
+                && ((screenModeRow != null && screenModeRow.IsDirty)
+                    || (resolutionRow != null && resolutionRow.IsDirty));
+            if (displayDirty)
+            {
+                DisplayScreenMode selectedMode = screenModeRow != null
+                    ? (DisplayScreenMode)screenModeRow.SelectedIndex
+                    : SettingManager.ScreenMode;
+                Vector2Int selectedRes = resolutionRow != null
+                    ? SettingManager.GetResolutionByIndex(resolutionRow.SelectedIndex)
+                    : new Vector2Int(SettingManager.ResolutionWidth, SettingManager.ResolutionHeight);
+                SettingManager.SetDisplaySettings(selectedMode, selectedRes.x, selectedRes.y, true);
+                screenModeRow?.Apply();
+                resolutionRow?.Apply();
+            }
+
             bool soundDirty = (masterVolumeRow != null && masterVolumeRow.IsDirty)
                 || (bgmVolumeRow != null && bgmVolumeRow.IsDirty)
                 || (sfxVolumeRow != null && sfxVolumeRow.IsDirty);
@@ -314,6 +430,29 @@ namespace Scavenger.UI
             {
                 OutGameUIManager.Instance.GoBack();
             }
+        }
+
+        public bool TryConfirmDiscardChanges(System.Action onDiscardAndLeave)
+        {
+            if (!HasPendingChanges()) return false;
+            if (OutGameUIManager.Instance == null) return false;
+
+            string header = ResolveLocalized("UI_SETTING_UNSAVED_LEAVE_TITLE", "적용하지 않은 변경사항이 있습니다.");
+            string question = ResolveLocalized("UI_SETTING_UNSAVED_LEAVE_DESC", "변경된 내용을 적용하지 않고 설정 화면을 나가시겠습니까?");
+            string confirmLabel = ResolveLocalized("UI_SETTING_UNSAVED_LEAVE_CONFIRM", "나가기");
+
+            OutGameUIManager.Instance.ShowDefaultConfirmPopup(
+                question,
+                () =>
+                {
+                    SyncFromManager();
+                    SettingManager.ApplySavedSoundVolumes();
+                    onDiscardAndLeave?.Invoke();
+                },
+                description: header,
+                confirmLabel: confirmLabel,
+                cancelLabel: "취소");
+            return true;
         }
 
         public void OnClickDeleteAccount()

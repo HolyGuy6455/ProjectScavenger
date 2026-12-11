@@ -1297,6 +1297,7 @@ GameObject:
   - component: {fileID: 5434595801414353336}
   - component: {fileID: 1728881106383066299}
   - component: {fileID: 6603409645811212507}
+  - component: {fileID: 7541722905586852197}
   m_Layer: 0
   m_Name: sortie-main-text
   m_TagString: Untagged
@@ -1371,10 +1372,10 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: SORTIE
+  m_text: "\uD0D0\uC0C9"
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 5603cc317b9b9674fa068600d1ece94d, type: 2}
-  m_sharedMaterial: {fileID: 6735155958661870741, guid: 5603cc317b9b9674fa068600d1ece94d, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: fad37a49528055a428d5ee662092d997, type: 2}
+  m_sharedMaterial: {fileID: 8906006909252640554, guid: fad37a49528055a428d5ee662092d997, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -1443,6 +1444,22 @@ MonoBehaviour:
   m_hasFontAssetChanged: 0
   m_baseMaterial: {fileID: 0}
   m_maskOffset: {x: 0, y: 0, z: 0, w: 0}
+--- !u!114 &7541722905586852197
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1770789152417341563}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a57c6cc90dcedeb4686fd28f37ce65b6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Scavenger.UI.LocalizedText
+  targetText: {fileID: 6603409645811212507}
+  originalFont: {fileID: 11400000, guid: 5603cc317b9b9674fa068600d1ece94d, type: 2}
+  localizationKey: UI_LOBBY_EXPLORE_TITLE
+  previewText: "\uD0D0\uC0C9"
 --- !u!1 &2954597760733902041
 GameObject:
   m_ObjectHideFlags: 0
@@ -1883,6 +1900,7 @@ GameObject:
   - component: {fileID: 1904425220525533291}
   - component: {fileID: 1700162121490318677}
   - component: {fileID: 7321981325228142736}
+  - component: {fileID: 3899559828750219691}
   m_Layer: 0
   m_Name: sortie-sub-text
   m_TagString: Untagged
@@ -1957,10 +1975,10 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: 'Resume: District 09 Ruins'
+  m_text: "\uC2A4\uD1A0\uB9AC \xB7 \uC790\uC720 \uC804\uD22C \xB7 \uB358\uC804"
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 68190fe9c8e99234ca2df8cf78e787d9, type: 2}
-  m_sharedMaterial: {fileID: 5234925557514776327, guid: 68190fe9c8e99234ca2df8cf78e787d9, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: fad37a49528055a428d5ee662092d997, type: 2}
+  m_sharedMaterial: {fileID: 8906006909252640554, guid: fad37a49528055a428d5ee662092d997, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -2029,6 +2047,22 @@ MonoBehaviour:
   m_hasFontAssetChanged: 0
   m_baseMaterial: {fileID: 0}
   m_maskOffset: {x: 0, y: 0, z: 0, w: 0}
+--- !u!114 &3899559828750219691
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3690367501446340341}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a57c6cc90dcedeb4686fd28f37ce65b6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Scavenger.UI.LocalizedText
+  targetText: {fileID: 7321981325228142736}
+  originalFont: {fileID: 11400000, guid: 68190fe9c8e99234ca2df8cf78e787d9, type: 2}
+  localizationKey: UI_LOBBY_EXPLORE_SUBTITLE
+  previewText: "\uC2A4\uD1A0\uB9AC \xB7 \uC790\uC720 \uC804\uD22C \xB7 \uB358\uC804"
 --- !u!1 &3857467728257396855
 GameObject:
   m_ObjectHideFlags: 0
@@ -2255,6 +2289,7 @@ GameObject:
   - component: {fileID: 5681468006968479421}
   - component: {fileID: 4844838512833838947}
   - component: {fileID: 6686900265951917790}
+  - component: {fileID: 4556116892043662741}
   m_Layer: 0
   m_Name: sortie-eyebrow
   m_TagString: Untagged
@@ -2329,10 +2364,10 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: // SECTOR EXPLORATION ACTIVE
+  m_text: "// \uAD6C\uC5ED \uD0D0\uC0C9 \uB300\uAE30 \uC911"
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 5603cc317b9b9674fa068600d1ece94d, type: 2}
-  m_sharedMaterial: {fileID: 6735155958661870741, guid: 5603cc317b9b9674fa068600d1ece94d, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: fad37a49528055a428d5ee662092d997, type: 2}
+  m_sharedMaterial: {fileID: 8906006909252640554, guid: fad37a49528055a428d5ee662092d997, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -2401,6 +2436,22 @@ MonoBehaviour:
   m_hasFontAssetChanged: 0
   m_baseMaterial: {fileID: 0}
   m_maskOffset: {x: 0, y: 0, z: 0, w: 0}
+--- !u!114 &4556116892043662741
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4396353062694628598}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a57c6cc90dcedeb4686fd28f37ce65b6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Scavenger.UI.LocalizedText
+  targetText: {fileID: 6686900265951917790}
+  originalFont: {fileID: 11400000, guid: 5603cc317b9b9674fa068600d1ece94d, type: 2}
+  localizationKey: UI_LOBBY_EXPLORE_EYEBROW
+  previewText: "// \uAD6C\uC5ED \uD0D0\uC0C9 \uB300\uAE30 \uC911"
 --- !u!1 &4475929155736839754
 GameObject:
   m_ObjectHideFlags: 0
@@ -2899,6 +2950,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Scavenger.UI.UI_SceneMusic
   soundKey: 3
+  fadeInSeconds: 0.5
+  fadeOutSeconds: 0.5
 --- !u!1 &5651019388880205804
 GameObject:
   m_ObjectHideFlags: 0

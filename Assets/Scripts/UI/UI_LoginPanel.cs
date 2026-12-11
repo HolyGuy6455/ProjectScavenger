@@ -511,6 +511,7 @@ namespace Scavenger.UI
             {
                 await Awaitable.NextFrameAsync(destroyCancellationToken);
                 if (this == null) return;
+                Scavenger.Core.SceneTransitionManager.ClearReturnToStageInfo(clearLastPlayedStage: true);
                 _ = SceneManager.LoadSceneAsync("OutgameScene");
             }
             catch (OperationCanceledException)

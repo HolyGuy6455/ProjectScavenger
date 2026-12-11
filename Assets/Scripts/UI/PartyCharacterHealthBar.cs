@@ -56,7 +56,7 @@ public class PartyCharacterHealthBar : MonoBehaviour
         }
     }
 
-    private void HandleHealthChanged(int changedCharId, float currentHealth, float maxHealth)
+    private void HandleHealthChanged(int changedCharId, float currentHealth, float currentMaxHealth, float maxHealth)
     {
         if (changedCharId == this.charId && healthBarUI != null)
         {

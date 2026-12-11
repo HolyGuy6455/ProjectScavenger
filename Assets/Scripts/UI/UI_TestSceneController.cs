@@ -151,16 +151,7 @@ namespace Scavenger.UI
             }
             else
             {
-                // NetworkAuthManager가 씬에 없다면 Resources에서 직접 설정값을 읽어옵니다.
-                var textAsset = Resources.Load<TextAsset>("ServerConfig");
-                if (textAsset != null)
-                {
-                    var config = JsonUtility.FromJson<Scavenger.Network.ServerConfigInfo>(textAsset.text);
-                    if (config != null && !string.IsNullOrEmpty(config.ServerUrl))
-                    {
-                        serverUrl = config.ServerUrl;
-                    }
-                }
+                serverUrl = Scavenger.Network.ServerConfigInfo.LoadServerUrl();
                 Debug.Log($"[TestScene] NetworkAuthManager가 없습니다. ServerConfig.json에서 주소({serverUrl})를 로드합니다.");
             }
 

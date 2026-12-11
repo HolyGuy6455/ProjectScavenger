@@ -87,7 +87,7 @@ namespace Scavenger.UI
         private ShopDialogueData _lastDialogueEntry;
         private bool _hasPlayedEnterDialogue;
 
-        private ShopOfferTradeType _activeTab = ShopOfferTradeType.Sell;
+        private ShopOfferTradeType _activeTab = ShopOfferTradeType.Buy;
         private DateTime _nextResetAtUtc;
         private int _currentCoinBalance;
         private Func<int, int> _getOwnedItemCount;
@@ -193,6 +193,8 @@ namespace Scavenger.UI
 
         private void OnEnable()
         {
+            _activeTab = ShopOfferTradeType.Buy;
+            UpdateTabVisuals();
             _dialogueSelector.ResetSession();
             _hasPlayedEnterDialogue = false;
             _lastDialogueEntry = null;

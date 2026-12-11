@@ -35,8 +35,8 @@ namespace Scavenger.UI
         private static readonly Color AccentNormalSell = new Color(0.318f, 0.467f, 0.267f, 1f);
         private static readonly Color AccentBuy = new Color(0.306f, 0.431f, 0.541f, 1f);
 
-        private static readonly Color BadgeSpecialBg = new Color(0.890f, 0.925f, 0.851f, 1f);
-        private static readonly Color BadgeSpecialText = new Color(0.247f, 0.380f, 0.204f, 1f);
+        private static readonly Color BadgeSpecialBg = new Color(0.275f, 0.235f, 0.204f, 1f);
+        private static readonly Color BadgeSpecialText = new Color(0.980f, 0.965f, 0.933f, 1f);
         private static readonly Color BadgeExhaustedBg = new Color(0.988f, 0.914f, 0.914f, 1f);
         private static readonly Color BadgeExhaustedText = new Color(0.698f, 0.278f, 0.278f, 1f);
 

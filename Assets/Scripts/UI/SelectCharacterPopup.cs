@@ -332,7 +332,7 @@ namespace Scavenger.UI
             if (detailDescriptionText != null)
             {
                 LocalizedText.ApplyFont(detailDescriptionText);
-                detailDescriptionText.text = charData.GetLocalizedDescription();
+                KeywordRichTextFormatter.ApplyTo(detailDescriptionText, charData.GetLocalizedDescription() ?? string.Empty);
             }
         }
 

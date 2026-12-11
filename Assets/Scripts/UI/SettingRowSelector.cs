@@ -93,6 +93,18 @@ namespace Scavenger.UI
             RefreshVisualState();
         }
 
+        public void SetOptionLabels(IList<string> optionList)
+        {
+            if (optionList == null || optionList.Count == 0) return;
+
+            options.Clear();
+            options.AddRange(optionList);
+            selectedIndex = ClampIndex(selectedIndex);
+            defaultIndex = ClampIndex(defaultIndex);
+            _savedIndex = ClampIndex(_savedIndex);
+            RefreshVisualState();
+        }
+
         public void SetSelectedIndex(int index, bool notify = true)
         {
             EnsureInitialized();

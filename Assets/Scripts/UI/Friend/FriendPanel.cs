@@ -338,9 +338,9 @@ namespace Scavenger.UI
             if (OutGameUIManager.Instance != null)
             {
                 OutGameUIManager.Instance.ShowDefaultConfirmPopup(
-                    "친구 삭제",
+                    description,
                     () => ExecuteRemoveFriend(userId),
-                    description: description,
+                    description: "친구 삭제",
                     confirmLabel: "삭제",
                     cancelLabel: "취소");
             }

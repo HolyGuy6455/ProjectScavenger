@@ -13,6 +13,12 @@ namespace Scavenger.Manager
         Off = 2
     }
 
+    public enum DisplayScreenMode
+    {
+        FullScreen = 0,
+        Windowed = 1
+    }
+
     /// <summary>
     /// 게임 전역 설정(언어, 사운드 등)을 관리하는 매니저 클래스입니다.
     /// SettingPanel이 열리지 않은 상태에서도 게임 시작 즉시 기존 설정을 불러와 유지 및 적용합니다.
@@ -28,14 +34,31 @@ namespace Scavenger.Manager
         private const string SfxVolumePrefKey = "Scavenger_SfxVolume";
         private const string UltimatePlaybackPrefKey = "Scavenger_UltimatePlayback";
         private const string UltimatePlayedDatesPrefKey = "Scavenger_UltimatePlayedDates";
+        private const string AutoSkillOnEmptyAmmoPrefKey = "Scavenger_AutoSkillOnEmptyAmmo";
+        private const string AutoSwitchOnDeathPrefKey = "Scavenger_AutoSwitchOnDeath";
+        private const string ScreenModePrefKey = "Scavenger_ScreenMode";
+        private const string ResolutionWidthPrefKey = "Scavenger_ResolutionWidth";
+        private const string ResolutionHeightPrefKey = "Scavenger_ResolutionHeight";
 
         public const LanguageCode DefaultLanguage = LanguageCode.KO;
         public const int DefaultMasterVolume = 100;
         public const int DefaultBgmVolume = 100;
         public const int DefaultSfxVolume = 100;
         public const UltimatePlaybackMode DefaultUltimatePlayback = UltimatePlaybackMode.EveryTime;
+        public const bool DefaultAutoSkillOnEmptyAmmo = true;
+        public const bool DefaultAutoSwitchOnDeath = true;
+        public const DisplayScreenMode DefaultScreenMode = DisplayScreenMode.FullScreen;
         public const int DefaultResetUtcOffsetHours = 9;
         public const int DefaultDailyResetHour = 5;
+
+        private static readonly Vector2Int[] ResolutionPresets16By9 =
+        {
+            new Vector2Int(1280, 720),
+            new Vector2Int(1600, 900),
+            new Vector2Int(1920, 1080),
+            new Vector2Int(2560, 1440),
+            new Vector2Int(3840, 2160)
+        };
 
         private static readonly LanguageCode[] SupportedLanguages =
         {
@@ -57,11 +80,55 @@ namespace Scavenger.Manager
         private static int _bgmVolume = DefaultBgmVolume;
         private static int _sfxVolume = DefaultSfxVolume;
         private static UltimatePlaybackMode _ultimatePlayback = DefaultUltimatePlayback;
+        private static bool _autoSkillOnEmptyAmmo = DefaultAutoSkillOnEmptyAmmo;
+        private static bool _autoSwitchOnDeath = DefaultAutoSwitchOnDeath;
+        private static DisplayScreenMode _screenMode = DefaultScreenMode;
+        private static int _resolutionWidth = 1920;
+        private static int _resolutionHeight = 1080;
         private static int _resetUtcOffsetHours = DefaultResetUtcOffsetHours;
         private static int _dailyResetHour = DefaultDailyResetHour;
         private static readonly Dictionary<int, string> _ultimatePlayedDates = new Dictionary<int, string>();
 
         public static event Action OnSettingsChanged;
+
+        public static bool SupportsDisplaySettings
+        {
+            get
+            {
+#if UNITY_STANDALONE || UNITY_EDITOR
+                return !Application.isMobilePlatform;
+#else
+                return false;
+#endif
+            }
+        }
+
+        public static DisplayScreenMode ScreenMode
+        {
+            get
+            {
+                EnsureInitialized();
+                return _screenMode;
+            }
+        }
+
+        public static int ResolutionWidth
+        {
+            get
+            {
+                EnsureInitialized();
+                return _resolutionWidth;
+            }
+        }
+
+        public static int ResolutionHeight
+        {
+            get
+            {
+                EnsureInitialized();
+                return _resolutionHeight;
+            }
+        }
 
         public static LanguageCode Language
         {
@@ -105,6 +172,24 @@ namespace Scavenger.Manager
             {
                 EnsureInitialized();
                 return _ultimatePlayback;
+            }
+        }
+
+        public static bool AutoSkillOnEmptyAmmo
+        {
+            get
+            {
+                EnsureInitialized();
+                return _autoSkillOnEmptyAmmo;
+            }
+        }
+
+        public static bool AutoSwitchOnDeath
+        {
+            get
+            {
+                EnsureInitialized();
+                return _autoSwitchOnDeath;
             }
         }
 
@@ -212,6 +297,164 @@ namespace Scavenger.Manager
             OnSettingsChanged?.Invoke();
         }
 
+        public static void SetAutoSkillOnEmptyAmmo(bool enabled, bool saveImmediately = true)
+        {
+            EnsureInitialized();
+            _autoSkillOnEmptyAmmo = enabled;
+
+            if (saveImmediately)
+            {
+                SaveToDevice();
+            }
+
+            OnSettingsChanged?.Invoke();
+        }
+
+        public static void SetAutoSwitchOnDeath(bool enabled, bool saveImmediately = true)
+        {
+            EnsureInitialized();
+            _autoSwitchOnDeath = enabled;
+
+            if (saveImmediately)
+            {
+                SaveToDevice();
+            }
+
+            OnSettingsChanged?.Invoke();
+        }
+
+        private static Vector2Int GetMonitorMaxResolution()
+        {
+            int maxW = 0;
+            int maxH = 0;
+
+            Resolution[] resolutions = Screen.resolutions;
+            if (resolutions != null)
+            {
+                for (int i = 0; i < resolutions.Length; i++)
+                {
+                    if (resolutions[i].width > maxW) maxW = resolutions[i].width;
+                    if (resolutions[i].height > maxH) maxH = resolutions[i].height;
+                }
+            }
+
+            if (Display.main != null)
+            {
+                if (Display.main.systemWidth > maxW) maxW = Display.main.systemWidth;
+                if (Display.main.systemHeight > maxH) maxH = Display.main.systemHeight;
+            }
+
+            Resolution current = Screen.currentResolution;
+            if (current.width > maxW) maxW = current.width;
+            if (current.height > maxH) maxH = current.height;
+
+            if (maxW <= 0 || maxH <= 0)
+            {
+                return new Vector2Int(1920, 1080);
+            }
+
+            return new Vector2Int(maxW, maxH);
+        }
+
+        public static List<Vector2Int> GetAvailableResolutions()
+        {
+            Vector2Int maxRes = GetMonitorMaxResolution();
+            var list = new List<Vector2Int>(ResolutionPresets16By9.Length);
+            for (int i = 0; i < ResolutionPresets16By9.Length; i++)
+            {
+                Vector2Int preset = ResolutionPresets16By9[i];
+                if (preset.x <= maxRes.x && preset.y <= maxRes.y)
+                {
+                    list.Add(preset);
+                }
+            }
+
+            if (list.Count == 0)
+            {
+                list.Add(maxRes);
+            }
+
+            return list;
+        }
+
+        public static List<string> GetResolutionDisplayNames()
+        {
+            List<Vector2Int> resolutions = GetAvailableResolutions();
+            var names = new List<string>(resolutions.Count);
+            for (int i = 0; i < resolutions.Count; i++)
+            {
+                Vector2Int res = resolutions[i];
+                names.Add($"{res.x} x {res.y}");
+            }
+            return names;
+        }
+
+        public static Vector2Int GetDefaultResolution()
+        {
+            List<Vector2Int> resolutions = GetAvailableResolutions();
+            return resolutions[resolutions.Count - 1];
+        }
+
+        public static int GetResolutionIndex(int width, int height)
+        {
+            List<Vector2Int> resolutions = GetAvailableResolutions();
+            for (int i = 0; i < resolutions.Count; i++)
+            {
+                if (resolutions[i].x == width && resolutions[i].y == height)
+                {
+                    return i;
+                }
+            }
+
+            int bestIndex = 0;
+            int bestDist = int.MaxValue;
+            for (int i = 0; i < resolutions.Count; i++)
+            {
+                int dist = Mathf.Abs(resolutions[i].x - width) + Mathf.Abs(resolutions[i].y - height);
+                if (dist < bestDist)
+                {
+                    bestDist = dist;
+                    bestIndex = i;
+                }
+            }
+
+            return bestIndex;
+        }
+
+        public static Vector2Int GetResolutionByIndex(int index)
+        {
+            List<Vector2Int> resolutions = GetAvailableResolutions();
+            if (resolutions.Count == 0)
+            {
+                return GetDefaultResolution();
+            }
+
+            int clamped = Mathf.Clamp(index, 0, resolutions.Count - 1);
+            return resolutions[clamped];
+        }
+
+        public static void SetDisplaySettings(DisplayScreenMode mode, int width, int height, bool saveImmediately = true)
+        {
+            EnsureInitialized();
+            if (!Enum.IsDefined(typeof(DisplayScreenMode), mode))
+            {
+                mode = DefaultScreenMode;
+            }
+
+            Vector2Int snapped = GetResolutionByIndex(GetResolutionIndex(width, height));
+            _screenMode = mode;
+            _resolutionWidth = snapped.x;
+            _resolutionHeight = snapped.y;
+
+            if (saveImmediately)
+            {
+                SaveToDevice();
+            }
+
+            ApplyDisplaySettingsInternal();
+            OnSettingsChanged?.Invoke();
+        }
+
         /// <summary>서버 시간 기준 일일 초기화 타임존 오프셋(UTC 기준)과 초기화 시각(0~23)을 설정합니다.</summary>
         public static void ConfigureDailyReset(int utcOffsetHours, int dailyResetHour)
         {
@@ -274,6 +517,12 @@ namespace Scavenger.Manager
             _bgmVolume = DefaultBgmVolume;
             _sfxVolume = DefaultSfxVolume;
             _ultimatePlayback = DefaultUltimatePlayback;
+            _autoSkillOnEmptyAmmo = DefaultAutoSkillOnEmptyAmmo;
+            _autoSwitchOnDeath = DefaultAutoSwitchOnDeath;
+            _screenMode = DefaultScreenMode;
+            Vector2Int defRes = GetDefaultResolution();
+            _resolutionWidth = defRes.x;
+            _resolutionHeight = defRes.y;
 
             if (saveImmediately)
             {
@@ -306,6 +555,29 @@ namespace Scavenger.Manager
                 ? (UltimatePlaybackMode)savedUltimate
                 : DefaultUltimatePlayback;
 
+            _autoSkillOnEmptyAmmo = PlayerPrefs.GetInt(AutoSkillOnEmptyAmmoPrefKey, DefaultAutoSkillOnEmptyAmmo ? 1 : 0) != 0;
+            _autoSwitchOnDeath = PlayerPrefs.GetInt(AutoSwitchOnDeathPrefKey, DefaultAutoSwitchOnDeath ? 1 : 0) != 0;
+
+            int savedScreenMode = PlayerPrefs.GetInt(ScreenModePrefKey, (int)DefaultScreenMode);
+            _screenMode = Enum.IsDefined(typeof(DisplayScreenMode), savedScreenMode)
+                ? (DisplayScreenMode)savedScreenMode
+                : DefaultScreenMode;
+
+            Vector2Int defRes = GetDefaultResolution();
+            if (PlayerPrefs.HasKey(ResolutionWidthPrefKey) && PlayerPrefs.HasKey(ResolutionHeightPrefKey))
+            {
+                int savedW = PlayerPrefs.GetInt(ResolutionWidthPrefKey, defRes.x);
+                int savedH = PlayerPrefs.GetInt(ResolutionHeightPrefKey, defRes.y);
+                Vector2Int snapped = GetResolutionByIndex(GetResolutionIndex(savedW, savedH));
+                _resolutionWidth = snapped.x;
+                _resolutionHeight = snapped.y;
+            }
+            else
+            {
+                _resolutionWidth = defRes.x;
+                _resolutionHeight = defRes.y;
+            }
+
             LoadUltimatePlayedDatesFromDevice();
         }
 
@@ -317,6 +589,11 @@ namespace Scavenger.Manager
             PlayerPrefs.SetInt(BgmVolumePrefKey, _bgmVolume);
             PlayerPrefs.SetInt(SfxVolumePrefKey, _sfxVolume);
             PlayerPrefs.SetInt(UltimatePlaybackPrefKey, (int)_ultimatePlayback);
+            PlayerPrefs.SetInt(AutoSkillOnEmptyAmmoPrefKey, _autoSkillOnEmptyAmmo ? 1 : 0);
+            PlayerPrefs.SetInt(AutoSwitchOnDeathPrefKey, _autoSwitchOnDeath ? 1 : 0);
+            PlayerPrefs.SetInt(ScreenModePrefKey, (int)_screenMode);
+            PlayerPrefs.SetInt(ResolutionWidthPrefKey, _resolutionWidth);
+            PlayerPrefs.SetInt(ResolutionHeightPrefKey, _resolutionHeight);
             PlayerPrefs.Save();
         }
 
@@ -389,6 +666,18 @@ namespace Scavenger.Manager
                 LocalizationManager.SetLanguage(_language);
             }
             ApplySoundVolumesInternal(_masterVolume, _bgmVolume, _sfxVolume);
+            ApplyDisplaySettingsInternal();
+        }
+
+        private static void ApplyDisplaySettingsInternal()
+        {
+            if (!SupportsDisplaySettings) return;
+#if UNITY_STANDALONE && !UNITY_EDITOR
+            FullScreenMode unityMode = _screenMode == DisplayScreenMode.Windowed
+                ? FullScreenMode.Windowed
+                : FullScreenMode.FullScreenWindow;
+            Screen.SetResolution(_resolutionWidth, _resolutionHeight, unityMode);
+#endif
         }
 
         private static void ApplySoundVolumesInternal(int master, int bgm, int sfx)

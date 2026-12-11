@@ -56,13 +56,48 @@ namespace Scavenger.UI
 
         private bool _isReady = false;
 
+        private static int GetCurrentStageId()
+        {
+            return OutGameUIManager.Instance != null && OutGameUIManager.Instance.SelectedStageId > 0
+                ? OutGameUIManager.Instance.SelectedStageId
+                : 1;
+        }
+
+        private static int GetCurrentStageStaminaCost()
+        {
+            int stageId = GetCurrentStageId();
+            if (DataManager.Instance != null)
+            {
+                StageData stageData = DataManager.Instance.GetData<StageData>("Stage", stageId);
+                if (stageData != null)
+                {
+                    return Mathf.Max(0, stageData.staminaCost);
+                }
+            }
+            return 10;
+        }
+
         private void OnStartGameClicked()
         {
             if (NetworkPartyManager.Instance != null)
             {
+                int stageId = GetCurrentStageId();
+                if (!_isReady)
+                {
+                    int cost = GetCurrentStageStaminaCost();
+                    if (cost > 0 && UserDataManager.Instance != null && UserDataManager.Instance.GetCurrentStamina() < cost)
+                    {
+                        string msg = LocalizationManager.HasKey("UI_STAGEINFO_STAMINA_INSUFFICIENT")
+                            ? string.Format(LocalizationManager.Get("UI_STAGEINFO_STAMINA_INSUFFICIENT"), cost)
+                            : $"피로도가 부족합니다. (필요: {cost})";
+                        NetworkRequestManager.Instance?.ShowToast(msg);
+                        return;
+                    }
+                }
+
                 _isReady = !_isReady;
                 GetComponentInParent<StageInfoPanel>()?.SetMyReadyState(_isReady);
-                NetworkPartyManager.Instance.SendReadyState(_isReady);
+                NetworkPartyManager.Instance.SendReadyState(_isReady, stageId);
                 RefreshButtonText();
                 Debug.Log($"[Match] 레디 상태 변경됨: {_isReady}");
             }
@@ -115,7 +150,7 @@ namespace Scavenger.UI
                     : dto.message;
 
                 OutGameUIManager.Instance.ShowDefaultConfirmPopup(
-                    title,
+                    desc,
                     async () =>
                     {
                         if (this == null || !isActiveAndEnabled || NetworkPartyManager.Instance == null) return;
@@ -125,7 +160,7 @@ namespace Scavenger.UI
                         {
                             _isReady = true;
                             GetComponentInParent<StageInfoPanel>()?.SetMyReadyState(true);
-                            NetworkPartyManager.Instance.SendReadyState(true);
+                            NetworkPartyManager.Instance.SendReadyState(true, GetCurrentStageId());
                             RefreshButtonText();
                         }
                         else
@@ -133,8 +168,13 @@ namespace Scavenger.UI
                             NetworkRequestManager.Instance.ShowToast(dto.message);
                         }
                     },
-                    description: desc);
+                    description: title);
                 return;
+            }
+
+            if (dto.code == "InsufficientStamina")
+            {
+                UserDataManager.Instance?.FetchItemList(false, false);
             }
 
             string msg = dto.code == "AlreadyInMultiplayer" && LocalizationManager.HasKey("UI_MATCH_DUPLICATE_MULTI_DESC")
@@ -156,6 +196,8 @@ namespace Scavenger.UI
             PlayerPrefs.SetInt("IsTestMode", 0);
             PlayerPrefs.Save();
 
+            RecordPlayedStage(resolvedMap);
+
             // 로딩 씬으로 넘어감 (인텐트 지정)
             Scavenger.Core.SceneTransitionManager.LoadSceneWithIntent(Scavenger.Core.LoadingIntent.EnterInGame);
         }
@@ -163,14 +205,59 @@ namespace Scavenger.UI
         private void HandleHostGameStart(string matchToken)
         {
             Debug.Log($"[DEBUG-TRACE] [UI_StartGameController] 서버로부터 HandleHostGameStart 수신! matchToken: {matchToken}");
-            
+
+            string selectedMap = GetSelectedMapSceneName();
             PlayerPrefs.SetString("MatchToken", matchToken);
-            PlayerPrefs.SetString("SelectedMap", GetSelectedMapSceneName());
+            PlayerPrefs.SetString("SelectedMap", selectedMap);
             PlayerPrefs.SetInt("IsTestMode", 0);
             PlayerPrefs.Save();
 
+            RecordPlayedStage(selectedMap);
+
             // 로컬 호스트 모드로 로딩 씬 진입
             Scavenger.Core.SceneTransitionManager.LoadSceneWithIntent(Scavenger.Core.LoadingIntent.StartSingleplayerHost);
+        }
+
+        private void RecordPlayedStage(string mapSceneName)
+        {
+            int stageId = OutGameUIManager.Instance != null && OutGameUIManager.Instance.SelectedStageId > 0
+                ? OutGameUIManager.Instance.SelectedStageId
+                : 1;
+            StageType stageType = OutGameUIManager.Instance != null
+                ? OutGameUIManager.Instance.SelectedStageType
+                : StageType.Normal;
+
+            if (DataManager.Instance != null)
+            {
+                StageData currentData = DataManager.Instance.GetData<StageData>("Stage", stageId);
+                string targetMap = string.IsNullOrWhiteSpace(mapSceneName) ? null : mapSceneName.Trim();
+
+                if (targetMap != null && (currentData == null ||
+                    !string.Equals(currentData.sceneName?.Trim(), targetMap, System.StringComparison.OrdinalIgnoreCase)))
+                {
+                    var allStages = DataManager.Instance.GetAllData<StageData>("Stage");
+                    if (allStages != null)
+                    {
+                        foreach (var stage in allStages)
+                        {
+                            if (stage != null &&
+                                string.Equals(stage.sceneName?.Trim(), targetMap, System.StringComparison.OrdinalIgnoreCase))
+                            {
+                                currentData = stage;
+                                stageId = stage.id;
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                if (currentData != null && currentData.stageType != StageType.None)
+                {
+                    stageType = currentData.stageType;
+                }
+            }
+
+            Scavenger.Core.SceneTransitionManager.RecordLastPlayedStage(stageId, stageType);
         }
 
         private string GetSelectedMapSceneName()

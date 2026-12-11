@@ -3,6 +3,7 @@ using UnityEngine.UI;
 using TMPro;
 using System.Collections.Generic;
 using System.Linq;
+using UnityFigmaBridge.Runtime.UI;
 
 namespace Scavenger.UI
 {
@@ -15,9 +16,14 @@ namespace Scavenger.UI
         [Header("Dossier Setup (우측 상세정보 영역)")]
         [SerializeField] private GameObject dossierPanel; // selected-item-dossier
         [SerializeField] private Image dossierIconImage;
+        [SerializeField] private FigmaImage dossierRarityFrame;
         [SerializeField] private TextMeshProUGUI dossierNameText;
         [SerializeField] private TextMeshProUGUI dossierDescText;
         [SerializeField] private TextMeshProUGUI dossierAmountText;
+
+        private const float DossierAccentedStrokeWidth = 2.5f;
+        private const float DossierFillTintStrength = 0.16f;
+        private FigmaFrameVisualBackup _dossierRarityFrameBackup;
 
         [Header("Tabs Setup")]
         [SerializeField] private UI_StorageTab[] tabs;
@@ -31,11 +37,15 @@ namespace Scavenger.UI
         
         private ItemCategory currentCategory = ItemCategory.All;
         private int currentSelectedItemId = 0;
+        private ScrollRect _scrollRect;
+        private Coroutine _layoutRebuildCoroutine;
+        private bool _pendingResetScrollToTop;
 
         private void OnEnable()
         {
             LocalizationManager.OnLanguageChanged += RefreshUI;
             currentSelectedItemId = 0; // 패널을 처음 열 때 무조건 첫번째 아이템이 선택되도록 초기화
+            _pendingResetScrollToTop = true;
             if (tabs != null)
             {
                 foreach (var tab in tabs)
@@ -55,6 +65,11 @@ namespace Scavenger.UI
 
         private void OnDisable()
         {
+            if (_layoutRebuildCoroutine != null)
+            {
+                StopCoroutine(_layoutRebuildCoroutine);
+                _layoutRebuildCoroutine = null;
+            }
             LocalizationManager.OnLanguageChanged -= RefreshUI;
             if (UserDataManager.Instance != null)
             {
@@ -75,6 +90,7 @@ namespace Scavenger.UI
             {
                 foreach (Transform child in contentParent)
                 {
+                    child.gameObject.SetActive(false);
                     Destroy(child.gameObject);
                 }
             }
@@ -145,6 +161,9 @@ namespace Scavenger.UI
             {
                 SelectSlot(0); // 표시할 아이템이 없으면 빈 화면
             }
+
+            ScheduleScrollLayoutRebuild(_pendingResetScrollToTop);
+            _pendingResetScrollToTop = false;
         }
 
         private void SelectSlot(int itemId)
@@ -163,14 +182,20 @@ namespace Scavenger.UI
             // 빈 슬롯 클릭 시
             if (itemId == 0)
             {
+                ApplyDossierRarityVisual(null);
                 if (dossierPanel != null) dossierPanel.SetActive(false);
                 return;
             }
 
             ItemData data = DataManager.Instance.GetData<ItemData>("Item", itemId);
-            if (data == null) return;
+            if (data == null)
+            {
+                ApplyDossierRarityVisual(null);
+                return;
+            }
 
             if (dossierPanel != null) dossierPanel.SetActive(true);
+            ApplyDossierRarityVisual(data.Rarity);
 
             if (dossierNameText != null)
             {
@@ -181,7 +206,7 @@ namespace Scavenger.UI
             if (dossierDescText != null)
             {
                 LocalizedText.ApplyFont(dossierDescText);
-                dossierDescText.text = data.GetLocalizedDesc();
+                KeywordRichTextFormatter.ApplyTo(dossierDescText, data.GetLocalizedDesc() ?? string.Empty);
             }
 
             if (dossierAmountText != null)
@@ -206,10 +231,31 @@ namespace Scavenger.UI
             }
         }
 
+        private void EnsureDossierRarityFrame()
+        {
+            if (dossierRarityFrame == null && dossierIconImage != null && dossierIconImage.transform.parent != null)
+            {
+                dossierRarityFrame = dossierIconImage.transform.parent.GetComponent<FigmaImage>();
+            }
+            _dossierRarityFrameBackup.CaptureIfNeeded(dossierRarityFrame);
+        }
+
+        private void ApplyDossierRarityVisual(ItemRarity? rarity)
+        {
+            EnsureDossierRarityFrame();
+            ItemRarityPalette.ApplyToFigmaFrame(
+                dossierRarityFrame,
+                ref _dossierRarityFrameBackup,
+                rarity,
+                DossierAccentedStrokeWidth,
+                DossierFillTintStrength);
+        }
+
         private void OnTabSelected(ItemCategory category)
         {
             currentCategory = category;
             currentSelectedItemId = 0; // 탭을 바꿀 때도 첫번째 아이템이 선택되도록 초기화
+            _pendingResetScrollToTop = true;
             
             if (tabs != null)
             {
@@ -220,6 +266,64 @@ namespace Scavenger.UI
             }
 
             RefreshUI();
+        }
+
+        private void EnsureScrollComponents()
+        {
+            if (contentParent == null) return;
+
+            if (_scrollRect == null)
+            {
+                _scrollRect = contentParent.GetComponentInParent<ScrollRect>();
+            }
+
+            ContentSizeFitter fitter = contentParent.GetComponent<ContentSizeFitter>();
+            if (fitter == null)
+            {
+                fitter = contentParent.gameObject.AddComponent<ContentSizeFitter>();
+            }
+            fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+        }
+
+        private void ScheduleScrollLayoutRebuild(bool resetScrollToTop)
+        {
+            RebuildScrollLayoutImmediate(resetScrollToTop);
+
+            if (!isActiveAndEnabled) return;
+
+            if (_layoutRebuildCoroutine != null)
+            {
+                StopCoroutine(_layoutRebuildCoroutine);
+            }
+            _layoutRebuildCoroutine = StartCoroutine(DeferredRebuildScrollLayout(resetScrollToTop));
+        }
+
+        private System.Collections.IEnumerator DeferredRebuildScrollLayout(bool resetScrollToTop)
+        {
+            yield return null;
+            _layoutRebuildCoroutine = null;
+            RebuildScrollLayoutImmediate(resetScrollToTop);
+        }
+
+        private void RebuildScrollLayoutImmediate(bool resetScrollToTop)
+        {
+            RectTransform contentRect = contentParent as RectTransform;
+            if (contentRect == null) return;
+
+            EnsureScrollComponents();
+
+            // AspectRatioFitter가 Content 폭 확정 후 높이를 계산하므로 2패스 강제 갱신
+            Canvas.ForceUpdateCanvases();
+            LayoutRebuilder.ForceRebuildLayoutImmediate(contentRect);
+            Canvas.ForceUpdateCanvases();
+            LayoutRebuilder.ForceRebuildLayoutImmediate(contentRect);
+
+            if (resetScrollToTop && _scrollRect != null)
+            {
+                _scrollRect.StopMovement();
+                _scrollRect.verticalNormalizedPosition = 1f;
+            }
         }
 
         public void SetMaxCapacity(int capacity)

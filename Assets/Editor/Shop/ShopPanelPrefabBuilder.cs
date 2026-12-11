@@ -701,9 +701,9 @@ public static class ShopPanelPrefabBuilder
         RectTransform tabsRootRt = indexTabsRoot.GetComponent<RectTransform>();
         StretchFull(tabsRootRt);
 
-        BuildNotebookIndexTab("SellTab", tabsRootRt, -28f, -74f, "매\n각", true, boldFont,
+        BuildNotebookIndexTab("SellTab", tabsRootRt, -172f, -60f, "매\n각", false, boldFont,
             out sellTabBtn, out sellTabBg, out sellTabLbl, out sellTabAccent);
-        BuildNotebookIndexTab("BuyTab", tabsRootRt, -172f, -60f, "매\n입", false, boldFont,
+        BuildNotebookIndexTab("BuyTab", tabsRootRt, -28f, -74f, "매\n입", true, boldFont,
             out buyTabBtn, out buyTabBg, out buyTabLbl, out buyTabAccent);
 
         // 2b. Main Ivory Paper Sheet

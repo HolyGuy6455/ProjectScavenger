@@ -40,7 +40,8 @@ namespace Scavenger.UI
         ProfileIcon,
         RewardClaim,
         StoryUnlock,
-        PartyInvite
+        PartyInvite,
+        EnemyInfo
     }
 
     public class OutGameUIManager : MonoBehaviour
@@ -189,6 +190,7 @@ namespace Scavenger.UI
         [SerializeField] private GameObject skillLevelUpPopupPrefab;
         [SerializeField] private GameObject selectSkillPopupPrefab;
         [SerializeField] private GameObject itemInfoPopupPrefab;
+        [SerializeField] private GameObject enemyInfoPopupPrefab;
         [SerializeField] private GameObject defaultConfirmPopupPrefab;
         [SerializeField] private GameObject inviteFriendPopupPrefab;
         [SerializeField] private GameObject profilePopupPrefab;
@@ -271,7 +273,50 @@ namespace Scavenger.UI
                 gameObject.AddComponent<OutGameCheatController>();
             }
 #endif
-            ShowPanel(OutGamePanelType.MainLobby);
+            if (Scavenger.Core.SceneTransitionManager.TryConsumeReturnToStageInfo(out int returnStageId, out StageType returnStageType))
+            {
+                RestoreStageInfoOnEntry(returnStageId, returnStageType);
+            }
+            else
+            {
+                ShowPanel(OutGamePanelType.MainLobby);
+            }
+        }
+
+        private void RestoreStageInfoOnEntry(int stageId, StageType stageType)
+        {
+            if (stageId <= 0 || GetPanelPrefabByType(OutGamePanelType.StageInfo) == null)
+            {
+                ShowPanel(OutGamePanelType.MainLobby);
+                return;
+            }
+
+            StageType resolvedType = stageType == StageType.None ? StageType.Normal : stageType;
+            if (DataManager.Instance != null)
+            {
+                StageData stageData = DataManager.Instance.GetData<StageData>("Stage", stageId);
+                if (stageData != null && stageData.stageType != StageType.None)
+                {
+                    resolvedType = stageData.stageType;
+                }
+            }
+
+            SelectedStageId = stageId;
+            SelectedStageType = resolvedType;
+
+            _panelHistory.Clear();
+            _panelHistory.Push(new PanelHistoryEntry { panelType = OutGamePanelType.MainLobby, openPopups = null });
+            _panelHistory.Push(new PanelHistoryEntry { panelType = OutGamePanelType.SelectOperation, openPopups = null });
+            _panelHistory.Push(new PanelHistoryEntry { panelType = OutGamePanelType.SelectStage, openPopups = null });
+
+            ShowPanel(OutGamePanelType.StageInfo, panel =>
+            {
+                var infoPanel = panel.GetComponent<StageInfoPanel>();
+                if (infoPanel != null)
+                {
+                    infoPanel.SetStageForNextOpen(SelectedStageId);
+                }
+            });
         }
 
         private void Update()
@@ -289,6 +334,13 @@ namespace Scavenger.UI
 
         private void ShowPanel(OutGamePanelType panelType, Action<GameObject> beforeEnable)
         {
+            if (_currentPanelType == OutGamePanelType.Setting
+                && panelType != OutGamePanelType.Setting
+                && TryInterceptLeaveSettingPanel(() => ShowPanel(panelType, beforeEnable)))
+            {
+                return;
+            }
+
             CompleteActivePanelTransitionImmediate();
 
             if (!IsPartyScope(panelType)
@@ -338,8 +390,7 @@ namespace Scavenger.UI
                 {
                     _activePanelTransitionCleanup = null;
                     if (targetTrans != null) targetTrans.ShowImmediate(true);
-                    if (panelType == OutGamePanelType.MainLobby)
-                        HandleMainLobbyReady(isReturnFromOtherPanel: false);
+                    HandleMainLobbyReady(isReturnFromOtherPanel: false);
                 };
                 targetTrans.PlayFadeIn(() => _activePanelTransitionCleanup?.Invoke());
                 return;
@@ -703,6 +754,14 @@ namespace Scavenger.UI
                 popup => popup.SetItemForNextOpen(itemId));
         }
 
+        public EnemyInfoPopup ShowEnemyInfoPopup(int enemyId)
+        {
+            if (enemyId <= 0) return null;
+
+            return ShowPopup<EnemyInfoPopup>(OutGamePopupType.EnemyInfo,
+                popup => popup.SetEnemyForNextOpen(enemyId));
+        }
+
         public DefaultConfirmPopup ShowDefaultConfirmPopup(string message, Action onConfirm,
             Action onCancel = null, string description = null,
             string confirmLabel = "확인", string cancelLabel = "취소")
@@ -811,6 +870,8 @@ namespace Scavenger.UI
 
             if (_panelHistory.Count > 0)
             {
+                if (TryInterceptLeaveSettingPanel(GoBack)) return;
+
                 CompleteActivePanelTransitionImmediate();
 
                 OutGamePanelType outgoingPanelType = _currentPanelType;
@@ -820,7 +881,22 @@ namespace Scavenger.UI
 
                 _cachedPanels.TryGetValue(outgoingPanelType, out GameObject currentPanel);
 
-                if (_cachedPanels.TryGetValue(previousPanelType, out GameObject prevPanel) && prevPanel != null)
+                Action<GameObject> beforeEnablePrev = null;
+                if (previousPanelType == OutGamePanelType.SelectStage)
+                {
+                    StageType stageTypeToRestore = SelectedStageType == StageType.None ? StageType.Normal : SelectedStageType;
+                    beforeEnablePrev = panel =>
+                    {
+                        var selectPanel = panel.GetComponent<SelectStagePanel>();
+                        if (selectPanel != null)
+                        {
+                            selectPanel.SetStageTypeForNextOpen(stageTypeToRestore);
+                        }
+                    };
+                }
+
+                GameObject prevPanel = GetOrCreatePanel(previousPanelType, beforeEnablePrev);
+                if (prevPanel != null)
                 {
                     _currentPanelType = previousPanelType;
 
@@ -988,6 +1064,20 @@ namespace Scavenger.UI
                     return friendPanelPrefab;
             }
             return null;
+        }
+
+        private bool TryInterceptLeaveSettingPanel(Action continueNavigation)
+        {
+            if (_currentPanelType != OutGamePanelType.Setting) return false;
+            if (!_cachedPanels.TryGetValue(OutGamePanelType.Setting, out GameObject settingPanelObj)
+                || settingPanelObj == null
+                || !settingPanelObj.activeInHierarchy
+                || !settingPanelObj.TryGetComponent<SettingPanel>(out var settingPanel))
+            {
+                return false;
+            }
+
+            return settingPanel.TryConfirmDiscardChanges(continueNavigation);
         }
 
         private bool IsStoryPlaybackActive()
@@ -1215,6 +1305,10 @@ namespace Scavenger.UI
                 case OutGamePopupType.SkillLevelUp: return skillLevelUpPopupPrefab;
                 case OutGamePopupType.SelectSkill: return selectSkillPopupPrefab;
                 case OutGamePopupType.ItemInfo: return itemInfoPopupPrefab;
+                case OutGamePopupType.EnemyInfo:
+                    if (enemyInfoPopupPrefab == null)
+                        enemyInfoPopupPrefab = Resources.Load<GameObject>("UIPrefabs/Popups/EnemyInfoPopup");
+                    return enemyInfoPopupPrefab;
                 case OutGamePopupType.DefaultConfirm: return defaultConfirmPopupPrefab;
                 case OutGamePopupType.SelectCharacter: return selectCharacterPopupPrefab;
                 case OutGamePopupType.InviteFriend: return inviteFriendPopupPrefab;
@@ -1285,12 +1379,28 @@ namespace Scavenger.UI
                 SelectedStageId = stageId;
             }
 
+            if (_currentPanelType == OutGamePanelType.StageInfo
+                && _cachedPanels.TryGetValue(OutGamePanelType.StageInfo, out GameObject currentStagePanel)
+                && currentStagePanel != null
+                && currentStagePanel.activeSelf)
+            {
+                List<GameObject> openPopups = CaptureAndClearCurrentActivePopups();
+                for (int i = 0; i < openPopups.Count; i++)
+                {
+                    ClosePopup(openPopups[i]);
+                }
+            }
+
             ShowPanel(OutGamePanelType.StageInfo, panel =>
             {
                 var infoPanel = panel.GetComponent<StageInfoPanel>();
                 if (infoPanel != null)
                 {
                     infoPanel.SetStageForNextOpen(SelectedStageId);
+                    if (panel.activeInHierarchy)
+                    {
+                        infoPanel.RefreshUI();
+                    }
                 }
             });
         }

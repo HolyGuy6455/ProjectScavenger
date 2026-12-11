@@ -18,12 +18,23 @@ namespace Scavenger.UI
         [SerializeField] private Transform rewardsRowContainer;
         [SerializeField] private ItemSlotWrapper slotPrefab;
 
+        [Header("Stamina Cost Bubble")]
+        [SerializeField] private GameObject staminaCostBubbleRoot;
+        [SerializeField] private TMPro.TextMeshProUGUI staminaCostText;
+
+        private static readonly Color StaminaSufficientTextColor = new Color(0.169f, 0.149f, 0.137f, 1f);
+        private static readonly Color StaminaInsufficientTextColor = new Color(0.784f, 0.243f, 0.192f, 1f);
+
         private const float SLOT_SIZE = 88f;
 
         private int _currentStageId = 1;
         private bool _isMyReady = false;
+        private bool _hasCachedSupportLayout = false;
+        private Vector2 _supportButtonInitialPos;
+        private float _supportButtonYOffsetFromFirstCard;
         private readonly List<ItemSlotWrapper> _enemySlots = new List<ItemSlotWrapper>();
         private readonly List<ItemSlotWrapper> _rewardSlots = new List<ItemSlotWrapper>();
+        private readonly List<Scavenger.Network.UserInfo> _otherMembersBuffer = new List<Scavenger.Network.UserInfo>(3);
 
         public void SetMyReadyState(bool isReady)
         {
@@ -44,6 +55,8 @@ namespace Scavenger.UI
 
         private void Awake()
         {
+            CacheSupportButtonLayoutIfNeeded();
+
             if (supportButtonObject != null)
             {
                 var btn = supportButtonObject.GetComponentInChildren<UnityEngine.UI.Button>(true);
@@ -53,6 +66,27 @@ namespace Scavenger.UI
                     btn.onClick.AddListener(OnClickSupportButton);
                 }
             }
+        }
+
+        private void CacheSupportButtonLayoutIfNeeded()
+        {
+            if (_hasCachedSupportLayout || supportButtonObject == null) return;
+            var supportRect = supportButtonObject.transform as RectTransform;
+            if (supportRect == null) return;
+
+            _supportButtonInitialPos = supportRect.anchoredPosition;
+            _supportButtonYOffsetFromFirstCard = 0f;
+
+            if (partyMemberCards != null && partyMemberCards.Count > 0 && partyMemberCards[0] != null)
+            {
+                var firstCardRect = partyMemberCards[0].transform as RectTransform;
+                if (firstCardRect != null)
+                {
+                    _supportButtonYOffsetFromFirstCard = _supportButtonInitialPos.y - firstCardRect.anchoredPosition.y;
+                }
+            }
+
+            _hasCachedSupportLayout = true;
         }
 
         private void OnClickSupportButton()
@@ -73,6 +107,11 @@ namespace Scavenger.UI
             }
 
             LocalizationManager.OnLanguageChanged += RefreshUI;
+            if (UserDataManager.Instance != null)
+            {
+                UserDataManager.Instance.OnCurrencyDataUpdated -= RefreshStaminaCostBubble;
+                UserDataManager.Instance.OnCurrencyDataUpdated += RefreshStaminaCostBubble;
+            }
 
             var partyManager = Scavenger.Network.NetworkPartyManager.EnsureInstance();
             if (!partyManager.IsConnected)
@@ -89,6 +128,10 @@ namespace Scavenger.UI
         private void OnDisable()
         {
             LocalizationManager.OnLanguageChanged -= RefreshUI;
+            if (UserDataManager.Instance != null)
+            {
+                UserDataManager.Instance.OnCurrencyDataUpdated -= RefreshStaminaCostBubble;
+            }
 
             if (Scavenger.Network.NetworkPartyManager.Instance != null)
             {
@@ -122,13 +165,51 @@ namespace Scavenger.UI
                 myMemberCard.SetReady(isMyReady);
             }
 
+            var partyManager = Scavenger.Network.NetworkPartyManager.Instance;
+            var partyMembers = isMultiplay && partyManager != null ? partyManager.PartyMembers : null;
+
+            _otherMembersBuffer.Clear();
+            if (partyMembers != null)
+            {
+                foreach (var m in partyMembers)
+                {
+                    if (!Scavenger.Network.NetworkPartyManager.IsLocalUser(m))
+                    {
+                        _otherMembersBuffer.Add(m);
+                    }
+                }
+            }
+
             if (supportButtonObject != null)
             {
-                int partyCount = Scavenger.Network.NetworkPartyManager.HasInstance
-                    && Scavenger.Network.NetworkPartyManager.Instance.PartyMembers != null
-                    ? Scavenger.Network.NetworkPartyManager.Instance.PartyMembers.Count
-                    : 0;
-                supportButtonObject.SetActive(partyCount < 4);
+                CacheSupportButtonLayoutIfNeeded();
+
+                int partyCount = partyMembers != null ? partyMembers.Count : 0;
+                bool showSupport = partyCount < 4;
+                supportButtonObject.SetActive(showSupport);
+
+                if (showSupport && _hasCachedSupportLayout)
+                {
+                    var supportRect = supportButtonObject.transform as RectTransform;
+                    if (supportRect != null)
+                    {
+                        int targetCardIndex = _otherMembersBuffer.Count;
+                        if (targetCardIndex <= 0)
+                        {
+                            supportRect.anchoredPosition = _supportButtonInitialPos;
+                        }
+                        else if (partyMemberCards != null && targetCardIndex < partyMemberCards.Count && partyMemberCards[targetCardIndex] != null)
+                        {
+                            var targetCardRect = partyMemberCards[targetCardIndex].transform as RectTransform;
+                            if (targetCardRect != null)
+                            {
+                                supportRect.anchoredPosition = new Vector2(
+                                    _supportButtonInitialPos.x,
+                                    targetCardRect.anchoredPosition.y + _supportButtonYOffsetFromFirstCard);
+                            }
+                        }
+                    }
+                }
             }
 
             // 2. 파티 멤버들의 덱 정보 갱신
@@ -139,40 +220,22 @@ namespace Scavenger.UI
                     if (partyMemberCards[i] == null) continue;
 
                     // 멀티플레이가 아니면 파티원 카드를 모두 끕니다.
-                    if (!isMultiplay)
+                    if (!isMultiplay || partyMembers == null)
                     {
                         partyMemberCards[i].gameObject.SetActive(false);
                         continue;
                     }
 
-                    var partyMembers = Scavenger.Network.NetworkPartyManager.Instance.PartyMembers;
-                    if (partyMembers != null)
+                    if (i < _otherMembersBuffer.Count)
                     {
-                        // 본인을 제외한 파티원 리스트 생성
-                        var otherMembers = new List<Scavenger.Network.UserInfo>();
-                        foreach (var m in partyMembers)
-                        {
-                            if (!Scavenger.Network.NetworkPartyManager.IsLocalUser(m))
-                            {
-                                otherMembers.Add(m);
-                            }
-                        }
+                        var member = _otherMembersBuffer[i];
+                        partyMemberCards[i].gameObject.SetActive(true);
+                        partyMemberCards[i].SetMemberName(member.username);
+                        partyMemberCards[i].SetReady(member.isReady);
 
-                        if (i < otherMembers.Count)
+                        if (member.selectedCharIds != null)
                         {
-                            var member = otherMembers[i];
-                            partyMemberCards[i].gameObject.SetActive(true);
-                            partyMemberCards[i].SetMemberName(member.username);
-                            partyMemberCards[i].SetReady(member.isReady);
-                            
-                            if (member.selectedCharIds != null)
-                            {
-                                partyMemberCards[i].SetDeck(member.selectedCharIds.ToArray());
-                            }
-                        }
-                        else
-                        {
-                            partyMemberCards[i].gameObject.SetActive(false);
+                            partyMemberCards[i].SetDeck(member.selectedCharIds.ToArray());
                         }
                     }
                     else
@@ -218,6 +281,36 @@ namespace Scavenger.UI
 
             RefreshEnemySlots(stageData);
             RefreshRewardSlots(stageData);
+            RefreshStaminaCostBubble();
+        }
+
+        private void RefreshStaminaCostBubble()
+        {
+            StageData stageData = DataManager.Instance != null
+                ? DataManager.Instance.GetData<StageData>("Stage", _currentStageId)
+                : null;
+            int cost = stageData != null ? Mathf.Max(0, stageData.staminaCost) : 10;
+
+            if (staminaCostBubbleRoot != null)
+            {
+                staminaCostBubbleRoot.SetActive(cost > 0);
+            }
+
+            if (cost <= 0 || staminaCostText == null) return;
+
+            LocalizedText.ApplyFont(staminaCostText);
+            staminaCostText.text = LocalizationManager.HasKey("UI_STAGEINFO_STAMINA_COST_FORMAT")
+                ? string.Format(LocalizationManager.Get("UI_STAGEINFO_STAMINA_COST_FORMAT"), cost)
+                : $"피로도 -{cost}";
+
+            bool insufficient = UserDataManager.Instance != null
+                && UserDataManager.Instance.GetCurrentStamina() < cost;
+            staminaCostText.color = insufficient ? StaminaInsufficientTextColor : StaminaSufficientTextColor;
+
+            if (staminaCostBubbleRoot != null && staminaCostBubbleRoot.transform is RectTransform bubbleRt)
+            {
+                UnityEngine.UI.LayoutRebuilder.ForceRebuildLayoutImmediate(bubbleRt);
+            }
         }
 
         private void RefreshEnemySlots(StageData stageData)
@@ -245,7 +338,7 @@ namespace Scavenger.UI
                 if (slot != null)
                 {
                     slot.gameObject.SetActive(true);
-                    slot.SetIconOnlyData(icon, 0);
+                    slot.SetEnemyIconData(icon, enemyData.id);
                     validIndex++;
                 }
             }

@@ -82,6 +82,13 @@ namespace Scavenger.UI
             RefreshVisualState();
         }
 
+        public void SetLabels(string onLabel, string offLabel)
+        {
+            if (onLabel != null) checkedLabel = onLabel;
+            if (offLabel != null) uncheckedLabel = offLabel;
+            RefreshVisualState();
+        }
+
         public void SetChecked(bool value, bool notify = true)
         {
             EnsureInitialized();
