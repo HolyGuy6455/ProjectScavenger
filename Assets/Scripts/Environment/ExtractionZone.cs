@@ -30,6 +30,8 @@ namespace Scavenger.Environment
         public NetworkVariable<float> currentExtractionTimer = new NetworkVariable<float>(0f);
         public NetworkVariable<bool> isExtracting = new NetworkVariable<bool>(false);
         private NetworkVariable<float> syncedExtractionTime = new NetworkVariable<float>(5f);
+        private NetworkVariable<int> syncedPlayersInZone = new NetworkVariable<int>(0);
+        private NetworkVariable<int> syncedRequiredPlayers = new NetworkVariable<int>(1);
 
         private bool _hasExtracted = false;
         private readonly List<ulong> _pruneBuffer = new List<ulong>();
@@ -162,10 +164,16 @@ namespace Scavenger.Environment
             PruneInvalidPlayersInZone(isOffline);
 
             // 요구 플레이어 수를 생존자 기준으로 가져옵니다. 0명 이하일 경우 1로 고정하여 예외 처리
-            int requiredPlayers = 1;
-            if (Scavenger.Manager.GameFlowManager.Instance != null)
+            int requiredPlayers = GetRequiredPlayersCount();
+            if (isOffline)
             {
-                requiredPlayers = Mathf.Max(1, Scavenger.Manager.GameFlowManager.Instance.GetAlivePlayersCount());
+                localPlayersInZone = playersInZone.Count;
+                localRequiredPlayers = requiredPlayers;
+            }
+            else
+            {
+                syncedPlayersInZone.Value = playersInZone.Count;
+                syncedRequiredPlayers.Value = requiredPlayers;
             }
 
             if (playersInZone.Count > 0 && playersInZone.Count >= requiredPlayers)
@@ -225,6 +233,8 @@ namespace Scavenger.Environment
             if (IsServer)
             {
                 syncedExtractionTime.Value = extractionTime;
+                syncedPlayersInZone.Value = 0;
+                syncedRequiredPlayers.Value = GetRequiredPlayersCount();
             }
             else
             {
@@ -280,11 +290,23 @@ namespace Scavenger.Environment
             }
         }
 
+        private static int GetRequiredPlayersCount()
+        {
+            return Scavenger.Manager.GameFlowManager.Instance != null
+                ? Mathf.Max(1, Scavenger.Manager.GameFlowManager.Instance.GetAlivePlayersCount())
+                : 1;
+        }
+
         private bool isExtractingLocal = false;
         private float localExtractionTimer = 0f;
+        private int localPlayersInZone = 0;
+        private int localRequiredPlayers = 1;
 
         public bool IsExtracting => (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening && IsSpawned) ? isExtracting.Value : isExtractingLocal;
         public float CurrentExtractionTimer => (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening && IsSpawned) ? currentExtractionTimer.Value : localExtractionTimer;
+        public int PlayersInZoneCount => (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening && IsSpawned) ? syncedPlayersInZone.Value : localPlayersInZone;
+        public int RequiredPlayersCount => (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening && IsSpawned) ? syncedRequiredPlayers.Value : localRequiredPlayers;
+        public bool IsWaitingForPlayers => !IsExtracting && PlayersInZoneCount > 0 && PlayersInZoneCount < RequiredPlayersCount;
 
         private void Update()
         {
@@ -300,6 +322,7 @@ namespace Scavenger.Environment
                     {
                         _hasExtracted = true;
                         isExtractingLocal = false;
+                        localPlayersInZone = 0;
                         if (Scavenger.Manager.GameFlowManager.Instance != null)
                         {
                             Scavenger.Manager.GameFlowManager.Instance.NotifyExtractionState(this, false);
@@ -317,6 +340,7 @@ namespace Scavenger.Environment
                     {
                         _hasExtracted = true;
                         isExtracting.Value = false;
+                        syncedPlayersInZone.Value = 0;
                         // 클라이언트 연출 통지보다 먼저 서버의 피해 판정을 차단합니다.
                         foreach (var client in NetworkManager.ConnectedClientsList)
                         {
@@ -329,10 +353,23 @@ namespace Scavenger.Environment
                                 Debug.LogWarning($"[ExtractionZone] 클리어 보호 대상 Player/Health를 찾을 수 없습니다. ClientId={client.ClientId}", this);
                             }
                         }
-                        ExtractAllPlayersClientRpc();
+                        if (Scavenger.Network.SessionLootLedgerUploader.IsConfigured)
+                        {
+                            StartCoroutine(FlushLootLedgerThenExtractRoutine());
+                        }
+                        else
+                        {
+                            ExtractAllPlayersClientRpc();
+                        }
                     }
                 }
             }
+        }
+
+        private System.Collections.IEnumerator FlushLootLedgerThenExtractRoutine()
+        {
+            yield return Scavenger.Network.SessionLootLedgerUploader.UploadSnapshotRoutine(2f);
+            ExtractAllPlayersClientRpc();
         }
 
         [ClientRpc]

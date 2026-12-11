@@ -30,8 +30,7 @@ public class CharacterStateManager : MonoBehaviour
     public CharData CurrentCharData { get; private set; }
     public event System.Action<CharData> OnCharacterChanged;
 
-    public event System.Action<int, float, float> OnCharacterHealthChanged;
-    public event System.Action<int, float, float> OnCharacterHungerChanged;
+    public event System.Action<int, float, float, float> OnCharacterHealthChanged;
     public event System.Action<int, float, float, float> OnCharacterThirstChanged;
 
 
@@ -84,10 +83,9 @@ public class CharacterStateManager : MonoBehaviour
         foreach (var state in charStates)
         {
             if (state == null) continue;
-            OnCharacterHealthChanged?.Invoke(state.charId, state.currentHealth, state.maxHealth);
+            OnCharacterHealthChanged?.Invoke(state.charId, state.currentHealth, state.currentMaxHealth, state.maxHealth);
             if (state.charId == charId)
             {
-                OnCharacterHungerChanged?.Invoke(state.charId, state.currentHunger, state.maxHunger);
                 OnCharacterThirstChanged?.Invoke(state.charId, state.currentThirst, state.currentMaxThirst, state.maxThirst);
             }
         }
@@ -108,7 +106,7 @@ public class CharacterStateManager : MonoBehaviour
             {
                 oldState.currentHealth = playerHealth.CurrentHealth;
                 oldState.maxHealth = playerHealth.MaxHealth;
-                OnCharacterHealthChanged?.Invoke(currentCharId, oldState.currentHealth, oldState.maxHealth);
+                OnCharacterHealthChanged?.Invoke(currentCharId, oldState.currentHealth, oldState.currentMaxHealth, oldState.maxHealth);
             }
         }
 
@@ -126,7 +124,7 @@ public class CharacterStateManager : MonoBehaviour
         CharacterState state = GetState(currentCharId);
         if (state != null)
         {
-            OnCharacterHungerChanged?.Invoke(currentCharId, state.currentHunger, state.maxHunger);
+            OnCharacterHealthChanged?.Invoke(currentCharId, state.currentHealth, state.currentMaxHealth, state.maxHealth);
             OnCharacterThirstChanged?.Invoke(currentCharId, state.currentThirst, state.currentMaxThirst, state.maxThirst);
         }
     }
@@ -151,6 +149,7 @@ public class CharacterStateManager : MonoBehaviour
                 {
                     if (state == null) continue;
                     state.maxHealth = defaultMax;
+                    state.currentMaxHealth = defaultMax;
                     state.currentHealth = defaultMax;
                 }
 
@@ -160,7 +159,7 @@ public class CharacterStateManager : MonoBehaviour
                 if (currentCharId > 0 && currentState != null)
                 {
                     playerHealth.SetHealth(currentState.currentHealth, currentState.maxHealth);
-                    OnCharacterHealthChanged?.Invoke(currentCharId, currentState.currentHealth, currentState.maxHealth);
+                    OnCharacterHealthChanged?.Invoke(currentCharId, currentState.currentHealth, currentState.currentMaxHealth, currentState.maxHealth);
                 }
             }
         }
@@ -171,9 +170,14 @@ public class CharacterStateManager : MonoBehaviour
         CharacterState state = GetState(currentCharId);
         if (currentCharId > 0 && state != null)
         {
+            if (currentHealth < state.currentHealth - 0.001f)
+            {
+                state.NotifyDamaged();
+            }
             state.currentHealth = currentHealth;
             state.maxHealth = maxHealth;
-            OnCharacterHealthChanged?.Invoke(currentCharId, currentHealth, maxHealth);
+            state.currentMaxHealth = Mathf.Clamp(state.currentMaxHealth, 0f, maxHealth);
+            OnCharacterHealthChanged?.Invoke(currentCharId, state.currentHealth, state.currentMaxHealth, state.maxHealth);
         }
     }
 
@@ -315,7 +319,7 @@ public class CharacterStateManager : MonoBehaviour
                 if (playerHealth != null && playerHealth.IsClearProtected) continue;
                 if (Scavenger.Network.MatchStartCoordinator.IsWaitingForMatchStart) continue;
                 
-                // 생존 스탯(배고픔, 체력) 업데이트
+                // 생존 스탯(체력, 목마름 자연 회복 및 상한 감소) 업데이트
                 bool protectActiveHealth = state.charId == currentCharId && playerHealth != null && playerHealth.IsInvincible;
                 float minActiveHp = protectActiveHealth ? state.currentHealth : 0f;
                 float thirstMult = buffs != null ? buffs.GetThirstDrainMultiplier(slot) : 1f;
@@ -336,18 +340,18 @@ public class CharacterStateManager : MonoBehaviour
                             playerHealth.SetHealth(state.currentHealth, state.maxHealth);
                         }
                         
-                        OnCharacterHungerChanged?.Invoke(currentCharId, state.currentHunger, state.maxHunger);
                         OnCharacterThirstChanged?.Invoke(currentCharId, state.currentThirst, state.currentMaxThirst, state.maxThirst);
-                        OnCharacterHealthChanged?.Invoke(currentCharId, state.currentHealth, state.maxHealth);
+                        OnCharacterHealthChanged?.Invoke(currentCharId, state.currentHealth, state.currentMaxHealth, state.maxHealth);
                     }
-                    else OnCharacterHealthChanged?.Invoke(state.charId, state.currentHealth, state.maxHealth);
+                    else OnCharacterHealthChanged?.Invoke(state.charId, state.currentHealth, state.currentMaxHealth, state.maxHealth);
                 }
             }
         }
     }
 
-    public void ModifyHunger(int charId, float amount)
+    public void RestoreHealthFromFood(int charId, float amount)
     {
+        if (amount <= 0f) return;
         if (PlayerController.LocalInstance != null)
         {
             PlayerController.LocalInstance.ModifyCharacterSurvivalStats(charId, amount, 0f);
@@ -356,8 +360,12 @@ public class CharacterStateManager : MonoBehaviour
         CharacterState state = GetState(charId);
         if (state != null)
         {
-            state.currentHunger = Mathf.Clamp(state.currentHunger + amount, 0, state.maxHunger);
-            OnCharacterHungerChanged?.Invoke(charId, state.currentHunger, state.maxHunger);
+            state.RestoreHealthFromFood(amount);
+            if (charId == currentCharId && playerHealth != null)
+            {
+                playerHealth.SetHealth(state.currentHealth, state.maxHealth);
+            }
+            OnCharacterHealthChanged?.Invoke(charId, state.currentHealth, state.currentMaxHealth, state.maxHealth);
         }
     }
 
@@ -386,9 +394,9 @@ public class CharacterStateManager : MonoBehaviour
         }
     }
 
-    public void ModifyCurrentCharacterHunger(float amount)
+    public void RestoreCurrentCharacterHealthFromFood(float amount)
     {
-        if (currentCharId > 0) ModifyHunger(currentCharId, amount);
+        if (currentCharId > 0) RestoreHealthFromFood(currentCharId, amount);
     }
 
     public void ModifyCurrentCharacterThirst(float amount)

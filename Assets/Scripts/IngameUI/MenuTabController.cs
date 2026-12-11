@@ -7,24 +7,53 @@ public class MenuTabController : MonoBehaviour
     [Tooltip("자식으로 가지고 있는 메뉴 탭 버튼(MenuTabButton)들을 리스트에 넣어주세요.")]
     [SerializeField] private List<MenuTabButton> tabButtons = new List<MenuTabButton>();
 
-    private void Start()
+    private bool _initialized;
+
+    private void Awake()
     {
-        // 리스트에 등록된 모든 탭 버튼들을 초기화합니다.
+        EnsureInitialized();
+    }
+
+    private void OnEnable()
+    {
+        EnsureInitialized();
+        ShowFirstAvailableTab();
+    }
+
+    private void EnsureInitialized()
+    {
+        if (_initialized) return;
+        _initialized = true;
+
         for (int i = 0; i < tabButtons.Count; i++)
         {
             int index = i; // 람다 클로저 문제 방지
-            
-            if (tabButtons[index] != null)
-            {
-                // 각 버튼을 누를 때 자신의 인덱스를 ShowTab 함수에 전달하도록 연결
-                tabButtons[index].Initialize(() => ShowTab(index));
-            }
-        }
+            MenuTabButton btn = tabButtons[index];
+            if (btn == null) continue;
 
-        // 스크립트가 시작될 때 맨 처음 등록된 탭(0번째)을 기본 화면으로 띄워줍니다.
-        if (tabButtons.Count > 0)
+            if (btn.IsDevelopmentBuildOnly)
+            {
+#if !(UNITY_EDITOR || DEVELOPMENT_BUILD)
+                btn.SetHidden(true);
+                continue;
+#endif
+            }
+
+            // 각 버튼을 누를 때 자신의 인덱스를 ShowTab 함수에 전달하도록 연결
+            btn.Initialize(() => ShowTab(index));
+        }
+    }
+
+    /// <summary>표시 가능한 첫 번째 탭을 선택합니다.</summary>
+    public void ShowFirstAvailableTab()
+    {
+        for (int i = 0; i < tabButtons.Count; i++)
         {
-            ShowTab(0);
+            if (tabButtons[i] != null && tabButtons[i].gameObject.activeSelf)
+            {
+                ShowTab(i);
+                return;
+            }
         }
     }
 
@@ -33,6 +62,12 @@ public class MenuTabController : MonoBehaviour
     /// </summary>
     public void ShowTab(int tabIndex)
     {
+        if (tabIndex < 0 || tabIndex >= tabButtons.Count
+            || tabButtons[tabIndex] == null || !tabButtons[tabIndex].gameObject.activeSelf)
+        {
+            return;
+        }
+
         for (int i = 0; i < tabButtons.Count; i++)
         {
             if (tabButtons[i] != null)

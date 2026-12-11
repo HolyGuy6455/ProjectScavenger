@@ -6,6 +6,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using TMPro;
+using UnityFigmaBridge.Runtime.UI;
 
 public class ItemPickupButton : MonoBehaviour
 {
@@ -31,7 +32,7 @@ public class ItemPickupButton : MonoBehaviour
         public bool IsActiveTarget()
         {
             if (FieldItem != null)
-                return FieldItem.NetworkObject != null && FieldItem.NetworkObject.IsSpawned && !FieldItem.IsPickupPending;
+                return FieldItem.isActiveAndEnabled && FieldItem.ItemId > 0 && FieldItem.Quantity > 0;
 
             if (WorldInteractable != null)
                 return WorldInteractable.IsInteractableActive;
@@ -68,6 +69,7 @@ public class ItemPickupButton : MonoBehaviour
         public Image itemIcon;
         public TextMeshProUGUI itemText;
         public CanvasGroup canvasGroup;
+        public FigmaImage backgroundFrame;
 
         [NonSerialized] internal InteractTarget Target;
         [NonSerialized] public RectTransform ButtonRect;
@@ -76,6 +78,7 @@ public class ItemPickupButton : MonoBehaviour
         [NonSerialized] public Color DefaultTextColor = Color.white;
         [NonSerialized] public bool HasDefaultTextColor;
         [NonSerialized] public Coroutine ShakeCoroutine;
+        [NonSerialized] public FigmaFrameVisualBackup FrameVisualBackup;
     }
 
     private struct InteractCandidate
@@ -191,8 +194,8 @@ public class ItemPickupButton : MonoBehaviour
 
             if (item != null)
             {
-                // 스폰되어 있고 줍기 요청 대기 중이 아닌 아이템만 후보에 포함
-                if (item.NetworkObject == null || !item.NetworkObject.IsSpawned || item.IsPickupPending)
+                // 활성화되어 있고 유효한 수량이 남은 로컬 아이템만 후보에 포함
+                if (!item.isActiveAndEnabled || item.ItemId <= 0 || item.Quantity <= 0)
                     continue;
 
                 InteractTarget target = new InteractTarget(item);
@@ -212,7 +215,7 @@ public class ItemPickupButton : MonoBehaviour
                 {
                     Target = target,
                     SortScore = dist - bonus,
-                    TieBreakId = item.NetworkObject.NetworkObjectId
+                    TieBreakId = (ulong)(uint)item.GetInstanceID()
                 });
                 continue;
             }
@@ -341,11 +344,14 @@ public class ItemPickupButton : MonoBehaviour
             if (!slot.button.gameObject.activeSelf)
                 slot.button.gameObject.SetActive(true);
 
+            ItemRarity? rarity = null;
             if (DataManager.Instance != null)
             {
-                ItemData data = DataManager.Instance.GetData<ItemData>("Item", fieldItem.itemId.Value);
+                ItemData data = DataManager.Instance.GetData<ItemData>("Item", fieldItem.ItemId);
                 if (data != null)
                 {
+                    rarity = data.Rarity;
+
                     // 텍스트 설정
                     if (slot.itemText != null)
                     {
@@ -365,7 +371,7 @@ public class ItemPickupButton : MonoBehaviour
             }
 
             bool canPickup = CanPickupItem(fieldItem);
-            ApplySlotVisualState(slot, canPickup);
+            ApplySlotVisualState(slot, canPickup, rarity);
             if (canPickup)
             {
                 StopSlotShake(slot);
@@ -391,7 +397,7 @@ public class ItemPickupButton : MonoBehaviour
             }
 
             bool canInteract = interactable.CanInteract;
-            ApplySlotVisualState(slot, canInteract);
+            ApplySlotVisualState(slot, canInteract, null);
             if (canInteract)
             {
                 StopSlotShake(slot);
@@ -401,6 +407,7 @@ public class ItemPickupButton : MonoBehaviour
         {
             slot.Target = default;
             StopSlotShake(slot);
+            ItemRarityPalette.ApplyToFigmaFrame(slot.backgroundFrame, ref slot.FrameVisualBackup, null);
             if (slot.button.gameObject.activeSelf)
                 slot.button.gameObject.SetActive(false);
         }
@@ -491,6 +498,12 @@ public class ItemPickupButton : MonoBehaviour
                 if (slot.canvasGroup == null)
                     slot.canvasGroup = slot.button.gameObject.AddComponent<CanvasGroup>();
             }
+
+            if (slot.backgroundFrame == null)
+            {
+                slot.backgroundFrame = slot.button.GetComponent<FigmaImage>();
+            }
+            slot.FrameVisualBackup.CaptureIfNeeded(slot.backgroundFrame);
         }
 
         if (slot.itemText != null && !slot.HasDefaultTextColor)
@@ -525,11 +538,11 @@ public class ItemPickupButton : MonoBehaviour
 
     private bool CanPickupItem(FieldItem item)
     {
-        if (item == null || item.NetworkObject == null || !item.NetworkObject.IsSpawned)
+        if (item == null || !item.isActiveAndEnabled)
             return false;
 
-        int itemId = item.itemId.Value;
-        int quantity = item.quantity.Value;
+        int itemId = item.ItemId;
+        int quantity = item.Quantity;
         if (itemId <= 0 || quantity <= 0)
             return false;
 
@@ -540,7 +553,7 @@ public class ItemPickupButton : MonoBehaviour
         return inventory.GetAddableQuantity(itemId, 1) > 0;
     }
 
-    private void ApplySlotVisualState(PickupButtonSlot slot, bool canPickup)
+    private void ApplySlotVisualState(PickupButtonSlot slot, bool canPickup, ItemRarity? rarity = null)
     {
         InitializeSlotVisuals(slot);
 
@@ -549,6 +562,8 @@ public class ItemPickupButton : MonoBehaviour
 
         if (slot.itemText != null && slot.HasDefaultTextColor)
             slot.itemText.color = canPickup ? slot.DefaultTextColor : disabledTextColor;
+
+        ItemRarityPalette.ApplyToFigmaFrame(slot.backgroundFrame, ref slot.FrameVisualBackup, rarity);
     }
 
     private void PlaySlotShake(PickupButtonSlot slot)

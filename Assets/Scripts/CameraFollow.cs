@@ -30,6 +30,10 @@ public class CameraFollow : MonoBehaviour
     [SerializeField] private float wallLookAheadRayHeightOffset = 0.6f;
 
     private Vector3 _offset;
+    private bool _hasOffset;
+    private bool _isSpectating;
+    public Transform Target => target;
+    public bool IsSpectating => _isSpectating;
     private Camera _camera;
     private CinemachineVirtualCameraBase _virtualCamera;
     private CinemachineVirtualCamera _framingCamera;
@@ -90,16 +94,34 @@ public class CameraFollow : MonoBehaviour
             return;
         }
         
-        if (playerOffsetPosition != null)
+        if (!_hasOffset)
         {
-            _offset = transform.position - playerOffsetPosition.position;
-        }
-        else
-        {
-            _offset = transform.position - target.position;
+            if (playerOffsetPosition != null)
+            {
+                _offset = transform.position - playerOffsetPosition.position;
+            }
+            else
+            {
+                _offset = transform.position - target.position;
+            }
+            _hasOffset = true;
         }
         
         _playerController = target.GetComponent<PlayerController>();
+    }
+
+    public void SetSpectateTarget(Transform spectateTarget)
+    {
+        _isSpectating = spectateTarget != null;
+        SetTarget(spectateTarget);
+        if (spectateTarget != null && _hasOffset)
+        {
+            Vector3 desiredPos = spectateTarget.position + _offset;
+            if ((transform.position - desiredPos).sqrMagnitude > 1600f)
+            {
+                transform.position = desiredPos;
+            }
+        }
     }
 
     private void LateUpdate()
@@ -114,13 +136,14 @@ public class CameraFollow : MonoBehaviour
 
         Vector3 desiredPos = target.position + _offset;
         
-        if (_playerController != null)
+        if (_playerController != null && !_isSpectating && _playerController.IsOwner)
         {
             Vector2 rotInput = _playerController.JoystickRotationInput;
             desiredPos += new Vector3(rotInput.x, 0f, rotInput.y) * lookOffsetMultiplier;
         }
 
-        transform.position = Vector3.Lerp(transform.position, desiredPos, smoothSpeed * Time.deltaTime);
+        float lerpAlpha = 1f - Mathf.Exp(-smoothSpeed * Time.deltaTime);
+        transform.position = Vector3.Lerp(transform.position, desiredPos, lerpAlpha);
 
         if (_activeOutputCamera == null || !_activeOutputCamera.isActiveAndEnabled)
         {
@@ -137,10 +160,10 @@ public class CameraFollow : MonoBehaviour
 
     private bool CanOwnSoundListener()
     {
-        // 소리를 내는 대상과 별개로, 듣는 카메라만 로컬 플레이어 소유인지 확인합니다.
+        // 소리를 내는 대상과 별개로, 듣는 카메라만 로컬 플레이어 소유(또는 관전 중)인지 확인합니다.
         return SoundManager.IsAudioEnabled && isActiveAndEnabled && target != null
             && _playerController != null && _playerController.IsSpawned
-            && _playerController.IsClient && _playerController.IsOwner
+            && _playerController.IsClient && (_playerController.IsOwner || _isSpectating)
             && _playerController.isActiveAndEnabled;
     }
 
@@ -199,6 +222,7 @@ public class CameraFollow : MonoBehaviour
 
     private void OnDisable()
     {
+        _isSpectating = false;
         if (ActiveInstance == this) ActiveInstance = null;
         _ultimateZoomSources.Clear();
         if (_hasBaseFieldOfView && _framingCamera != null)
@@ -233,7 +257,8 @@ public class CameraFollow : MonoBehaviour
         }
 
         float speed = zoomActive ? ultimateZoomInSpeed : ultimateZoomOutSpeed;
-        _framingCamera.m_Lens.FieldOfView = Mathf.Lerp(currentFov, targetFov, speed * Time.deltaTime);
+        float lerpAlpha = 1f - Mathf.Exp(-speed * Time.deltaTime);
+        _framingCamera.m_Lens.FieldOfView = Mathf.Lerp(currentFov, targetFov, lerpAlpha);
     }
 
     private void ClearSoundListener()

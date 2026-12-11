@@ -19,6 +19,7 @@ public class MenuToggleController : MonoBehaviour
     [SerializeField] private Button closePauseButton;
 
     private bool isMenuOpen = false;
+    public bool IsMenuOpen => isMenuOpen;
     private bool isCinematicHidden = false; // 시네마틱에 의해 강제로 숨겨졌는지 여부
     private readonly System.Collections.Generic.HashSet<Object> cinematicHideSources = new System.Collections.Generic.HashSet<Object>();
     private bool IsCinematicHidden => isCinematicHidden || cinematicHideSources.Count > 0;
@@ -27,6 +28,7 @@ public class MenuToggleController : MonoBehaviour
     private CanvasGroup ingameCanvasGroup;
     private CanvasGroup pauseCanvasGroup;
     private readonly System.Collections.Generic.Dictionary<CanvasGroup, Coroutine> fadeRoutines = new System.Collections.Generic.Dictionary<CanvasGroup, Coroutine>();
+    private PlayerController _lockedPlayer;
 
     private void Awake()
     {
@@ -116,6 +118,29 @@ public class MenuToggleController : MonoBehaviour
             
         if (pauseCanvasGroup != null)
             FadeCanvasGroup(pauseCanvasGroup, showPause ? 1f : 0f, instant ? 0f : 0.3f);
+
+        SetGameplayInputLock(showPause);
+    }
+
+    private void SetGameplayInputLock(bool locked)
+    {
+        if (locked)
+        {
+            if (_lockedPlayer == null)
+                _lockedPlayer = PlayerController.LocalInstance;
+            if (_lockedPlayer != null)
+                _lockedPlayer.SetCinematicInputLocked(this, true);
+        }
+        else
+        {
+            if (_lockedPlayer != null)
+            {
+                _lockedPlayer.SetCinematicInputLocked(this, false);
+                _lockedPlayer = null;
+            }
+            if (PlayerController.LocalInstance != null)
+                PlayerController.LocalInstance.SetCinematicInputLocked(this, false);
+        }
     }
 
     /// <summary>
@@ -164,15 +189,31 @@ public class MenuToggleController : MonoBehaviour
     /// <summary>
     /// 서버로부터 받은 게임 클리어 결과를 세팅합니다.
     /// </summary>
-    public void SetupClearResultData(System.Collections.Generic.List<Scavenger.UI.LootInfo> loots, System.Collections.Generic.List<Scavenger.UI.CharExpResult> charExp, Scavenger.UI.PlayerExpResult playerExp)
+    public void SetupClearResultData(System.Collections.Generic.List<Scavenger.UI.LootInfo> loots, System.Collections.Generic.List<Scavenger.UI.CharExpResult> charExp, Scavenger.UI.PlayerExpResult playerExp, Scavenger.UI.StageClearSummary summary = default)
     {
         if (clearResultPanel != null)
         {
             var panelScript = clearResultPanel.GetComponent<ClearResultPanel>();
             if (panelScript != null)
             {
-                panelScript.SetupResultFlow(loots, charExp, playerExp);
+                panelScript.SetupResultFlow(loots, charExp, playerExp, summary);
             }
+        }
+    }
+
+    public void ShowFailResultUI(Scavenger.UI.StageClearSummary summary)
+    {
+        if (clearResultPanel != null)
+        {
+            var panelScript = clearResultPanel.GetComponent<ClearResultPanel>();
+            if (panelScript != null)
+            {
+                panelScript.ShowFailResult(summary);
+            }
+        }
+        else
+        {
+            Debug.LogWarning("[MenuToggleController] ClearResultPanel이 할당되지 않아 패배 결과창을 띄울 수 없습니다!");
         }
     }
 
@@ -247,8 +288,15 @@ public class MenuToggleController : MonoBehaviour
         }
     }
     
+    private void OnDisable()
+    {
+        SetGameplayInputLock(false);
+    }
+
     private void OnDestroy()
     {
+        SetGameplayInputLock(false);
+
         if (openPauseButton != null)
         {
             openPauseButton.onClick.RemoveListener(OpenMenu);

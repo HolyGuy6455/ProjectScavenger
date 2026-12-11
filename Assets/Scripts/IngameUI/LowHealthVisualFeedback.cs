@@ -133,7 +133,7 @@ public class LowHealthVisualFeedback : MonoBehaviour
         RefreshFromCurrentCharacter();
     }
 
-    private void HandleCharacterHealthChanged(int charId, float currentHealth, float maxHealth)
+    private void HandleCharacterHealthChanged(int charId, float currentHealth, float currentMaxHealth, float maxHealth)
     {
         if (_subscribedManager != null && _subscribedManager.CurrentCharId > 0 && charId != _subscribedManager.CurrentCharId)
         {

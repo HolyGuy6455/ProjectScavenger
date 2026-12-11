@@ -6,23 +6,27 @@ using Unity.Netcode;
 [System.Serializable]
 public class CharacterState : INetworkSerializable
 {
+    public const float HealthRegenDelay = 4f;
+    public const float HealthRegenRate = 4f;
+    public const float HealthMaxDrainPerRegen = 0.30f;
+    public const float MinCurrentMaxHealth = 20f;
+
     public const float ThirstRegenDelay = 0.5f;
     public const float ThirstRegenRate = 35f;
-    public const float ActiveMaxThirstDrainRate = 0.35f;
+    public const float ThirstMaxDrainPerRegen = 0.15f;
 
     public int charId;
     public SkillInstance[] normalSkills;
     
     public float currentHealth;
+    public float currentMaxHealth;
     public float maxHealth;
-    
-    public float currentHunger;
-    public float maxHunger;
 
     public float currentThirst;
     public float currentMaxThirst;
     public float maxThirst;
 
+    [System.NonSerialized] public float healthRegenDelayTimer;
     [System.NonSerialized] public float thirstRegenDelayTimer;
     
     public System.Collections.Generic.List<AmmoGroup> savedChamber = new System.Collections.Generic.List<AmmoGroup>();
@@ -35,9 +39,8 @@ public class CharacterState : INetworkSerializable
     {
         serializer.SerializeValue(ref charId);
         serializer.SerializeValue(ref currentHealth);
+        serializer.SerializeValue(ref currentMaxHealth);
         serializer.SerializeValue(ref maxHealth);
-        serializer.SerializeValue(ref currentHunger);
-        serializer.SerializeValue(ref maxHunger);
         serializer.SerializeValue(ref currentThirst);
         serializer.SerializeValue(ref currentMaxThirst);
         serializer.SerializeValue(ref maxThirst);
@@ -46,9 +49,8 @@ public class CharacterState : INetworkSerializable
     public void CopyVitalsFrom(CharacterState source)
     {
         currentHealth = source.currentHealth;
+        currentMaxHealth = source.currentMaxHealth;
         maxHealth = source.maxHealth;
-        currentHunger = source.currentHunger;
-        maxHunger = source.maxHunger;
         currentThirst = source.currentThirst;
         currentMaxThirst = source.currentMaxThirst;
         maxThirst = source.maxThirst;
@@ -59,10 +61,9 @@ public class CharacterState : INetworkSerializable
         charId = charData.id;
         
         currentHealth = 100f;
+        currentMaxHealth = 100f;
         maxHealth = 100f;
-        
-        currentHunger = 100f;
-        maxHunger = 100f;
+        healthRegenDelayTimer = 0f;
 
         currentThirst = 100f;
         currentMaxThirst = 100f;
@@ -71,6 +72,18 @@ public class CharacterState : INetworkSerializable
         
         // Initialize empty array; will be populated by SetEquippedSkills
         normalSkills = new SkillInstance[4];
+    }
+
+    public void NotifyDamaged()
+    {
+        healthRegenDelayTimer = HealthRegenDelay;
+    }
+
+    public void RestoreHealthFromFood(float amount)
+    {
+        if (amount <= 0f) return;
+        currentMaxHealth = Mathf.Clamp(currentMaxHealth + amount, 0f, maxHealth);
+        currentHealth = Mathf.Clamp(currentHealth + amount, 0f, currentMaxHealth);
     }
 
     public void ConsumeThirstForSkill(float cost)
@@ -90,72 +103,80 @@ public class CharacterState : INetworkSerializable
     public bool UpdateSurvivalStats(float deltaTime, float thirstDrainMultiplier = 1f, bool isActiveCharacter = true)
     {
         if (currentHealth <= 0f) return false;
-        bool changed = false;
-        
-        float oldHealth = currentHealth;
-        float oldHunger = currentHunger;
-        float oldThirst = currentThirst;
-        float oldCurrentMaxThirst = currentMaxThirst;
 
-        float hungerPercentage = maxHunger > 0 ? (currentHunger / maxHunger) * 100f : 0f;
+        float healthFloor = Mathf.Min(MinCurrentMaxHealth, maxHealth);
+        bool healthChanged = ApplyRegenWithCapErosion(
+            ref currentHealth,
+            ref currentMaxHealth,
+            maxHealth,
+            healthFloor,
+            ref healthRegenDelayTimer,
+            HealthRegenRate,
+            HealthMaxDrainPerRegen,
+            deltaTime);
 
-        if (isActiveCharacter)
-        {
-            currentMaxThirst -= ActiveMaxThirstDrainRate * deltaTime * Mathf.Clamp01(thirstDrainMultiplier);
-        }
-        currentMaxThirst = Mathf.Clamp(currentMaxThirst, 0f, maxThirst);
+        float effectiveThirstCapDrain = ThirstMaxDrainPerRegen * Mathf.Clamp01(thirstDrainMultiplier);
+        bool thirstChanged = ApplyRegenWithCapErosion(
+            ref currentThirst,
+            ref currentMaxThirst,
+            maxThirst,
+            0f,
+            ref thirstRegenDelayTimer,
+            ThirstRegenRate,
+            effectiveThirstCapDrain,
+            deltaTime);
 
-        if (thirstRegenDelayTimer > 0f)
+        return healthChanged || thirstChanged;
+    }
+
+    private static bool ApplyRegenWithCapErosion(
+        ref float current,
+        ref float currentMax,
+        float absMax,
+        float minCap,
+        ref float delayTimer,
+        float regenRate,
+        float capDrainPerRegen,
+        float deltaTime)
+    {
+        float oldCurrent = current;
+        float oldCurrentMax = currentMax;
+
+        currentMax = Mathf.Clamp(currentMax, minCap, absMax);
+        current = Mathf.Clamp(current, 0f, currentMax);
+
+        float regenDelta = Mathf.Max(0f, deltaTime);
+        if (delayTimer > 0f)
         {
-            thirstRegenDelayTimer = Mathf.Max(0f, thirstRegenDelayTimer - deltaTime);
-        }
-        else if (currentThirst < currentMaxThirst)
-        {
-            currentThirst = Mathf.Min(currentMaxThirst, currentThirst + ThirstRegenRate * deltaTime);
+            float consumed = Mathf.Min(delayTimer, regenDelta);
+            delayTimer -= consumed;
+            regenDelta -= consumed;
         }
 
-        // 배고픔이 90이상이면 1초에 배고픔을 0.1씩 깎는다.
-        if (hungerPercentage >= 90f)
+        if (regenDelta > 0f && current < currentMax && regenRate > 0f)
         {
-            currentHunger -= 0.1f * deltaTime;
-        }
+            float maxStep = regenRate * regenDelta;
+            float k = Mathf.Max(0f, capDrainPerRegen);
+            float gap = currentMax - current;
+            float maxCapDrainable = Mathf.Max(0f, currentMax - minCap);
+            float rBeforeFloor = k > 0f ? Mathf.Min(gap / (1f + k), maxCapDrainable / k) : gap;
+            float step1 = Mathf.Min(maxStep, rBeforeFloor);
 
-        // 배고픔이 0%라면 1초에 체력을 1씩 깎는다.
-        if (currentHunger <= 0f)
-        {
-            currentHunger = 0f;
-            currentHealth -= 1f * deltaTime;
-        }
-        else if (currentHealth < maxHealth) // 체력이 가득 차있지 않으면 배고픔을 소비해 체력을 회복한다.
-        {
-            if (hungerPercentage >= 30f)
+            current += step1;
+            currentMax = Mathf.Clamp(currentMax - step1 * k, minCap, absMax);
+
+            float remainingStep = maxStep - step1;
+            if (remainingStep > 0f && current < currentMax)
             {
-                // 배고픔이 30% 이상이라면 1초에 배고픔 1씩 소비해 체력을 1씩 채워준다.
-                currentHunger -= 1f * deltaTime;
-                currentHealth += 1f * deltaTime;
-            }
-            else
-            {
-                // 배고픔이 30% 이하라면 1초에 배고픔 1씩 소비해 체력을 0.5씩 채워준다.
-                currentHunger -= 1f * deltaTime;
-                currentHealth += 0.5f * deltaTime;
+                current = Mathf.Min(currentMax, current + remainingStep);
             }
         }
 
-        currentThirst = Mathf.Clamp(currentThirst, 0f, currentMaxThirst);
-        currentHunger = Mathf.Clamp(currentHunger, 0f, maxHunger);
-        currentHealth = Mathf.Clamp(currentHealth, 0f, maxHealth);
+        currentMax = Mathf.Clamp(currentMax, minCap, absMax);
+        current = Mathf.Clamp(current, 0f, currentMax);
 
-        // 변경 사항이 있는지 확인
-        if (Mathf.Abs(oldHealth - currentHealth) > 0.001f || 
-            Mathf.Abs(oldHunger - currentHunger) > 0.001f ||
-            Mathf.Abs(oldThirst - currentThirst) > 0.001f ||
-            Mathf.Abs(oldCurrentMaxThirst - currentMaxThirst) > 0.001f)
-        {
-            changed = true;
-        }
-
-        return changed;
+        return Mathf.Abs(oldCurrent - current) > 0.0001f
+            || Mathf.Abs(oldCurrentMax - currentMax) > 0.0001f;
     }
 
     public void UpdateAllCooldowns(float deltaTime, float speedMultiplier = 1f)

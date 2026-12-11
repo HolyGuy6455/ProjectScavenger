@@ -1,3 +1,4 @@
+using Scavenger.Audio;
 using UnityEngine;
 using Unity.Netcode;
 using System.Collections.Generic;
@@ -17,6 +18,51 @@ public class Char03Campfire : NetworkBehaviour
     private float lifeTime = 0f;
     private float maxLifeTime = 10f; // 궁극기 데이터에서 받아올 지속시간
     private float nextTickTime = 0f;
+    private SoundHandle _loopHandle;
+    private bool _audioStarted;
+
+    private void Start()
+    {
+        StartAudio();
+    }
+
+    public override void OnNetworkSpawn()
+    {
+        base.OnNetworkSpawn();
+        StartAudio();
+    }
+
+    public override void OnNetworkDespawn()
+    {
+        StopAudio();
+        base.OnNetworkDespawn();
+    }
+
+    private void OnDisable()
+    {
+        StopAudio();
+    }
+
+    public override void OnDestroy()
+    {
+        StopAudio();
+        base.OnDestroy();
+    }
+
+    private void StartAudio()
+    {
+        if (_audioStarted) return;
+        _audioStarted = true;
+        SoundManager.PlayAt(SoundKey.CampfireIgnite, transform.position);
+        _loopHandle = SoundManager.PlayLoopAt(SoundKey.CampfireLoop, transform.position, SoundLifetime.Scene);
+    }
+
+    private void StopAudio()
+    {
+        _loopHandle?.Stop();
+        _loopHandle = null;
+        _audioStarted = false;
+    }
 
     /// <summary>
     /// 궁극기를 시전할 때 Char03_Ultimate에서 호출하여 초기 데이터를 세팅합니다.

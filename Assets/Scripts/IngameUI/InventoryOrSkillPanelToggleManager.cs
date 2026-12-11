@@ -184,6 +184,10 @@ public class InventoryOrSkillPanelToggleManager : MonoBehaviour
 
         UpdateButtonIcon();
         SyncPickupPanelVisibility();
+        if (!_isInventoryOpen)
+        {
+            PlayerInventory.Instance?.SelectSlot(-1);
+        }
     }
 
     private void UpdateDrawerSlide()

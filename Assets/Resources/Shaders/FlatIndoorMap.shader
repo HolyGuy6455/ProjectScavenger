@@ -81,6 +81,10 @@ Shader "ProjectScavenger/FlatIndoorMap"
             float _ScavengerGlobalOverrideEnabled;
             half4 _ScavengerSunTint;
             half4 _ScavengerShadowTint;
+            float4x4 _ScavengerDarkZoneWorldToLocal;
+            float4 _ScavengerDarkZoneCenter;
+            float4 _ScavengerDarkZoneHalfExtents;
+            half4 _ScavengerDarkZoneTint;
 
             struct Attributes
             {
@@ -140,6 +144,13 @@ Shader "ProjectScavenger/FlatIndoorMap"
                 half planar = lerp(1.0h - _PlanarSeparation, 1.0h + _PlanarSeparation * 0.45h, faceFactor);
 
                 half3 ambientBase = (_ScavengerGlobalOverrideEnabled > 0.5) ? _ScavengerShadowTint.rgb : _AmbientTint.rgb;
+                if (_ScavengerDarkZoneHalfExtents.w > 0.001)
+                {
+                    float3 dzLocal = mul(_ScavengerDarkZoneWorldToLocal, float4(input.positionWS, 1.0)).xyz - _ScavengerDarkZoneCenter.xyz;
+                    float2 dzEdge = _ScavengerDarkZoneHalfExtents.xz - abs(dzLocal.xz);
+                    float dzMask = saturate(min(dzEdge.x, dzEdge.y) / _ScavengerDarkZoneHalfExtents.w);
+                    ambientBase = lerp(ambientBase, _ScavengerDarkZoneTint.rgb, (half)dzMask);
+                }
                 // Subtle cool fill contribution from the low-intensity indoor directional light
                 half3 mainFill = (half3)mainLight.color * (saturate(ndotlMain * 0.45h + 0.55h) * 0.09h);
 

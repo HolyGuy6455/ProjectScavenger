@@ -182,6 +182,72 @@ public class BuffController : NetworkBehaviour
         AddSlotBuff(slotIndex, buffId);
     }
 
+    public bool HasBuff(int slotIndex, int buffId)
+    {
+        if (buffId <= 0) return false;
+
+        if (ContainsActiveBuff(sharedBuffs, buffId)) return true;
+        if (slotIndex >= 0 && slotIndex < squadBuffs.Length && ContainsActiveBuff(squadBuffs[slotIndex], buffId))
+            return true;
+
+        return false;
+    }
+
+    public bool RemoveBuff(int slotIndex, int buffId)
+    {
+        if (!IsServer || buffId <= 0) return false;
+
+        bool removed = RemoveBuffInternal(slotIndex, buffId);
+        if (removed && IsSpawned)
+        {
+            RemoveBuffClientRpc(slotIndex, buffId);
+        }
+        return removed;
+    }
+
+    [ServerRpc(RequireOwnership = false)]
+    public void RemoveBuffServerRpc(int slotIndex, int buffId)
+    {
+        RemoveBuff(slotIndex, buffId);
+    }
+
+    [ClientRpc]
+    private void RemoveBuffClientRpc(int slotIndex, int buffId)
+    {
+        if (IsServer) return;
+        RemoveBuffInternal(slotIndex, buffId);
+    }
+
+    private bool RemoveBuffInternal(int slotIndex, int buffId)
+    {
+        bool removed = false;
+        if (slotIndex >= 0 && slotIndex < squadBuffs.Length && squadBuffs[slotIndex] != null)
+        {
+            if (squadBuffs[slotIndex].RemoveAll(buff => buff != null && buff.id == buffId) > 0)
+                removed = true;
+        }
+        if (sharedBuffs.RemoveAll(buff => buff != null && buff.id == buffId) > 0)
+            removed = true;
+
+        if (removed)
+        {
+            OnBuffsChanged?.Invoke();
+        }
+        return removed;
+    }
+
+    private static bool ContainsActiveBuff(List<Buff> source, int buffId)
+    {
+        if (source == null) return false;
+        for (int i = 0; i < source.Count; i++)
+        {
+            Buff buff = source[i];
+            if (buff == null || buff.id != buffId) continue;
+            if (buff.maxLifeTime <= 0f || buff.lifeTime > 0f) return true;
+        }
+        return false;
+    }
+
     [ClientRpc]
     private void SyncSlotBuffClientRpc(int slotIndex, int buffId, float duration, string buffName, string resourceIcon)
     {

@@ -8,6 +8,27 @@ public class BuffUsage : IItemUsage
     public bool IsConsumable => true;
     public bool UseImmediately => true;
 
+    public bool CanExecute(InventoryItem item, GameObject target)
+    {
+        if (item == null || item.Data == null || target == null) return false;
+
+        BuffController buffController = target.GetComponent<BuffController>();
+        if (buffController == null || !buffController.IsSpawned) return false;
+
+        if (item.Data.func == null || item.Data.value == null) return false;
+        for (int i = 0; i < item.Data.func.Length; i++)
+        {
+            if (item.Data.func[i] != 3 || i >= item.Data.value.Length) continue;
+            int buffId = item.Data.value[i];
+            if (buffId <= 0) continue;
+            if (DataManager.Instance != null && DataManager.Instance.GetData<BuffData>("Buff", buffId) == null)
+                continue;
+            return true;
+        }
+
+        return false;
+    }
+
     public bool Execute(InventoryItem item, GameObject target)
     {
         if (item == null || item.Data == null || target == null) return false;

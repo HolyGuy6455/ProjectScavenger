@@ -3,7 +3,7 @@ using UnityEngine.UI;
 using TMPro;
 
 /// <summary>
-/// 선택된 캐릭터의 체력/배고픔/목마름 게이지를 UI(Image Fill Amount 및 수치 Text)에 표시해주는 컴포넌트입니다.
+/// 선택된 캐릭터의 체력/목마름 게이지를 UI(Image Fill Amount 및 수치 Text)에 표시해주는 컴포넌트입니다.
 /// </summary>
 public class SurvivalGaugeUI : MonoBehaviour
 {
@@ -15,16 +15,12 @@ public class SurvivalGaugeUI : MonoBehaviour
     }
 
     [Header("Health UI")]
-    [Tooltip("체력을 표시할 Image (Image Type: Filled)")]
+    [Tooltip("현재 체력을 표시할 Image (Image Type: Filled)")]
     [SerializeField] private Image healthFillImage;
+    [Tooltip("체력 최대치(상한)를 뒤에 어두운 색으로 표시할 Image (Image Type: Filled)")]
+    [SerializeField] private Image healthMaxCapFillImage;
     [Tooltip("체력 수치를 표시할 텍스트 (선택사항)")]
     [SerializeField] private TextMeshProUGUI healthValueText;
-
-    [Header("Hunger UI")]
-    [Tooltip("배고픔을 표시할 Image (Image Type: Filled)")]
-    [SerializeField] private Image hungerFillImage;
-    [Tooltip("배고픔 퍼센트를 표시할 텍스트 (선택사항)")]
-    [SerializeField] private TextMeshProUGUI hungerPercentageText;
 
     [Header("Thirst UI")]
     [Tooltip("현재 목마름을 표시할 Image (Image Type: Filled)")]
@@ -36,7 +32,6 @@ public class SurvivalGaugeUI : MonoBehaviour
 
     [Header("Text Format")]
     [SerializeField] private GaugeTextFormat healthTextFormat = GaugeTextFormat.CurrentSlashMax;
-    [SerializeField] private GaugeTextFormat hungerTextFormat = GaugeTextFormat.Percentage;
     [SerializeField] private GaugeTextFormat thirstTextFormat = GaugeTextFormat.Percentage;
 
     private void OnEnable()
@@ -62,12 +57,10 @@ public class SurvivalGaugeUI : MonoBehaviour
         if (CharacterStateManager.Instance == null) return;
 
         CharacterStateManager.Instance.OnCharacterHealthChanged -= UpdateHealthBar;
-        CharacterStateManager.Instance.OnCharacterHungerChanged -= UpdateHungerBar;
         CharacterStateManager.Instance.OnCharacterThirstChanged -= UpdateThirstBar;
         CharacterStateManager.Instance.OnCharacterChanged -= HandleCharacterChanged;
 
         CharacterStateManager.Instance.OnCharacterHealthChanged += UpdateHealthBar;
-        CharacterStateManager.Instance.OnCharacterHungerChanged += UpdateHungerBar;
         CharacterStateManager.Instance.OnCharacterThirstChanged += UpdateThirstBar;
         CharacterStateManager.Instance.OnCharacterChanged += HandleCharacterChanged;
     }
@@ -77,7 +70,6 @@ public class SurvivalGaugeUI : MonoBehaviour
         if (CharacterStateManager.Instance == null) return;
 
         CharacterStateManager.Instance.OnCharacterHealthChanged -= UpdateHealthBar;
-        CharacterStateManager.Instance.OnCharacterHungerChanged -= UpdateHungerBar;
         CharacterStateManager.Instance.OnCharacterThirstChanged -= UpdateThirstBar;
         CharacterStateManager.Instance.OnCharacterChanged -= HandleCharacterChanged;
     }
@@ -101,8 +93,7 @@ public class SurvivalGaugeUI : MonoBehaviour
         CharacterState state = CharacterStateManager.Instance.GetState(charId);
         if (state == null) return;
 
-        UpdateHealthBar(charId, state.currentHealth, state.maxHealth);
-        UpdateHungerBar(charId, state.currentHunger, state.maxHunger);
+        UpdateHealthBar(charId, state.currentHealth, state.currentMaxHealth, state.maxHealth);
         UpdateThirstBar(charId, state.currentThirst, state.currentMaxThirst, state.maxThirst);
     }
 
@@ -113,35 +104,26 @@ public class SurvivalGaugeUI : MonoBehaviour
             && charId != CharacterStateManager.Instance.CurrentCharId;
     }
 
-    private void UpdateHealthBar(int charId, float currentHealth, float maxHealth)
+    private void UpdateHealthBar(int charId, float currentHealth, float currentMaxHealth, float maxHealth)
     {
         if (ShouldIgnoreCharacterEvent(charId)) return;
 
-        float ratio = maxHealth > 0f ? Mathf.Clamp01(currentHealth / maxHealth) : 0f;
+        float currentRatio = maxHealth > 0f ? Mathf.Clamp01(currentHealth / maxHealth) : 0f;
+        float capRatio = maxHealth > 0f ? Mathf.Clamp01(currentMaxHealth / maxHealth) : 0f;
+
         if (healthFillImage != null)
         {
-            healthFillImage.fillAmount = ratio;
+            healthFillImage.fillAmount = currentRatio;
+        }
+
+        if (healthMaxCapFillImage != null)
+        {
+            healthMaxCapFillImage.fillAmount = capRatio;
         }
 
         if (healthValueText != null)
         {
-            healthValueText.text = FormatGaugeText(currentHealth, maxHealth, ratio, healthTextFormat);
-        }
-    }
-
-    private void UpdateHungerBar(int charId, float currentHunger, float maxHunger)
-    {
-        if (ShouldIgnoreCharacterEvent(charId)) return;
-
-        float ratio = maxHunger > 0f ? Mathf.Clamp01(currentHunger / maxHunger) : 0f;
-        if (hungerFillImage != null)
-        {
-            hungerFillImage.fillAmount = ratio;
-        }
-
-        if (hungerPercentageText != null)
-        {
-            hungerPercentageText.text = FormatGaugeText(currentHunger, maxHunger, ratio, hungerTextFormat);
+            healthValueText.text = FormatGaugeText(currentHealth, currentMaxHealth, currentRatio, healthTextFormat);
         }
     }
 

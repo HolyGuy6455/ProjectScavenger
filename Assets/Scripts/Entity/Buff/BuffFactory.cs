@@ -12,8 +12,7 @@ public static class BuffFactory
             case BuffType.HealOverTime:
                 return new BuffHealOverTime(data);
             case BuffType.DamageOverTime:
-                // TODO: DamageOverTime 구현 (현재는 기본 Buff 반환)
-                return new Buff(data);
+                return new BuffDamageOverTime(data);
             case BuffType.CooldownSpeed:
                 return new BuffCooldownSpeed(data);
             case BuffType.ThirstReduction:

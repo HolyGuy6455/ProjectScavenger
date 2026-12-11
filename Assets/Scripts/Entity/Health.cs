@@ -15,8 +15,11 @@ public class Health : NetworkBehaviour, IDamageable
     // 네트워크 체력 동기화 변수 (서버만 쓰기 가능)
     public NetworkVariable<float> NetworkCurrentHealth = new NetworkVariable<float>(
         100f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+    public NetworkVariable<float> NetworkMaxHealth = new NetworkVariable<float>(
+        100f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
     private NetworkVariable<bool> clearProtected = new NetworkVariable<bool>(false);
+    private NetworkVariable<bool> _serverTimedInvincible = new NetworkVariable<bool>(false);
 
     private const float DefaultOwnerInvincibleTimeout = 8f;
     private const float MaxOwnerInvincibleTimeout = 15f;
@@ -35,6 +38,8 @@ public class Health : NetworkBehaviour, IDamageable
     private bool _manualInvincible;
     private bool _matchStartProtected;
     private float _serverOwnerInvincibleUntil;
+    private float _serverTimedInvincibleUntil;
+    private bool _localTimedInvincible;
 
     // 기존 코드 호환을 위한 프로퍼티
     public float CurrentHealth
@@ -45,13 +50,15 @@ public class Health : NetworkBehaviour, IDamageable
             if (IsServer) NetworkCurrentHealth.Value = value;
         }
     }
-    public float MaxHealth => maxHealth;
+    public float MaxHealth => IsSpawned ? NetworkMaxHealth.Value : maxHealth;
     public bool IsDead { get; private set; }
+    public bool IsTimedInvincible => IsSpawned ? _serverTimedInvincible.Value : _localTimedInvincible;
     public bool IsInvincible
     {
         get => _manualInvincible
             || _matchStartProtected
             || HasActiveInvincibilitySource()
+            || IsTimedInvincible
             || (IsServer && Time.unscaledTime < _serverOwnerInvincibleUntil);
         set => _manualInvincible = value;
     }
@@ -90,27 +97,60 @@ public class Health : NetworkBehaviour, IDamageable
         if (IsServer)
         {
             clearProtected.Value = false;
+            _serverTimedInvincible.Value = false;
+            _serverTimedInvincibleUntil = 0f;
+            NetworkMaxHealth.Value = maxHealth;
             ResetHealth();
         }
 
         // 체력 변경 시 UI 등 업데이트 트리거
-        NetworkCurrentHealth.OnValueChanged += (oldValue, newValue) =>
-        {
-            if (newValue > 0f) IsDead = false;
-            OnHealthChanged?.Invoke(newValue, maxHealth);
-            onHealthChangedUnityEvent?.Invoke(newValue, maxHealth);
-        };
+        NetworkCurrentHealth.OnValueChanged -= HandleNetworkCurrentHealthChanged;
+        NetworkCurrentHealth.OnValueChanged += HandleNetworkCurrentHealthChanged;
+        NetworkMaxHealth.OnValueChanged -= HandleNetworkMaxHealthChanged;
+        NetworkMaxHealth.OnValueChanged += HandleNetworkMaxHealthChanged;
         
         // 스폰 시점에 현재 체력 UI 동기화
-        OnHealthChanged?.Invoke(CurrentHealth, maxHealth);
-        onHealthChangedUnityEvent?.Invoke(CurrentHealth, maxHealth);
+        OnHealthChanged?.Invoke(CurrentHealth, MaxHealth);
+        onHealthChangedUnityEvent?.Invoke(CurrentHealth, MaxHealth);
+    }
+
+    private void HandleNetworkCurrentHealthChanged(float oldValue, float newValue)
+    {
+        if (newValue > 0f) IsDead = false;
+        OnHealthChanged?.Invoke(newValue, MaxHealth);
+        onHealthChangedUnityEvent?.Invoke(newValue, MaxHealth);
+    }
+
+    private void HandleNetworkMaxHealthChanged(float oldValue, float newValue)
+    {
+        OnHealthChanged?.Invoke(CurrentHealth, newValue);
+        onHealthChangedUnityEvent?.Invoke(CurrentHealth, newValue);
     }
 
     public override void OnNetworkDespawn()
     {
+        NetworkCurrentHealth.OnValueChanged -= HandleNetworkCurrentHealthChanged;
+        NetworkMaxHealth.OnValueChanged -= HandleNetworkMaxHealthChanged;
         _matchStartProtected = false;
         ClearInvincibilityState();
         base.OnNetworkDespawn();
+    }
+
+    private void Update()
+    {
+        if (_serverTimedInvincibleUntil <= 0f) return;
+        bool isOnline = IsSpawned && NetworkManager != null && NetworkManager.IsListening;
+        if (isOnline && !IsServer) return;
+
+        if (Time.time >= _serverTimedInvincibleUntil)
+        {
+            _serverTimedInvincibleUntil = 0f;
+            _localTimedInvincible = false;
+            if (isOnline)
+            {
+                _serverTimedInvincible.Value = false;
+            }
+        }
     }
 
     /// <summary>
@@ -225,6 +265,27 @@ public class Health : NetworkBehaviour, IDamageable
     }
 
     /// <summary>
+    /// 서버 주도 시간제 무적을 부여합니다. (예: 사망 후 캐릭터 교대 무적)
+    /// </summary>
+    public void GrantTimedInvincibility(float duration)
+    {
+        if (IsDead || duration <= 0f) return;
+        bool isOnline = IsSpawned && NetworkManager != null && NetworkManager.IsListening;
+        if (isOnline && !IsServer) return;
+
+        float clamped = Mathf.Clamp(duration, 0.1f, MaxOwnerInvincibleTimeout);
+        _serverTimedInvincibleUntil = Mathf.Max(_serverTimedInvincibleUntil, Time.time + clamped);
+        if (isOnline)
+        {
+            _serverTimedInvincible.Value = true;
+        }
+        else
+        {
+            _localTimedInvincible = true;
+        }
+    }
+
+    /// <summary>
     /// 서버가 원격 클라이언트의 궁극기 발동을 수락한 직후 왕복 지연 동안의 피격 공백을 방지하기 위한 유예 무적을 부여합니다.
     /// </summary>
     public void GrantServerInvincibilityWindow(float duration)
@@ -305,6 +366,12 @@ public class Health : NetworkBehaviour, IDamageable
         _invincibilitySources.Clear();
         _staleInvincibilitySources.Clear();
         _serverOwnerInvincibleUntil = 0f;
+        _serverTimedInvincibleUntil = 0f;
+        _localTimedInvincible = false;
+        if (IsServer && IsSpawned)
+        {
+            _serverTimedInvincible.Value = false;
+        }
     }
 
     [ClientRpc]
@@ -398,6 +465,7 @@ public class Health : NetworkBehaviour, IDamageable
         if (!IsServer) return;
         bool wasDead = IsDead;
         maxHealth = maxHp;
+        if (IsSpawned) NetworkMaxHealth.Value = maxHp;
         CurrentHealth = Mathf.Clamp(hp, 0f, maxHealth);
         if (CurrentHealth <= 0f && !wasDead && GetComponent<PlayerController>() != null)
             Die(new DamageInfo(0f, null, transform.position, Vector3.up));

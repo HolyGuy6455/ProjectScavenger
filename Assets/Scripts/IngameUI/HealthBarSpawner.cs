@@ -155,6 +155,10 @@ public class HealthBarSpawner : MonoBehaviour
         if (healthBarUI != null)
         {
             healthBarUI.Setup(targetHealth, targetTransform, worldOffset);
+            bool hideUnderOpaqueCeiling = !onlyShowForRemotePlayer && GetComponent<PlayerController>() == null;
+            bool isStaticTarget = GetComponent<ObstacleController>() != null
+                || (GetComponent<Rigidbody>() == null && GetComponent<UnityEngine.AI.NavMeshAgent>() == null);
+            healthBarUI.SetHideUnderOpaqueCeiling(hideUnderOpaqueCeiling, isStaticTarget);
             if (useCustomColor)
             {
                 healthBarUI.SetColor(barColor);

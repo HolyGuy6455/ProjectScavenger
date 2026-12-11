@@ -6,6 +6,10 @@ namespace Scavenger.Environment
     public class ObscurableCeiling : MonoBehaviour
     {
         private static readonly Dictionary<Material, Material> SharedTransparentMaterials = new Dictionary<Material, Material>();
+        private static readonly List<ObscurableCeiling> ActiveRoomCeilings = new List<ObscurableCeiling>();
+
+        public static bool HasActiveRoomCeilings => ActiveRoomCeilings.Count > 0;
+        public static int ActiveCeilingsVersion { get; private set; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ClearSharedMaterials()
@@ -15,9 +19,12 @@ namespace Scavenger.Environment
                 if (mat != null) Destroy(mat);
             }
             SharedTransparentMaterials.Clear();
+            ActiveRoomCeilings.Clear();
+            ActiveCeilingsVersion = 0;
         }
 
         private MeshRenderer meshRenderer;
+        private Collider _collider;
         private Material[] originalMaterials;
         private Material[] transparentMaterials;
         private MaterialPropertyBlock propertyBlock;
@@ -29,9 +36,13 @@ namespace Scavenger.Environment
         public float targetAlpha = 0.0f;
         [SerializeField] public bool useWideOcclusionCheck = false;
 
+        public float CurrentAlpha => currentAlpha;
+        public bool IsOpaqueForUI => currentAlpha >= 0.5f;
+
         private void Awake()
         {
             meshRenderer = GetComponent<MeshRenderer>();
+            _collider = GetComponent<Collider>();
             propertyBlock = new MaterialPropertyBlock();
             if (meshRenderer == null) return;
 
@@ -67,6 +78,89 @@ namespace Scavenger.Environment
 
             SharedTransparentMaterials[src] = mat;
             return mat;
+        }
+
+        private void OnEnable()
+        {
+            if (_collider == null) _collider = GetComponent<Collider>();
+            if (!useWideOcclusionCheck && _collider != null && !ActiveRoomCeilings.Contains(this))
+            {
+                ActiveRoomCeilings.Add(this);
+                ActiveCeilingsVersion++;
+            }
+        }
+
+        private void OnDisable()
+        {
+            if (ActiveRoomCeilings.Remove(this))
+            {
+                ActiveCeilingsVersion++;
+            }
+        }
+
+        public static ObscurableCeiling FindCoveringCeiling(
+            Vector3 worldPos,
+            Transform ignoredRoot = null,
+            ObscurableCeiling preferred = null,
+            float maxHeight = 10f)
+        {
+            if (ActiveRoomCeilings.Count == 0) return null;
+
+            Ray upRay = new Ray(new Vector3(worldPos.x, worldPos.y + 0.5f, worldPos.z), Vector3.up);
+
+            if (preferred != null
+                && preferred.isActiveAndEnabled
+                && !preferred.useWideOcclusionCheck
+                && (ignoredRoot == null || !preferred.transform.IsChildOf(ignoredRoot))
+                && preferred.RaycastFromBelow(upRay, maxHeight, out _))
+            {
+                return preferred;
+            }
+
+            ObscurableCeiling bestCeiling = null;
+            float bestDist = float.PositiveInfinity;
+            for (int i = 0; i < ActiveRoomCeilings.Count; i++)
+            {
+                ObscurableCeiling c = ActiveRoomCeilings[i];
+                if (c == null || !c.isActiveAndEnabled || c.useWideOcclusionCheck || ReferenceEquals(c, preferred))
+                {
+                    continue;
+                }
+                if (ignoredRoot != null && c.transform.IsChildOf(ignoredRoot))
+                {
+                    continue;
+                }
+                if (c.RaycastFromBelow(upRay, maxHeight, out float hitDist) && hitDist < bestDist)
+                {
+                    bestDist = hitDist;
+                    bestCeiling = c;
+                }
+            }
+
+            return bestCeiling;
+        }
+
+        private bool RaycastFromBelow(Ray upRay, float maxHeight, out float hitDist)
+        {
+            hitDist = float.PositiveInfinity;
+            if (_collider == null) _collider = GetComponent<Collider>();
+            if (_collider == null || !_collider.enabled) return false;
+
+            Bounds b = _collider.bounds;
+            Vector3 origin = upRay.origin;
+            if (origin.x < b.min.x || origin.x > b.max.x
+                || origin.z < b.min.z || origin.z > b.max.z
+                || b.max.y < origin.y || b.min.y > origin.y + maxHeight)
+            {
+                return false;
+            }
+
+            if (_collider.Raycast(upRay, out RaycastHit hit, maxHeight))
+            {
+                hitDist = hit.distance;
+                return true;
+            }
+            return false;
         }
 
         public void SetObscured(bool state)

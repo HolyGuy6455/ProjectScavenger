@@ -3,6 +3,7 @@ using UnityEngine.UI;
 using TMPro;
 using UnityEngine.EventSystems;
 using System.Collections.Generic;
+using UnityFigmaBridge.Runtime.UI;
 
 public class InventorySlot : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler
 {
@@ -11,14 +12,19 @@ public class InventorySlot : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
     [SerializeField] private GameObject quantityParentObj;
     [SerializeField] private Button slotButton;
     [SerializeField] private KeyPromptBadge hotkeyBadge;
+    [SerializeField] private FigmaImage rarityFrame;
+    [SerializeField] private GameObject selectionHighlight;
     // [SerializeField] private Animator animator;
     // [SerializeField] private Image bgImage;
+
+    private FigmaFrameVisualBackup _rarityFrameBackup;
 
     public int SlotIndex { get; private set; }
 
     private void Awake()
     {
         if (hotkeyBadge == null) hotkeyBadge = GetComponentInChildren<KeyPromptBadge>(true);
+        EnsureRarityFrame();
 
         // 컴포넌트 누락 여부 검사
         if (iconImage == null || quantityText == null || slotButton == null)
@@ -26,6 +32,25 @@ public class InventorySlot : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
             Debug.LogWarning($"[InventorySlot] {gameObject.name}의 Inspector에 할당되지 않은 컴포넌트가 있습니다!");
         }
         
+    }
+
+    private void EnsureRarityFrame()
+    {
+        if (rarityFrame == null)
+        {
+            Transform bg = transform.Find("slot-bg");
+            if (bg != null)
+            {
+                rarityFrame = bg.GetComponent<FigmaImage>();
+            }
+        }
+        _rarityFrameBackup.CaptureIfNeeded(rarityFrame);
+    }
+
+    private void ApplyRarityVisual(ItemRarity? rarity)
+    {
+        EnsureRarityFrame();
+        ItemRarityPalette.ApplyToFigmaFrame(rarityFrame, ref _rarityFrameBackup, rarity);
     }
 
     public void Setup(int index)
@@ -40,10 +65,9 @@ public class InventorySlot : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
 
     private void OnSlotClicked()
     {
-        Debug.Log($"Inventory Slot {SlotIndex} clicked!");
         if (PlayerInventory.Instance != null)
         {
-            PlayerInventory.Instance.UseItem(SlotIndex);
+            PlayerInventory.Instance.SelectSlot(SlotIndex);
         }
     }
 
@@ -65,11 +89,13 @@ public class InventorySlot : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
                 quantityParentObj.SetActive(false);
             }
             SetSelected(false);
+            ApplyRarityVisual(null);
             hotkeyBadge?.SetContextVisible(false);
             return;
         }
 
         hotkeyBadge?.SetContextVisible(true);
+        ApplyRarityVisual(item.Data != null ? item.Data.Rarity : (ItemRarity?)null);
 
         if (iconImage != null)
         {
@@ -87,10 +113,10 @@ public class InventorySlot : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
 
     private void SetSelected(bool isSelected)
     {
-        // if (animator != null)
-        // {
-        //     animator.SetBool("IsSelected", isSelected);
-        // }
+        if (selectionHighlight != null)
+        {
+            selectionHighlight.SetActive(isSelected);
+        }
     }
 
     public void SetHighlight(bool isHighlighted)

@@ -6,7 +6,9 @@ public class InventoryUI : MonoBehaviour
 {
     [SerializeField] private List<InventorySlot> slots = new List<InventorySlot>();
     [SerializeField] private TMP_Text slotCountText;
+    [SerializeField] private InventoryItemDetailPanel detailPanel;
     private PlayerInventory _boundInventory;
+    private PlayerItemUseController _boundItemUse;
 
     private void Start()
     {
@@ -24,28 +26,53 @@ public class InventoryUI : MonoBehaviour
 
     private void OnDestroy()
     {
+        UnbindInventory();
+    }
+
+    private void UnbindInventory()
+    {
         if (_boundInventory != null)
         {
             _boundInventory.OnInventoryChanged -= RefreshUI;
+            _boundInventory.OnSlotSelected -= HandleSlotSelected;
             _boundInventory = null;
+        }
+
+        if (_boundItemUse != null)
+        {
+            _boundItemUse.OnItemUseStateChanged -= HandleItemUseStateChanged;
+            _boundItemUse = null;
         }
     }
 
     private void BindInventory(PlayerInventory newInventory)
     {
-        if (_boundInventory != null)
-        {
-            _boundInventory.OnInventoryChanged -= RefreshUI;
-        }
+        UnbindInventory();
 
         _boundInventory = newInventory;
 
         if (_boundInventory != null)
         {
             _boundInventory.OnInventoryChanged += RefreshUI;
+            _boundInventory.OnSlotSelected += HandleSlotSelected;
+            _boundItemUse = _boundInventory.GetComponent<PlayerItemUseController>();
+            if (_boundItemUse != null)
+            {
+                _boundItemUse.OnItemUseStateChanged += HandleItemUseStateChanged;
+            }
         }
 
         RefreshUI();
+    }
+
+    private void HandleSlotSelected(int _)
+    {
+        RefreshDetailPanel();
+    }
+
+    private void HandleItemUseStateChanged(bool _)
+    {
+        RefreshDetailPanel();
     }
 
     private void InitializeSlots()
@@ -74,6 +101,7 @@ public class InventoryUI : MonoBehaviour
             {
                 slotCountText.text = $"0 / {PlayerInventory.MaxSlots}";
             }
+            detailPanel?.Hide();
             return;
         }
 
@@ -104,5 +132,36 @@ public class InventoryUI : MonoBehaviour
         {
             slotCountText.text = $"{usedCount} / {PlayerInventory.MaxSlots}";
         }
+
+        RefreshDetailPanel();
+    }
+
+    private void RefreshDetailPanel()
+    {
+        if (detailPanel == null) return;
+
+        if (_boundInventory == null || _boundInventory.Items == null)
+        {
+            detailPanel.Hide();
+            return;
+        }
+
+        int selectedIndex = _boundInventory.SelectedSlotIndex;
+        if (selectedIndex < 0 || selectedIndex >= _boundInventory.Items.Length)
+        {
+            detailPanel.Hide();
+            return;
+        }
+
+        InventoryItem selectedItem = _boundInventory.Items[selectedIndex];
+        if (selectedItem == null || selectedItem.IsEmpty || selectedItem.Data == null)
+        {
+            detailPanel.Hide();
+            return;
+        }
+
+        bool canUse = selectedItem.Data.HasInGameUsage();
+        bool isBusy = _boundItemUse != null && _boundItemUse.IsUsingItem;
+        detailPanel.Show(selectedItem, selectedIndex, canUse, isBusy);
     }
 }

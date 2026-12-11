@@ -11,7 +11,21 @@ public class MenuTabButton : MonoBehaviour
     [Tooltip("버튼이 선택되었을 때 켜질 하이라이트/배경 이미지")]
     [SerializeField] private GameObject highlightImage;
 
+    [Tooltip("개발/에디터 빌드에서만 표시할 탭인지 여부")]
+    [SerializeField] private bool developmentBuildOnly;
+
     [SerializeField] private Button _button;
+
+    public bool IsDevelopmentBuildOnly => developmentBuildOnly;
+
+    public void SetHidden(bool hidden)
+    {
+        gameObject.SetActive(!hidden);
+        if (hidden && targetPanel != null)
+        {
+            targetPanel.SetActive(false);
+        }
+    }
 
     /// <summary>
     /// MenuTabController에서 이 버튼을 초기화할 때 호출합니다.

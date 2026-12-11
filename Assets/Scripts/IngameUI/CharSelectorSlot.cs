@@ -10,12 +10,14 @@ public class CharSelectorSlot : MonoBehaviour
     [SerializeField] private PartyCharacterHealthBar healthBar;
     [SerializeField] private List<BuffSlotIconUI> buffIcons = new List<BuffSlotIconUI>();
     [SerializeField] private KeyPromptBadge hotkeyBadge;
+    [SerializeField] private CanvasGroup reviveHighlightGroup;
 
     private CharData _charData;
     private int _slotIndex = -1;
     private readonly List<Buff> _displayBuffBuffer = new List<Buff>(BuffController.MaxDisplayedBuffs);
 
     public int SlotIndex => _slotIndex;
+    public int CharId => _charData != null ? _charData.id : 0;
     public event Action<CharData> OnSlotClickedEvent;
 
     private void Awake()
@@ -54,6 +56,20 @@ public class CharSelectorSlot : MonoBehaviour
         }
 
         ClearBuffIcons();
+        SetReviveHighlight(false, 0f);
+    }
+
+    public void SetReviveHighlight(bool active, float alpha)
+    {
+        if (reviveHighlightGroup == null) return;
+        if (reviveHighlightGroup.gameObject.activeSelf != active)
+        {
+            reviveHighlightGroup.gameObject.SetActive(active);
+        }
+        if (active)
+        {
+            reviveHighlightGroup.alpha = alpha;
+        }
     }
 
     public void RefreshBuffIcons(BuffController buffController)

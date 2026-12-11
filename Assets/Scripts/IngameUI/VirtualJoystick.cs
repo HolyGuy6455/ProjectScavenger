@@ -269,9 +269,12 @@ public class VirtualJoystick : MonoBehaviour, IDragHandler, IPointerDownHandler,
         // 이 조이스틱을 조작하던 손가락이 아니면 무시합니다.
         if (eventData.pointerId != _activePointerId) return;
 
-        // 입력을 지우기 전에 실제 손 떼기만 투척 확정으로 전달합니다.
+        // 입력을 지우기 전에 실제 손 떼기만 투척 확정 및 조준 해제로 전달합니다.
         if (joystickType == JoystickType.Rotation && playerController != null)
+        {
             playerController.GetComponent<SkillAimController>()?.OnAimPointerUp(_inputVector);
+            playerController.NotifyAimPointerUp(_inputVector);
+        }
 
         // 추적 초기화
         _activePointerId = int.MinValue;

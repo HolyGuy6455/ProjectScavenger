@@ -13,6 +13,11 @@ public interface IItemUsage
     bool UseImmediately { get; }
 
     /// <summary>
+    /// 아이템 효과를 실행할 수 있는 사전 조건(체력/목마름 여유 등)을 만족하는지 확인합니다.
+    /// </summary>
+    bool CanExecute(InventoryItem item, GameObject target);
+
+    /// <summary>
     /// 아이템 효과를 실행합니다.
     /// </summary>
     /// <param name="item">사용할 아이템 인스턴스</param>

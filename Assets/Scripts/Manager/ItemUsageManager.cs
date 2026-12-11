@@ -28,6 +28,26 @@ public class ItemUsageManager : MonoBehaviour
         effectDictionary.Add(1, new DrinkUsage());
         effectDictionary.Add(2, new FoodUsage());
         effectDictionary.Add(3, new BuffUsage());
+        effectDictionary.Add(4, new RemoveBuffUsage());
+    }
+
+    /// <summary>
+    /// 아이템의 func 목록 중 하나라도 실행 가능한지 사전 확인합니다.
+    /// </summary>
+    public bool CanExecuteItemUsage(InventoryItem item, GameObject target)
+    {
+        if (item == null || item.IsEmpty || item.Data.func == null) return false;
+
+        foreach (int func in item.Data.func)
+        {
+            if (func == 0) continue;
+            if (effectDictionary.TryGetValue(func, out IItemUsage effect) && effect.CanExecute(item, target))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

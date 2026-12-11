@@ -144,6 +144,21 @@ public class CharSelectorUI : MonoBehaviour
         }
     }
 
+    public void SetManualReviveHighlight(bool active, float pulseAlpha)
+    {
+        var player = PlayerController.LocalInstance;
+        for (int i = 0; i < slots.Count; i++)
+        {
+            var slot = slots[i];
+            if (slot == null) continue;
+            bool show = active
+                && player != null
+                && slot.CharId > 0
+                && player.IsCharacterAlive(slot.CharId);
+            slot.SetReviveHighlight(show, show ? Mathf.Lerp(0.35f, 1f, pulseAlpha) : 0f);
+        }
+    }
+
     private void HandleCharacterSelected(CharData charData)
     {
         Debug.Log($"[CharSelectorUI] 캐릭터가 선택되었습니다: {charData.name}");

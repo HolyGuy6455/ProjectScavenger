@@ -4,44 +4,20 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
-using Unity.Netcode;
 
-public class FieldItem : NetworkBehaviour
+public class FieldItem : MonoBehaviour
 {
-    public struct SpawnArcState : INetworkSerializable, System.IEquatable<SpawnArcState>
+    public struct SpawnArcState
     {
         public bool HasArc;
         public Vector3 StartPosition;
         public Vector3 TargetPosition;
-        public double LaunchServerTime;
         public float Duration;
         public float PeakHeight;
-
-        public void NetworkSerialize<T>(BufferSerializer<T> serializer) where T : IReaderWriter
-        {
-            serializer.SerializeValue(ref HasArc);
-            serializer.SerializeValue(ref StartPosition);
-            serializer.SerializeValue(ref TargetPosition);
-            serializer.SerializeValue(ref LaunchServerTime);
-            serializer.SerializeValue(ref Duration);
-            serializer.SerializeValue(ref PeakHeight);
-        }
-
-        public bool Equals(SpawnArcState other)
-        {
-            return HasArc == other.HasArc
-                && StartPosition.Equals(other.StartPosition)
-                && TargetPosition.Equals(other.TargetPosition)
-                && LaunchServerTime.Equals(other.LaunchServerTime)
-                && Duration.Equals(other.Duration)
-                && PeakHeight.Equals(other.PeakHeight);
-        }
     }
 
-    [Header("Item Info")]
-    public NetworkVariable<int> itemId = new NetworkVariable<int>(0);
-    public NetworkVariable<int> quantity = new NetworkVariable<int>(1);
-    public NetworkVariable<SpawnArcState> spawnArc = new NetworkVariable<SpawnArcState>();
+    public int ItemId { get; private set; }
+    public int Quantity { get; private set; }
 
     private static FieldItem _activeDraggedItem;
     private static int _lastPointerEvalFrame = -1;
@@ -64,9 +40,6 @@ public class FieldItem : NetworkBehaviour
     private bool _isDragging = false;
     private bool _usingTouch = false;
     private int _activeTouchId = 0;
-    private bool _pickupPending = false;
-    private float _pickupPendingUntil = 0f;
-    public bool IsPickupPending => _pickupPending && Time.unscaledTime < _pickupPendingUntil;
     
     // 짧은 탭(클릭) 판정을 위한 변수
     private float _pressTime;
@@ -78,61 +51,32 @@ public class FieldItem : NetworkBehaviour
     private InventorySlot _currentlyHoveredSlot;
     
     private SpriteRenderer _spriteRenderer;
+    private FieldItemRarityVisual _rarityVisual;
     private bool _isPlayingSpawnArc;
     private SpawnArcState _activeArc;
-    private bool _arcUsesLocalTime;
     private float _localArcStartTime;
     private bool _hasTargetLandingPosition;
     private Vector3 _targetLandingPosition;
-    private bool _deferServerArcUntilStarted;
 
     private void Awake()
     {
+        _spriteRenderer = GetComponentInChildren<SpriteRenderer>();
+        _rarityVisual = GetComponent<FieldItemRarityVisual>();
+        if (_rarityVisual == null)
+        {
+            _rarityVisual = GetComponentInChildren<FieldItemRarityVisual>(true);
+        }
+
         foreach (var col in GetComponentsInChildren<Collider>(true))
         {
             col.isTrigger = true;
         }
     }
 
-    public override void OnNetworkSpawn()
-    {
-        _pickupPending = false;
-        _pickupPendingUntil = 0f;
-        _spriteRenderer = GetComponentInChildren<SpriteRenderer>();
-        UpdateSprite();
-        
-        // 아이템 ID/수량/스폰 아크 변경 시 클라이언트 상태 갱신
-        itemId.OnValueChanged += OnItemIdChanged;
-        quantity.OnValueChanged += OnQuantityChanged;
-        spawnArc.OnValueChanged += OnSpawnArcChanged;
-
-        if (!(IsServer && _deferServerArcUntilStarted))
-        {
-            ApplySpawnArcState(spawnArc.Value, false);
-        }
-    }
-
-    public override void OnNetworkDespawn()
+    private void OnDestroy()
     {
         CancelDrag(false);
-        itemId.OnValueChanged -= OnItemIdChanged;
-        quantity.OnValueChanged -= OnQuantityChanged;
-        spawnArc.OnValueChanged -= OnSpawnArcChanged;
-        _pickupPending = false;
-        _pickupPendingUntil = 0f;
-        _isPlayingSpawnArc = false;
-        _deferServerArcUntilStarted = false;
-        _hasTargetLandingPosition = false;
-        base.OnNetworkDespawn();
-    }
-
-    public override void OnNetworkObjectParentChanged(NetworkObject parentNetworkObject)
-    {
-        base.OnNetworkObjectParentChanged(parentNetworkObject);
-        if (_isPlayingSpawnArc)
-        {
-            UpdateSpawnArc();
-        }
+        ApplyRarityVisual(null);
     }
 
     private void OnDisable()
@@ -148,76 +92,38 @@ public class FieldItem : NetworkBehaviour
         }
     }
 
-    private void OnItemIdChanged(int oldValue, int newValue)
+    public void Initialize(int newId, int newQuantity, SpawnArcState arcState = default)
     {
-        UpdateSprite();
-    }
+        ItemId = newId;
+        Quantity = newQuantity;
 
-    private void OnQuantityChanged(int oldValue, int newValue)
-    {
-        _pickupPending = false;
-        _pickupPendingUntil = 0f;
-    }
-
-    private void OnSpawnArcChanged(SpawnArcState previousValue, SpawnArcState newValue)
-    {
-        if (!(IsServer && _deferServerArcUntilStarted))
+        if (_spriteRenderer == null)
         {
-            ApplySpawnArcState(newValue, false);
+            _spriteRenderer = GetComponentInChildren<SpriteRenderer>();
         }
-    }
 
-    public void Setup(int newId, int newQuantity)
-    {
-        if (NetworkManager.Singleton == null || !NetworkManager.Singleton.IsServer) return; // 호스트(서버)만 값을 세팅할 수 있음
-        itemId.Value = newId;
-        quantity.Value = newQuantity;
-    }
-
-    public void PrepareServerSpawn(int newId, int newQuantity, SpawnArcState arcState)
-    {
-        if (NetworkManager.Singleton == null || !NetworkManager.Singleton.IsServer) return;
-        _deferServerArcUntilStarted = true;
-        itemId.Value = newId;
-        quantity.Value = newQuantity;
-        spawnArc.Value = arcState;
-        _hasTargetLandingPosition = arcState.HasArc;
-        _targetLandingPosition = arcState.TargetPosition;
-    }
-
-    public void BeginServerSpawnArc()
-    {
-        _deferServerArcUntilStarted = false;
-        ApplySpawnArcState(spawnArc.Value, false);
-    }
-
-    public void SetupOffline(int newId, int newQuantity, SpawnArcState arcState)
-    {
-        if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening) return;
-        itemId.Value = newId;
-        quantity.Value = newQuantity;
         UpdateSprite();
-        ApplySpawnArcState(arcState, true);
+        ApplySpawnArcState(arcState);
+        UpdateRarityVisualVisibility();
     }
 
-    private void ApplySpawnArcState(SpawnArcState state, bool useLocalTime)
+    private void ApplySpawnArcState(SpawnArcState state)
     {
         if (!state.HasArc || state.Duration <= 0.001f)
         {
             _isPlayingSpawnArc = false;
+            _hasTargetLandingPosition = false;
+            UpdateRarityVisualVisibility();
             return;
         }
 
         _activeArc = state;
-        _arcUsesLocalTime = useLocalTime;
         _hasTargetLandingPosition = true;
         _targetLandingPosition = state.TargetPosition;
-        if (useLocalTime)
-        {
-            _localArcStartTime = Time.time;
-        }
+        _localArcStartTime = Time.time;
 
         _isPlayingSpawnArc = true;
+        UpdateRarityVisualVisibility();
         UpdateSpawnArc();
     }
 
@@ -230,23 +136,14 @@ public class FieldItem : NetworkBehaviour
             return;
         }
 
-        float elapsed;
-        if (_arcUsesLocalTime || NetworkManager.Singleton == null || !NetworkManager.Singleton.IsListening)
-        {
-            elapsed = Time.time - _localArcStartTime;
-        }
-        else
-        {
-            elapsed = (float)(NetworkManager.Singleton.ServerTime.Time - _activeArc.LaunchServerTime);
-        }
-
-        if (elapsed < 0f) elapsed = 0f;
+        float elapsed = Mathf.Max(0f, Time.time - _localArcStartTime);
 
         float progress = elapsed / Mathf.Max(0.001f, _activeArc.Duration);
         if (progress >= 1f)
         {
             transform.position = _activeArc.TargetPosition;
             _isPlayingSpawnArc = false;
+            UpdateRarityVisualVisibility();
             return;
         }
 
@@ -275,12 +172,43 @@ public class FieldItem : NetworkBehaviour
         return bouncePos;
     }
 
+    private void ApplyRarityVisual(ItemRarity? rarity)
+    {
+        if (_rarityVisual == null)
+        {
+            _rarityVisual = GetComponent<FieldItemRarityVisual>();
+            if (_rarityVisual == null)
+            {
+                _rarityVisual = GetComponentInChildren<FieldItemRarityVisual>(true);
+            }
+        }
+        _rarityVisual?.ApplyRarity(rarity);
+    }
+
+    private void UpdateRarityVisualVisibility()
+    {
+        if (_rarityVisual == null) return;
+        _rarityVisual.SetSuppressed(_isDragging || _isPlayingSpawnArc);
+    }
+
     private void UpdateSprite()
     {
-        if (itemId.Value <= 0) return;
+        if (ItemId <= 0 || DataManager.Instance == null)
+        {
+            ApplyRarityVisual(null);
+            return;
+        }
 
-        ItemData data = DataManager.Instance.GetData<ItemData>("Item", itemId.Value);
-        if (data != null && !string.IsNullOrEmpty(data.uiResource))
+        ItemData data = DataManager.Instance.GetData<ItemData>("Item", ItemId);
+        if (data == null)
+        {
+            ApplyRarityVisual(null);
+            return;
+        }
+
+        ApplyRarityVisual(data.Rarity);
+
+        if (!string.IsNullOrEmpty(data.uiResource))
         {
             Sprite loadedSprite = SpriteManager.Instance.LoadSprite(data.uiResource);
             
@@ -301,74 +229,26 @@ public class FieldItem : NetworkBehaviour
         PlayerInventory inventory = PlayerInventory.Instance;
         if (inventory == null) return false;
 
-        if (_pickupPending && Time.unscaledTime >= _pickupPendingUntil)
-        {
-            _pickupPending = false;
-        }
-        if (_pickupPending) return false;
+        if (ItemId <= 0 || Quantity <= 0) return false;
 
-        int currentItemId = itemId.Value;
-        int currentQuantity = quantity.Value;
-        if (currentItemId <= 0 || currentQuantity <= 0) return false;
-
-        int addable = inventory.GetAddableQuantity(currentItemId, currentQuantity);
+        int addable = inventory.GetAddableQuantity(ItemId, Quantity);
         if (addable <= 0)
         {
             Debug.Log("[FieldItem] 인벤토리가 가득 차 아이템을 주울 수 없습니다.");
             return false;
         }
 
-        // 오프라인(비네트워크) 테스트 환경 폴백
-        if (NetworkManager.Singleton == null || !NetworkManager.Singleton.IsListening || !IsSpawned)
-        {
-            int added = inventory.TryAddItem(currentItemId, addable, targetSlotIndex);
-            if (added <= 0) return false;
-            SoundManager.Play(SoundKey.ItemPickup);
-            if (added >= currentQuantity)
-            {
-                Destroy(gameObject);
-            }
-            return true;
-        }
+        int added = inventory.TryAddItem(ItemId, addable, targetSlotIndex);
+        if (added <= 0) return false;
 
-        _pickupPending = true;
-        _pickupPendingUntil = Time.unscaledTime + 1.0f;
-        RequestPickupServerRpc(addable, targetSlotIndex);
+        SoundManager.Play(SoundKey.ItemPickup);
+        Quantity -= added;
+        if (Quantity <= 0)
+        {
+            CancelDrag(false);
+            Destroy(gameObject);
+        }
         return true;
-    }
-
-    [ServerRpc(RequireOwnership = false)]
-    private void RequestPickupServerRpc(int requestedQuantity, int targetSlotIndex, ServerRpcParams rpcParams = default)
-    {
-        if (requestedQuantity <= 0 || NetworkObject == null || !NetworkObject.IsSpawned) return;
-        if (itemId.Value <= 0 || quantity.Value <= 0) return;
-
-        ulong senderClientId = rpcParams.Receive.SenderClientId;
-        if (NetworkManager.Singleton == null
-            || !NetworkManager.Singleton.ConnectedClients.TryGetValue(senderClientId, out var senderClient)
-            || senderClient.PlayerObject == null)
-        {
-            return;
-        }
-
-        PlayerInventory playerInventory = senderClient.PlayerObject.GetComponent<PlayerInventory>();
-        if (playerInventory == null) return;
-
-        int grantedItemId = itemId.Value;
-        int grantedAmount = Mathf.Min(requestedQuantity, quantity.Value);
-        int remaining = quantity.Value - grantedAmount;
-        quantity.Value = remaining;
-
-        var targetRpcParams = new ClientRpcParams
-        {
-            Send = new ClientRpcSendParams { TargetClientIds = new[] { senderClientId } }
-        };
-        playerInventory.GrantPickupClientRpc(grantedItemId, grantedAmount, targetSlotIndex, targetRpcParams);
-
-        if (remaining <= 0)
-        {
-            NetworkObject.Despawn(true);
-        }
     }
 
     private void Update()
@@ -461,7 +341,7 @@ public class FieldItem : NetworkBehaviour
         {
             RaycastHit hit = _raycastHits[i];
             FieldItem candidate = hit.collider != null ? hit.collider.GetComponentInParent<FieldItem>() : null;
-            if (candidate == null || !candidate.isActiveAndEnabled || candidate.IsPickupPending) continue;
+            if (candidate == null || !candidate.isActiveAndEnabled || candidate.ItemId <= 0 || candidate.Quantity <= 0) continue;
 
             Vector3 projected = mainCam.WorldToScreenPoint(candidate.transform.position);
             if (projected.z <= 0f) continue;
@@ -546,6 +426,7 @@ public class FieldItem : NetworkBehaviour
         _isPlayingSpawnArc = false;
         _activeDraggedItem = this;
         _isDragging = true;
+        UpdateRarityVisualVisibility();
         _usingTouch = usingTouch;
         _activeTouchId = touchId;
         _dragStartPosition = _hasTargetLandingPosition ? _targetLandingPosition : transform.position;
@@ -709,6 +590,8 @@ public class FieldItem : NetworkBehaviour
         {
             _activeDraggedItem = null;
         }
+
+        UpdateRarityVisualVisibility();
     }
 
     private void UpdateHoverEffect(Vector2 screenPos)

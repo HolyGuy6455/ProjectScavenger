@@ -197,26 +197,65 @@ public class PlayerInventory : NetworkBehaviour
         Items[toIndex] = source;
 
         // 장착된 슬롯의 위치가 바뀌면 SelectedSlotIndex도 따라갑니다.
+        int previousSelected = SelectedSlotIndex;
         if (SelectedSlotIndex == fromIndex) SelectedSlotIndex = toIndex;
         else if (SelectedSlotIndex == toIndex) SelectedSlotIndex = fromIndex;
 
+        if (SelectedSlotIndex != previousSelected)
+        {
+            OnSlotSelected?.Invoke(SelectedSlotIndex);
+        }
+        OnInventoryChanged?.Invoke();
+    }
+
+    public void SelectSlot(int index)
+    {
+        int nextSelection;
+        if (index < 0 || index >= MaxSlots || Items[index] == null || Items[index].IsEmpty || SelectedSlotIndex == index)
+        {
+            nextSelection = -1;
+        }
+        else
+        {
+            nextSelection = index;
+        }
+
+        if (SelectedSlotIndex == nextSelection) return;
+        SelectedSlotIndex = nextSelection;
+        OnSlotSelected?.Invoke(SelectedSlotIndex);
         OnInventoryChanged?.Invoke();
     }
 
     /// <summary>
-    /// 지정된 인덱스의 아이템을 사용합니다.
+    /// 지정된 인덱스의 아이템을 사용합니다. 애니메이션 컨트롤러가 있으면 모션 재생 후 효과를 적용합니다.
     /// </summary>
     public void UseItem(int index)
     {
-        if (index < 0 || index >= MaxSlots) return;
+        PlayerItemUseController itemUseController = GetComponent<PlayerItemUseController>();
+        if (itemUseController != null)
+        {
+            itemUseController.TryBeginUseSlot(index);
+            return;
+        }
+
+        CommitUseItem(index);
+    }
+
+    /// <summary>
+    /// 실제 아이템 효과를 발동하고 수량을 차감합니다.
+    /// </summary>
+    public bool CommitUseItem(int index, int expectedItemId = -1)
+    {
+        if (index < 0 || index >= MaxSlots) return false;
 
         InventoryItem item = Items[index];
-        if (item == null || item.IsEmpty) return;
+        if (item == null || item.IsEmpty || item.Data == null) return false;
+        if (expectedItemId > 0 && item.Data.id != expectedItemId) return false;
 
         if (ItemUsageManager.Instance == null)
         {
             Debug.LogError("[PlayerInventory] ItemUsageManager is missing in the scene!");
-            return;
+            return false;
         }
 
         bool anySuccess = false;
@@ -239,7 +278,6 @@ public class PlayerInventory : NetworkBehaviour
 
                 if (usage.UseImmediately)
                 {
-                    // 즉시 사용 (예: 감자)
                     bool success = usage.Execute(item, gameObject);
                     if (success)
                     {
@@ -247,51 +285,45 @@ public class PlayerInventory : NetworkBehaviour
                         if (usage.IsConsumable) anyConsumable = true;
                     }
                 }
-                else
-                {
-                    /*
-                    // 선택/장착 (예: 탄창)
-                    if (SelectedSlotIndex == index)
-                    {
-                        // 이미 선택된 슬롯을 클릭하면 장착 해제
-                        SelectedSlotIndex = -1;
-                        Shooter shooter = GetComponent<Shooter>();
-                        if (shooter != null) shooter.UnequipMagazine();
-                        Debug.Log("탄창 장착이 해제되었습니다.");
-                    }
-                    else
-                    {
-                        // 새 슬롯 장착
-                        SelectedSlotIndex = index;
-                        usage.Execute(item, gameObject);
-                    }
-
-                    OnSlotSelected?.Invoke(SelectedSlotIndex);
-                    OnInventoryChanged?.Invoke();
-                    */
-                }
             }
         }
 
-        if (!hasUsages)
+        if (!hasUsages || !anySuccess)
         {
-            return;
+            return false;
         }
 
-        if (anySuccess)
-        {
-            item.Quantity--;
+        item.Quantity--;
 
-            if (item.Quantity <= 0 && anyConsumable)
+        bool selectionChanged = false;
+        if (item.Quantity <= 0 && anyConsumable)
+        {
+            Items[index] = null;
+            if (SelectedSlotIndex == index)
             {
-                Items[index] = null;
+                SelectedSlotIndex = -1;
+                selectionChanged = true;
             }
-
-            if (!IsSpawned || IsOwner)
-                SoundManager.Play(SoundKey.UseItem);
-
-            OnInventoryChanged?.Invoke();
         }
+
+        if (!IsSpawned || IsOwner)
+        {
+            SoundKey consumeKey = item.Data.UseAnim switch
+            {
+                ItemUseAnimType.Eat => SoundKey.UseFood,
+                ItemUseAnimType.Drink => SoundKey.UseDrink,
+                ItemUseAnimType.Bandage => SoundKey.FirstAid,
+                _ => SoundKey.UseItem
+            };
+            SoundManager.Play(consumeKey);
+        }
+
+        if (selectionChanged)
+        {
+            OnSlotSelected?.Invoke(SelectedSlotIndex);
+        }
+        OnInventoryChanged?.Invoke();
+        return true;
     }
 
     /// <summary>
@@ -345,7 +377,11 @@ public class PlayerInventory : NetworkBehaviour
 
         // 슬롯 비우기
         Items[index] = null;
-        if (SelectedSlotIndex == index) SelectedSlotIndex = -1;
+        if (SelectedSlotIndex == index)
+        {
+            SelectedSlotIndex = -1;
+            OnSlotSelected?.Invoke(SelectedSlotIndex);
+        }
 
         OnInventoryChanged?.Invoke();
     }
@@ -453,22 +489,6 @@ public class PlayerInventory : NetworkBehaviour
 
         OnInventoryChanged?.Invoke();
         return true;
-    }
-
-    [ClientRpc]
-    public void GrantPickupClientRpc(int itemId, int grantedQuantity, int targetSlotIndex, ClientRpcParams clientRpcParams = default)
-    {
-        if (!IsOwner || grantedQuantity <= 0) return;
-
-        int added = TryAddItem(itemId, grantedQuantity, targetSlotIndex);
-        if (added > 0)
-            SoundManager.Play(SoundKey.ItemPickup);
-
-        int overflow = grantedQuantity - added;
-        if (overflow > 0 && ItemInstanceManager.Instance != null)
-        {
-            ItemInstanceManager.Instance.SpawnFieldItem(itemId, overflow, transform.position);
-        }
     }
 
     #endregion

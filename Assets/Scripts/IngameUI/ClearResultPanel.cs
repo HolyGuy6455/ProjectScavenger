@@ -18,7 +18,7 @@ public class ClearResultPanel : MonoBehaviour
     [SerializeField] private StageClearPopup stageClearPopup;
     [SerializeField] private CharacterLevelUpCelebrationPopup levelUpPopup;
 
-    private Queue<CharData> _leveledUpCharsQueue = new Queue<CharData>();
+    private Queue<CharExpResult> _leveledUpCharsQueue = new Queue<CharExpResult>();
 
     private void Start()
     {
@@ -37,7 +37,7 @@ public class ClearResultPanel : MonoBehaviour
         if (levelUpPopup != null) levelUpPopup.gameObject.SetActive(false);
     }
 
-    public void SetupResultFlow(List<LootInfo> loots, List<CharExpResult> expResults, PlayerExpResult playerExpResult)
+    public void SetupResultFlow(List<LootInfo> loots, List<CharExpResult> expResults, PlayerExpResult playerExpResult, StageClearSummary summary = default)
     {
         _leveledUpCharsQueue.Clear();
         if (expResults != null)
@@ -46,7 +46,7 @@ public class ClearResultPanel : MonoBehaviour
             {
                 if (res.newLevel > res.oldLevel)
                 {
-                    _leveledUpCharsQueue.Enqueue(res.charData);
+                    _leveledUpCharsQueue.Enqueue(res);
                 }
             }
         }
@@ -54,7 +54,7 @@ public class ClearResultPanel : MonoBehaviour
         if (stageClearPopup != null)
         {
             // 팝업 준비 (초기화)
-            stageClearPopup.Initialize(loots, expResults, playerExpResult, OnStageClearPopupClosed);
+            stageClearPopup.Initialize(loots, expResults, playerExpResult, summary, OnStageClearPopupClosed);
         }
         
         if (invisibleScreenButton != null) 
@@ -64,6 +64,34 @@ public class ClearResultPanel : MonoBehaviour
             invisibleScreenButton.interactable = true;
         }
         if (backgroundDimObj != null) backgroundDimObj.SetActive(false);
+    }
+
+    public void ShowFailResult(StageClearSummary summary)
+    {
+        _leveledUpCharsQueue.Clear();
+
+        if (invisibleScreenButton != null)
+        {
+            invisibleScreenButton.interactable = false;
+            invisibleScreenButton.gameObject.SetActive(false);
+        }
+        if (continueTextObj != null) continueTextObj.SetActive(false);
+
+        if (backgroundDimObj != null)
+        {
+            backgroundDimObj.SetActive(true);
+            CanvasGroup dimCg = backgroundDimObj.GetComponent<CanvasGroup>();
+            if (dimCg == null) dimCg = backgroundDimObj.AddComponent<CanvasGroup>();
+
+            dimCg.alpha = 0f;
+            StartCoroutine(FadeInDim(dimCg, 0.5f));
+        }
+
+        if (stageClearPopup != null)
+        {
+            stageClearPopup.InitializeFail(summary, OnStageClearPopupClosed);
+            stageClearPopup.PlayShowAnimation(OnStageClearAnimationFinished);
+        }
     }
 
     public void OnCinematicFinished()
@@ -119,12 +147,11 @@ public class ClearResultPanel : MonoBehaviour
     {
         if (_leveledUpCharsQueue.Count > 0)
         {
-            CharData nextChar = _leveledUpCharsQueue.Dequeue();
+            CharExpResult nextCharExp = _leveledUpCharsQueue.Dequeue();
             
             if (levelUpPopup != null)
             {
-                // TODO: 1을 실제 레벨업 수치로 교체 필요
-                levelUpPopup.Open(1, nextChar, ProcessNextLevelUpPopup);
+                levelUpPopup.Open(nextCharExp.newLevel, nextCharExp.charData, ProcessNextLevelUpPopup);
             }
             else
             {
@@ -143,7 +170,7 @@ public class ClearResultPanel : MonoBehaviour
 
     private void OnStageClearPopupClosed()
     {
-        var uiSystem = FindObjectOfType<Scavenger.UI.UI_SystemActions>();
+        var uiSystem = FindFirstObjectByType<Scavenger.UI.UI_SystemActions>();
         if (uiSystem != null)
         {
             uiSystem.DoReturnToMainMenu();

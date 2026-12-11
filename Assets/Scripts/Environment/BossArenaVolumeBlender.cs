@@ -6,13 +6,24 @@ using UnityEngine.Rendering;
 [RequireComponent(typeof(Volume))]
 public class BossArenaVolumeBlender : MonoBehaviour
 {
-    private static readonly int ShadowTintId = Shader.PropertyToID("_ScavengerShadowTint");
+    private static readonly int DarkZoneWorldToLocalId = Shader.PropertyToID("_ScavengerDarkZoneWorldToLocal");
+    private static readonly int DarkZoneCenterId = Shader.PropertyToID("_ScavengerDarkZoneCenter");
+    private static readonly int DarkZoneHalfExtentsId = Shader.PropertyToID("_ScavengerDarkZoneHalfExtents");
+    private static readonly int DarkZoneTintId = Shader.PropertyToID("_ScavengerDarkZoneTint");
 
     [SerializeField] private BossRoomTrigger roomTrigger;
     [SerializeField, Min(0.05f)] private float blendDuration = 0.6f;
     [SerializeField] private Color arenaShadowTint = new Color(0.025f, 0.032f, 0.048f, 1f);
+    [SerializeField, Min(0.05f)] private float darkZoneFeather = 1.2f;
 
     private Volume _volume;
+    private BoxCollider _triggerBox;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetGlobalDarkZone()
+    {
+        Shader.SetGlobalVector(DarkZoneHalfExtentsId, Vector4.zero);
+    }
 
     private void Awake()
     {
@@ -21,14 +32,22 @@ public class BossArenaVolumeBlender : MonoBehaviour
             _volume.weight = 0f;
     }
 
+    private void OnEnable()
+    {
+        ApplyDarkZoneUniforms();
+    }
+
     private void OnDisable()
     {
         if (_volume != null)
             _volume.weight = 0f;
+        Shader.SetGlobalVector(DarkZoneHalfExtentsId, Vector4.zero);
     }
 
     private void LateUpdate()
     {
+        ApplyDarkZoneUniforms();
+
         if (_volume == null || roomTrigger == null)
             return;
 
@@ -46,12 +65,22 @@ public class BossArenaVolumeBlender : MonoBehaviour
 
         float targetWeight = inside ? 1f : 0f;
         _volume.weight = Mathf.MoveTowards(_volume.weight, targetWeight, Time.unscaledDeltaTime / blendDuration);
+    }
 
-        if (_volume.weight > 0.0001f)
-        {
-            // StageVisualEnvironment.Update()가 매 프레임 기본 섀도우 틴트를 먼저 기록한 뒤 보스방 비율만큼 어둡게 덮어씁니다.
-            Color baseTint = Shader.GetGlobalColor(ShadowTintId);
-            Shader.SetGlobalColor(ShadowTintId, Color.Lerp(baseTint, arenaShadowTint, _volume.weight));
-        }
+    private void ApplyDarkZoneUniforms()
+    {
+        if (roomTrigger == null)
+            return;
+
+        if (_triggerBox == null)
+            _triggerBox = roomTrigger.GetComponent<BoxCollider>();
+        if (_triggerBox == null)
+            return;
+
+        Vector3 half = _triggerBox.size * 0.5f;
+        Shader.SetGlobalMatrix(DarkZoneWorldToLocalId, roomTrigger.transform.worldToLocalMatrix);
+        Shader.SetGlobalVector(DarkZoneCenterId, _triggerBox.center);
+        Shader.SetGlobalVector(DarkZoneHalfExtentsId, new Vector4(half.x, half.y, half.z, Mathf.Max(0.05f, darkZoneFeather)));
+        Shader.SetGlobalColor(DarkZoneTintId, arenaShadowTint);
     }
 }
