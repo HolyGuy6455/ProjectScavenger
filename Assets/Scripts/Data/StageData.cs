@@ -25,6 +25,7 @@ public class StageData : IData
     public UnlockConditionType unlockType;
     public int unlockTarget;
     public int unlockValue;
+    public int staminaCost = 10;
 
     public UnlockCondition UnlockCondition => new UnlockCondition(unlockType, unlockTarget, unlockValue);
 

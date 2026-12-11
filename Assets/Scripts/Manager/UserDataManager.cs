@@ -529,6 +529,7 @@ public class UserDataManager : MonoBehaviour
         _maxStamina = max;
         _secondsUntilNextRecoveryAtSync = nextRecoverySeconds;
         _staminaSyncTime = System.DateTime.Now;
+        OnCurrencyDataUpdated?.Invoke();
     }
 
     public int GetCurrentStamina()
@@ -536,13 +537,14 @@ public class UserDataManager : MonoBehaviour
         if (_syncedStamina >= _maxStamina) return _syncedStamina;
 
         double elapsedSeconds = (System.DateTime.Now - _staminaSyncTime).TotalSeconds;
-        if (elapsedSeconds < _secondsUntilNextRecoveryAtSync)
+        int firstThreshold = _secondsUntilNextRecoveryAtSync > 0 ? _secondsUntilNextRecoveryAtSync : 360;
+        if (elapsedSeconds < firstThreshold)
         {
             return _syncedStamina;
         }
 
         // 첫 회복 이후 경과 시간
-        double remainingElapsed = elapsedSeconds - _secondsUntilNextRecoveryAtSync;
+        double remainingElapsed = elapsedSeconds - firstThreshold;
         int recovered = 1 + (int)(remainingElapsed / 360.0); // 360초당 1회복
         int current = _syncedStamina + recovered;
         

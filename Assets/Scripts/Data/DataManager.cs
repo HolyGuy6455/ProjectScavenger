@@ -91,6 +91,7 @@ public class DataManager : MonoBehaviour
         await LoadDataAsync<StageDataList, StageData>("Stage", "StageData", effectiveCt);
         await LoadDataAsync<StoryDataList, StoryData>("Story", "StoryData", effectiveCt);
         await LoadDataAsync<ShopDialogueDataList, ShopDialogueData>("ShopDialogue", "ShopDialogueData", effectiveCt);
+        await LoadDataAsync<LobbyDialogueDataList, LobbyDialogueData>("LobbyDialogue", "LobbyDialogueData", effectiveCt);
 
         // 몹 그룹 데이터 로드 (하나로 합쳐진 어드레서블 'MobGroupData' 파일 사용)
         await LoadMobGroupsAsync(effectiveCt);
@@ -166,9 +167,9 @@ public class DataManager : MonoBehaviour
     }
 
     /// <summary>
-    /// 조건에 맞는 몹 그룹 중 하나를 무작위로 뽑아서 반환합니다.
+    /// 후보 GroupID 목록 중 유효한 몹 그룹 하나를 무작위로 뽑아서 반환합니다.
     /// </summary>
-    public MobGroupData GetRandomMatchingGroup(MobCategory allowedCategories, int maxDangerLevel, float maxAreaSize, string requiredTag = null)
+    public MobGroupData GetRandomMobGroupFromIds(IReadOnlyList<string> candidateGroupIds)
     {
         if (allMobGroups.Count == 0)
         {
@@ -176,33 +177,28 @@ public class DataManager : MonoBehaviour
             return null;
         }
 
-        string trimmedTag = string.IsNullOrWhiteSpace(requiredTag) ? "" : requiredTag.Trim();
-        List<MobGroupData> validGroups;
-
-        if (!string.IsNullOrEmpty(trimmedTag))
+        if (candidateGroupIds == null || candidateGroupIds.Count == 0)
         {
-            validGroups = allMobGroups.Where(g =>
-                g != null &&
-                !string.IsNullOrWhiteSpace(g.SpawnTag) &&
-                string.Equals(g.SpawnTag.Trim(), trimmedTag, StringComparison.OrdinalIgnoreCase)
-            ).ToList();
+            Debug.LogWarning("[DataManager] Candidate group ID list is empty!");
+            return null;
         }
-        else
+
+        var validGroups = new List<MobGroupData>(candidateGroupIds.Count);
+        for (int i = 0; i < candidateGroupIds.Count; i++)
         {
-            validGroups = allMobGroups.Where(g =>
-                g != null &&
-                string.IsNullOrWhiteSpace(g.SpawnTag) &&
-                (g.Category & allowedCategories) != 0 &&
-                g.DangerLevel <= maxDangerLevel &&
-                g.AreaSize <= maxAreaSize
-            ).ToList();
+            string rawId = candidateGroupIds[i];
+            if (string.IsNullOrWhiteSpace(rawId)) continue;
+
+            MobGroupData group = GetMobGroupById(rawId);
+            if (group != null)
+            {
+                validGroups.Add(group);
+            }
         }
 
         if (validGroups.Count == 0)
         {
-            Debug.LogWarning(!string.IsNullOrEmpty(trimmedTag)
-                ? $"[DataManager] No mob group matches SpawnTag='{trimmedTag}'"
-                : $"[DataManager] No mob group matches criteria: Category={allowedCategories}, Danger<={maxDangerLevel}, Size<={maxAreaSize}");
+            Debug.LogWarning("[DataManager] No valid mob group found in candidate list.");
             return null;
         }
 
@@ -216,12 +212,13 @@ public class DataManager : MonoBehaviour
     public MobGroupData GetMobGroupById(string groupId)
     {
         if (string.IsNullOrWhiteSpace(groupId) || allMobGroups.Count == 0) return null;
+        string trimmedId = groupId.Trim();
         for (int i = 0; i < allMobGroups.Count; i++)
         {
-            if (allMobGroups[i] != null && allMobGroups[i].GroupID == groupId)
+            if (allMobGroups[i] != null && allMobGroups[i].GroupID == trimmedId)
                 return allMobGroups[i];
         }
-        Debug.LogWarning($"[DataManager] MobGroup not found for GroupID: {groupId}");
+        Debug.LogWarning($"[DataManager] MobGroup not found for GroupID: {trimmedId}");
         return null;
     }
 

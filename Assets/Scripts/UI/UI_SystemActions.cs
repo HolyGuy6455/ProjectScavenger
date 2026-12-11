@@ -119,6 +119,11 @@ namespace Scavenger.UI
         private void DoQuitGame()
         {
             Debug.Log("[System] 게임을 종료합니다.");
+            Scavenger.Network.NetworkPartyManager.Instance?.ShutdownConnectionForQuit();
+            if (NetworkManager.Singleton != null && (NetworkManager.Singleton.IsClient || NetworkManager.Singleton.IsServer))
+            {
+                NetworkManager.Singleton.Shutdown();
+            }
             Application.Quit();
 
 #if UNITY_EDITOR

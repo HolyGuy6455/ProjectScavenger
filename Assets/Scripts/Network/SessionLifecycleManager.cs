@@ -471,7 +471,7 @@ namespace Scavenger.Network
             }
             else
             {
-                desc = ResolveText("UI_MP_DISCONNECTED_DESC", "게임 서버와의 연결이 끊어져 로비로 이동합니다.");
+                desc = ResolveText("UI_MP_DISCONNECTED_DESC", "게임 서버와의 연결이 끊어져 이전 화면으로 이동합니다.");
             }
 
             ShowBlockingNoticePopup(title, desc, () =>
@@ -558,13 +558,13 @@ namespace Scavenger.Network
 
             _noticePopup.transform.SetAsLastSibling();
             _noticePopup.Open(
-                title,
+                message,
                 () =>
                 {
                     _isModalShowing = false;
                     onConfirm?.Invoke();
                 },
-                description: message,
+                description: title,
                 showCancelButton: false);
         }
 

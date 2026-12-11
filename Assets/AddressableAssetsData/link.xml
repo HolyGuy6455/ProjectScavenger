@@ -1,15 +1,25 @@
 <linker>
   <assembly fullname="Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null">
+    <type fullname="BossArenaVolumeBlender" preserve="all" />
     <type fullname="BossRoomTrigger" preserve="all" />
     <type fullname="MapZoneTracker" preserve="all" />
     <type fullname="MapZoneVolume" preserve="all" />
     <type fullname="MobSpawner" preserve="all" />
+    <type fullname="Scavenger.Environment.DestructibleBarrierSpawnPoint" preserve="all" />
+    <type fullname="Scavenger.Environment.ExtractionSpawnPoint" preserve="all" />
     <type fullname="Scavenger.Environment.ExtractionZone" preserve="all" />
+    <type fullname="Scavenger.Environment.IndoorLightFlicker" preserve="all" />
+    <type fullname="Scavenger.Environment.IndoorLightProximityCuller" preserve="all" />
+    <type fullname="Scavenger.Environment.KeycardBlastDoorSpawnPoint" preserve="all" />
     <type fullname="Scavenger.Environment.ObscurableCeiling" preserve="all" />
+    <type fullname="Scavenger.Environment.PlayerSpawnPoint" preserve="all" />
+    <type fullname="Scavenger.Environment.StageAmbienceEmitter" preserve="all" />
+    <type fullname="Scavenger.Environment.StageSpawnSettings" preserve="all" />
     <type fullname="Scavenger.Network.ItemSpawnArea" preserve="all" />
     <type fullname="Scavenger.Network.ItemSpawnPoint" preserve="all" />
     <type fullname="Scavenger.Network.NetworkSpawnPoint" preserve="all" />
     <type fullname="StageMinimapBounds" preserve="all" />
+    <type fullname="StageVisualEnvironment" preserve="all" />
   </assembly>
   <assembly fullname="Scavenger.Audio, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null">
     <type fullname="Scavenger.Audio.SoundCatalog" preserve="all" />
@@ -25,8 +35,19 @@
     <type fullname="Unity.Netcode.NetworkObject" preserve="all" />
     <type fullname="Unity.Netcode.NetworkVariable`1" preserve="nothing" serialized="true" />
   </assembly>
+  <assembly fullname="Unity.RenderPipelines.Core.Runtime, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null">
+    <type fullname="UnityEngine.Rendering.Volume" preserve="all" />
+    <type fullname="UnityEngine.Rendering.VolumeProfile" preserve="all" />
+    <type fullname="UnityEngine.Rendering.BoolParameter" preserve="nothing" serialized="true" />
+    <type fullname="UnityEngine.Rendering.ClampedFloatParameter" preserve="nothing" serialized="true" />
+    <type fullname="UnityEngine.Rendering.ColorParameter" preserve="nothing" serialized="true" />
+    <type fullname="UnityEngine.Rendering.FloatParameter" preserve="nothing" serialized="true" />
+    <type fullname="UnityEngine.Rendering.Vector2Parameter" preserve="nothing" serialized="true" />
+  </assembly>
   <assembly fullname="Unity.RenderPipelines.Universal.Runtime, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null">
+    <type fullname="UnityEngine.Rendering.Universal.ColorAdjustments" preserve="all" />
     <type fullname="UnityEngine.Rendering.Universal.UniversalAdditionalLightData" preserve="all" />
+    <type fullname="UnityEngine.Rendering.Universal.Vignette" preserve="all" />
   </assembly>
   <assembly fullname="Unity.ResourceManager, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null" preserve="all">
     <type fullname="UnityEngine.ResourceManagement.ResourceProviders.AssetBundleProvider" preserve="all" />
@@ -36,6 +57,7 @@
   </assembly>
   <assembly fullname="UnityEngine.AIModule, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null">
     <type fullname="UnityEngine.AI.NavMeshData" preserve="all" />
+    <type fullname="UnityEngine.AI.NavMeshObstacle" preserve="all" />
   </assembly>
   <assembly fullname="UnityEngine.CoreModule, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null">
     <type fullname="UnityEngine.Cubemap" preserve="all" />

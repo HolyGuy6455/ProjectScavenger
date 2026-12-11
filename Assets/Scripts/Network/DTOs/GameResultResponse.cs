@@ -31,6 +31,11 @@ namespace Scavenger.Network.DTOs
 
         public List<CharExpData> characterExpData;
 
+        public int stamina;
+        public int maxStamina;
+        public int nextStaminaRecoverySeconds;
+        public int staminaConsumed;
+
         public string Message { get => message; set => message = value; }
         public List<GameItemDto> AddedItems { get => addedItems; set => addedItems = value; }
         public int UserPrevExp { get => userPrevExp; set => userPrevExp = value; }
@@ -38,5 +43,9 @@ namespace Scavenger.Network.DTOs
         public int UserPrevLevel { get => userPrevLevel; set => userPrevLevel = value; }
         public int UserCurrentLevel { get => userCurrentLevel; set => userCurrentLevel = value; }
         public List<CharExpData> CharacterExpData { get => characterExpData; set => characterExpData = value; }
+        public int Stamina { get => stamina; set => stamina = value; }
+        public int MaxStamina { get => maxStamina; set => maxStamina = value; }
+        public int NextStaminaRecoverySeconds { get => nextStaminaRecoverySeconds; set => nextStaminaRecoverySeconds = value; }
+        public int StaminaConsumed { get => staminaConsumed; set => staminaConsumed = value; }
     }
 }

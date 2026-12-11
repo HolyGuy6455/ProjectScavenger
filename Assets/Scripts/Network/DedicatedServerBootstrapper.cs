@@ -13,6 +13,7 @@ namespace Scavenger.Network
         private const float EMPTY_SERVER_TIMEOUT = 60f; // 60초 대기
         private const int SERVER_DISCONNECT_TIMEOUT_MS = 30000;
         private ServerMatchWatchdog _matchWatchdog;
+        private bool _isQuittingAfterUpload = false;
 
         public static bool IsDedicatedServer()
         {
@@ -48,11 +49,14 @@ namespace Scavenger.Network
             yield return new WaitUntil(() => DataManager.Instance != null && DataManager.Instance.IsDataLoaded);
             Debug.Log("[NGO] DataManager 데이터 비동기 로드 완료 확인.");
 
-            // 포트 및 예상 플레이어 수, 맵 씬 이름 파싱 (-port 7777 -expectedPlayers 2 -map Stage002)
+            // 포트 및 예상 플레이어 수, 맵 씬 이름, 내부 원장 업로드 설정 파싱
             string[] args = System.Environment.GetCommandLineArgs();
             int port = 7777; // 기본값
             int expectedPlayers = 1;
             string mapSceneName = "Stage001";
+            string partyId = string.Empty;
+            string internalApiUrl = string.Empty;
+            string internalSecret = System.Environment.GetEnvironmentVariable("SCAVENGER_INTERNAL_SECRET") ?? string.Empty;
             for (int i = 0; i < args.Length; i++)
             {
                 if (args[i] == "-port" && args.Length > i + 1)
@@ -68,6 +72,16 @@ namespace Scavenger.Network
                 {
                     if (!string.IsNullOrWhiteSpace(args[i + 1]))
                         mapSceneName = args[i + 1].Trim();
+                }
+                else if (args[i] == "-scavengerPartyId" && args.Length > i + 1)
+                {
+                    if (!string.IsNullOrWhiteSpace(args[i + 1]))
+                        partyId = args[i + 1].Trim();
+                }
+                else if (args[i] == "-internalApiUrl" && args.Length > i + 1)
+                {
+                    if (!string.IsNullOrWhiteSpace(args[i + 1]))
+                        internalApiUrl = args[i + 1].Trim();
                 }
             }
 
@@ -87,6 +101,8 @@ namespace Scavenger.Network
             NetworkManager.Singleton.NetworkConfig.ConnectionApproval = true;
             NetworkManager.Singleton.ConnectionApprovalCallback = OnConnectionApproval;
             MatchStartCoordinator.ConfigureServerBarrier(expectedPlayers, true);
+            SessionLootLedger.Reset();
+            SessionLootLedgerUploader.Configure(partyId, internalApiUrl, internalSecret);
 
             if (NetworkManager.Singleton.StartServer())
             {
@@ -139,6 +155,8 @@ namespace Scavenger.Network
             else
             {
                 MatchStartCoordinator.Reset();
+                SessionLootLedger.Reset();
+                SessionLootLedgerUploader.Reset();
                 Debug.LogError("[NGO] 서버 구동 실패. 프로세스를 종료합니다.");
                 Application.Quit();
             }
@@ -155,7 +173,9 @@ namespace Scavenger.Network
                     Scavenger.Network.UserInfo userInfo = null;
                     
                     // 백엔드 파스칼케이스(PascalCase) 이슈 우회
-                    payloadStr = payloadStr.Replace("\"SelectedCharIds\"", "\"selectedCharIds\"");
+                    payloadStr = payloadStr
+                        .Replace("\"SelectedCharIds\"", "\"selectedCharIds\"")
+                        .Replace("\"Id\"", "\"id\"");
                     
                     if (payloadStr.Trim().StartsWith("["))
                     {
@@ -167,6 +187,11 @@ namespace Scavenger.Network
                     else
                     {
                         userInfo = JsonUtility.FromJson<Scavenger.Network.UserInfo>(payloadStr);
+                    }
+
+                    if (userInfo != null && userInfo.id > 0)
+                    {
+                        SessionLootLedger.BindClientUser(request.ClientNetworkId, userInfo.id);
                     }
                     
                     if (userInfo != null && userInfo.selectedCharIds != null && userInfo.selectedCharIds.Count >= 4)
@@ -184,7 +209,7 @@ namespace Scavenger.Network
                         string playerName = !string.IsNullOrEmpty(userInfo.username) ? userInfo.username : $"Player_{request.ClientNetworkId}";
                         OffScreenAllySpawner.PendingClientNames[request.ClientNetworkId] = playerName;
 
-                        Debug.Log($"[NGO] Connection Approval 성공! ClientID: {request.ClientNetworkId}, Name: {playerName}, Deck: {deck.char1}, {deck.char2}, {deck.char3}, {deck.char4}");
+                        Debug.Log($"[NGO] Connection Approval 성공! ClientID: {request.ClientNetworkId}, UserId: {userInfo.id}, Name: {playerName}, Deck: {deck.char1}, {deck.char2}, {deck.char3}, {deck.char4}");
                     }
                     else
                     {
@@ -255,6 +280,16 @@ namespace Scavenger.Network
                 // 2. 한 명이라도 접속했었는데, 현재 접속자가 0명이 되면 자동 종료
                 if (NetworkManager.Singleton != null && NetworkManager.Singleton.ConnectedClientsIds.Count == 0)
                 {
+                    if (SessionLootLedgerUploader.IsConfigured && !SessionLootLedgerUploader.HasUploadedForCurrentSession)
+                    {
+                        if (!_isQuittingAfterUpload)
+                        {
+                            _isQuittingAfterUpload = true;
+                            StartCoroutine(UploadThenQuitRoutine());
+                        }
+                        return;
+                    }
+
                     Debug.Log("[NGO] 모든 클라이언트가 퇴장하여 데디케이티드 서버를 자동 종료합니다.");
                     Application.Quit();
                     return;
@@ -267,6 +302,13 @@ namespace Scavenger.Network
                 Debug.LogWarning("[NGO] NetworkManager 리스닝이 중단되어 데디케이티드 서버를 종료합니다.");
                 Application.Quit();
             }
+        }
+
+        private System.Collections.IEnumerator UploadThenQuitRoutine()
+        {
+            yield return SessionLootLedgerUploader.UploadSnapshotRoutine(2f);
+            Debug.Log("[NGO] 모든 클라이언트가 퇴장하여 데디케이티드 서버를 자동 종료합니다.");
+            Application.Quit();
         }
     }
 }

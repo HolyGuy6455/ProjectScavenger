@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.SignalR.Client;
 using Scavenger.Network.DTOs;
@@ -32,8 +33,10 @@ namespace Scavenger.Network
         public static bool HasInstance => Instance != null;
 
         private HubConnection _hubConnection;
+        private CancellationTokenSource _connectCts;
         private bool _isConnecting;
         private bool _isIntentionalDisconnect;
+        private bool _isQuitting;
 
         public List<UserInfo> OnlineUsers { get; private set; } = new List<UserInfo>();
         public List<UserInfo> PartyMembers { get; private set; } = new List<UserInfo>();
@@ -105,18 +108,66 @@ namespace Scavenger.Network
             }
         }
 
+        private void OnApplicationQuit()
+        {
+            ShutdownConnectionForQuit();
+        }
+
         private void OnDestroy()
         {
-            _isIntentionalDisconnect = true;
-            if (_hubConnection != null)
-            {
-                _ = _hubConnection.StopAsync();
-                _hubConnection = null;
-            }
+            ShutdownConnectionForQuit();
 
             if (Instance == this)
             {
                 Instance = null;
+            }
+        }
+
+        public void ShutdownConnectionForQuit()
+        {
+            _isQuitting = true;
+            _isIntentionalDisconnect = true;
+            CancelAndDisposeConnectCts();
+
+            var conn = _hubConnection;
+            _hubConnection = null;
+            if (conn != null)
+            {
+                _ = DisposeConnectionQuietlyAsync(conn);
+            }
+        }
+
+        private void CancelAndDisposeConnectCts()
+        {
+            var cts = Interlocked.Exchange(ref _connectCts, null);
+            if (cts == null) return;
+            try
+            {
+                cts.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+            cts.Dispose();
+        }
+
+        private static async Task DisposeConnectionQuietlyAsync(HubConnection conn)
+        {
+            try
+            {
+                using var cts = new CancellationTokenSource(400);
+                await conn.StopAsync(cts.Token).ConfigureAwait(false);
+            }
+            catch
+            {
+            }
+
+            try
+            {
+                await conn.DisposeAsync().ConfigureAwait(false);
+            }
+            catch
+            {
             }
         }
 
@@ -152,6 +203,8 @@ namespace Scavenger.Network
 
         private async Task<bool> ConnectInternalAsync()
         {
+            if (_isQuitting) return false;
+
             var auth = NetworkAuthManager.Instance;
             if (auth == null || string.IsNullOrEmpty(auth.AuthToken))
             {
@@ -184,10 +237,18 @@ namespace Scavenger.Network
 
             RegisterHubHandlers(_hubConnection);
 
+            var localCts = new CancellationTokenSource();
+            var previousCts = Interlocked.Exchange(ref _connectCts, localCts);
+            if (previousCts != null)
+            {
+                try { previousCts.Cancel(); } catch (ObjectDisposedException) { }
+                previousCts.Dispose();
+            }
+
             try
             {
                 Debug.Log($"[Party] 파티 허브({url})에 연결 시도 중...");
-                await _hubConnection.StartAsync();
+                await _hubConnection.StartAsync(localCts.Token);
                 Debug.Log("[Party] 파티 허브(서버)에 연결 성공!");
 
                 if (FriendManager.HasInstance)
@@ -198,13 +259,28 @@ namespace Scavenger.Network
 
                 return true;
             }
+            catch (OperationCanceledException)
+            {
+                if (!_isQuitting && !_isIntentionalDisconnect)
+                {
+                    Debug.Log("[Party] 파티 허브 연결 시도가 취소되었습니다.");
+                }
+                return false;
+            }
             catch (Exception ex)
             {
-                Debug.LogError($"[Party] 파티 허브 연결 실패!!! 상세 에러: {ex}");
+                if (!_isQuitting)
+                {
+                    Debug.LogError($"[Party] 파티 허브 연결 실패!!! 상세 에러: {ex}");
+                }
                 return false;
             }
             finally
             {
+                if (ReferenceEquals(Interlocked.CompareExchange(ref _connectCts, null, localCts), localCts))
+                {
+                    localCts.Dispose();
+                }
                 _isConnecting = false;
             }
         }
@@ -213,8 +289,10 @@ namespace Scavenger.Network
         {
             connection.Reconnected += _ =>
             {
+                if (_isQuitting) return Task.CompletedTask;
                 UnityMainThreadDispatcher.Enqueue(() =>
                 {
+                    if (_isQuitting || this == null) return;
                     if (PartyMembers.Count > 0)
                     {
                         PartyMembers.Clear();
@@ -232,9 +310,10 @@ namespace Scavenger.Network
 
             connection.Closed += ex =>
             {
+                if (_isQuitting) return Task.CompletedTask;
                 UnityMainThreadDispatcher.Enqueue(() =>
                 {
-                    if (_isIntentionalDisconnect || this == null) return;
+                    if (_isQuitting || _isIntentionalDisconnect || this == null) return;
 
                     if (PartyMembers.Count > 0)
                     {
@@ -467,13 +546,20 @@ namespace Scavenger.Network
         }
 
         // 파티원이 레디 버튼을 누를 때 호출하는 함수
-        public async void SendReadyState(bool isReady)
+        public async void SendReadyState(bool isReady, int stageId = 0)
         {
             if (_hubConnection != null && _hubConnection.State == HubConnectionState.Connected)
             {
                 try
                 {
-                    await _hubConnection.InvokeAsync("SetReady", isReady);
+                    if (stageId > 0)
+                    {
+                        await _hubConnection.InvokeAsync("SetReadyWithStage", isReady, stageId);
+                    }
+                    else
+                    {
+                        await _hubConnection.InvokeAsync("SetReady", isReady);
+                    }
                     Debug.Log($"[Party] 레디 상태 전송 완료: {isReady}");
                 }
                 catch (Exception ex)
@@ -515,17 +601,27 @@ namespace Scavenger.Network
             // await 도중 오브젝트가 파괴되었는지 검사 (Unity C++ 객체 소멸 확인)
             if (this == null) return;
 
-            if (_hubConnection != null)
+            var conn = _hubConnection;
+            _hubConnection = null;
+            if (conn != null)
             {
                 try
                 {
-                    await _hubConnection.StopAsync();
+                    await conn.StopAsync();
                 }
                 catch (Exception ex)
                 {
                     Debug.LogWarning($"[Party] 허브 연결 종료 중 경고: {ex.Message}");
                 }
-                _hubConnection = null;
+
+                try
+                {
+                    await conn.DisposeAsync();
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"[Party] 허브 리소스 해제 중 경고: {ex.Message}");
+                }
             }
 
             if (this == null) return;

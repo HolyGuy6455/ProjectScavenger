@@ -48,6 +48,7 @@ public static class XlsxTsvConverter
         "Story",
         "Shop",
         "ShopDialogue",
+        "LobbyDialogue",
         "Localization"
     };
 

@@ -37,19 +37,21 @@ namespace Scavenger.Network
         }
 
         public event System.Action<GameResultResponse> OnGameResultReceived;
+        public event System.Action<string> OnGameResultFailed;
 
         private void SendResult(GameResultState state, bool isRetry)
         {
             if (NetworkAuthManager.Instance == null || string.IsNullOrEmpty(NetworkAuthManager.Instance.AuthToken))
             {
                 Debug.LogError("[NetworkGameResultSender] 서버 인증 토큰이 없습니다. 결과를 송신하지 않습니다.", this);
+                OnGameResultFailed?.Invoke("AuthToken missing");
                 return;
             }
 
             var requestDto = new GameResultRequest
             {
                 ResultStatus = state.ToString(),
-                StageId = 1, // TODO: Replace with actual StageId when available
+                StageId = Scavenger.Core.SceneTransitionManager.ResolveCurrentStageId(),
                 MatchId = NetworkPartyManager.Instance != null ? NetworkPartyManager.Instance.CurrentMatchId : string.Empty,
                 CollectedItems = new List<GameItemDto>(),
                 KilledMonsters = MobManager.GetKilledMonsters()
@@ -94,6 +96,10 @@ namespace Scavenger.Network
                             character.level = exp.CurrentLevel;
                             character.exp = exp.CurrentExp;
                         }
+                    if (response.maxStamina > 0)
+                    {
+                        userData.SyncStamina(response.stamina, response.maxStamina, response.nextStaminaRecoverySeconds);
+                    }
                     userData.FetchItemList(false, false);
                 }
                 if (this != null && isActiveAndEnabled) OnGameResultReceived?.Invoke(response);
@@ -120,13 +126,19 @@ namespace Scavenger.Network
                             else
                             {
                                 SessionLifecycleManager.Instance?.NotifyUnrecoverableAuthFailure();
+                                OnGameResultFailed?.Invoke("Unauthorized");
                             }
                         });
                     }
                     else
                     {
                         SessionLifecycleManager.Instance?.NotifyUnrecoverableAuthFailure();
+                        OnGameResultFailed?.Invoke("Unauthorized");
                     }
+                }
+                else
+                {
+                    OnGameResultFailed?.Invoke(error.ServerMessage ?? $"{error.Kind}:{error.HttpStatusCode}");
                 }
             }, validateResponse: response => response.CharacterExpData != null);
         }

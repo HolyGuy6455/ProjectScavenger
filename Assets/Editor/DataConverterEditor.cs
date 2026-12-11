@@ -458,6 +458,7 @@ public class DataConverterEditor : EditorWindow
             ("Story Data", ConvertStoryDataStatic),
             ("Shop Data (Server JSON)", ConvertShopDataStatic),
             ("ShopDialogue Data", ConvertShopDialogueDataStatic),
+            ("LobbyDialogue Data", ConvertLobbyDialogueDataStatic),
             ("Story Scripts (JSON → Bytes)", ConvertStoryScriptsStatic),
             ("Localization (KO/EN/JA)", LocalizationEditorUtility.ConvertLocalizationTsvToBytes),
             ("MobGroup (JSON → Bytes)", ConvertMobGroupDataStatic)
@@ -657,6 +658,7 @@ public class DataConverterEditor : EditorWindow
         ConvertStoryScriptsStatic();
         ConvertShopDataStatic();
         ConvertShopDialogueDataStatic();
+        ConvertLobbyDialogueDataStatic();
 
         ConvertData<LootDataList, LootData>("Loot", "Scavenger - Loot.tsv");
         ConvertData<EnemyDataList, EnemyData>("Enemy", "Scavenger - Enemy.tsv");
@@ -727,6 +729,12 @@ public class DataConverterEditor : EditorWindow
     public static void ConvertShopDialogueDataStatic()
     {
         ConvertData<ShopDialogueDataList, ShopDialogueData>("ShopDialogue", "Scavenger - ShopDialogue.tsv");
+    }
+
+    [MenuItem("Tools/Data/Convert Lobby Dialogue Data", priority = 44)]
+    public static void ConvertLobbyDialogueDataStatic()
+    {
+        ConvertData<LobbyDialogueDataList, LobbyDialogueData>("LobbyDialogue", "Scavenger - LobbyDialogue.tsv");
     }
 
     [System.Serializable]
@@ -1028,6 +1036,15 @@ public class DataConverterEditor : EditorWindow
             : int.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
     }
 
+    private static bool ReadTsvBool(Dictionary<string, int> columns, string[] values, string column)
+    {
+        string value = ReadTsvCell(columns, values, column);
+        if (string.IsNullOrEmpty(value) || value == "_") return false;
+        if (value.Equals("true", System.StringComparison.OrdinalIgnoreCase) || value == "1") return true;
+        if (value.Equals("false", System.StringComparison.OrdinalIgnoreCase) || value == "0") return false;
+        throw new System.FormatException($"Invalid bool value '{value}' for column '{column}'.");
+    }
+
     private static T[] ReadTypedCountSlots<T>(
         Dictionary<string, int> columns,
         string[] values,
@@ -1128,6 +1145,7 @@ public class DataConverterEditor : EditorWindow
                     summary = ReadTsvCell(columns, values, "summary"),
                     excerpt = ReadTsvCell(columns, values, "excerpt"),
                     excerptSource = ReadTsvCell(columns, values, "excerptSource"),
+                    isComingSoon = ReadTsvBool(columns, values, "isComingSoon"),
                     preStoryId = ReadTsvInt(columns, values, "preStoryId"),
                     requiredStageId = ReadTsvInt(columns, values, "requiredStageId"),
                     unlockCosts = ReadUnlockCostSlots(columns, values, unlockCostSlots),

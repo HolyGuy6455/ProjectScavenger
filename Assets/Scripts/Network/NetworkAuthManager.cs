@@ -12,18 +12,9 @@ namespace Scavenger.Network
 
         private void LoadServerConfig()
         {
-            var textAsset = Resources.Load<TextAsset>("ServerConfig");
-            if (textAsset != null)
-            {
-                var config = JsonUtility.FromJson<ServerConfigInfo>(textAsset.text);
-                ServerUrl = config.ServerUrl;
-                Debug.Log($"[Auth] 서버 주소를 불러왔습니다: {ServerUrl}");
-            }
-            else
-            {
-                ServerUrl = "http://localhost:5000"; // fallback
-                Debug.LogWarning($"[Auth] ServerConfig.json 파일을 찾을 수 없어 기본값({ServerUrl})을 사용합니다.");
-            }
+            ServerUrl = ServerConfigInfo.LoadServerUrl();
+            string mode = ServerConfigInfo.UseDevServerUrl ? "Dev" : "Release";
+            Debug.Log($"[Auth] 서버 주소를 불러왔습니다 ({mode}): {ServerUrl}");
         }
 
         // 발급받은 JWT 토큰

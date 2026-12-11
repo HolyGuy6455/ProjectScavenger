@@ -18,6 +18,21 @@ namespace Scavenger.Core
     public static class SceneTransitionManager
     {
         public static LoadingIntent CurrentIntent { get; private set; } = LoadingIntent.None;
+        private static int _lastPlayedStageId;
+        private static StageType _lastPlayedStageType = StageType.None;
+        private static bool _returnToStageInfoPending;
+
+        public static bool HasLastPlayedStage => _lastPlayedStageId > 0;
+        public static int LastPlayedStageId => _lastPlayedStageId;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            CurrentIntent = LoadingIntent.None;
+            _lastPlayedStageId = 0;
+            _lastPlayedStageType = StageType.None;
+            _returnToStageInfoPending = false;
+        }
 
         public static void LoadSceneWithIntent(LoadingIntent intent, string loadingSceneName = "LoadingScene")
         {
@@ -32,6 +47,68 @@ namespace Scavenger.Core
         public static void ConsumeIntent()
         {
             CurrentIntent = LoadingIntent.None;
+        }
+
+        public static void RecordLastPlayedStage(int stageId, StageType stageType)
+        {
+            if (stageId <= 0) return;
+            _lastPlayedStageId = stageId;
+            _lastPlayedStageType = stageType == StageType.None ? StageType.Normal : stageType;
+        }
+
+        public static void MarkReturnToStageInfoIfAvailable()
+        {
+            if (_lastPlayedStageId > 0)
+            {
+                _returnToStageInfoPending = true;
+            }
+        }
+
+        public static bool TryConsumeReturnToStageInfo(out int stageId, out StageType stageType)
+        {
+            if (!_returnToStageInfoPending || _lastPlayedStageId <= 0)
+            {
+                stageId = 0;
+                stageType = StageType.Normal;
+                return false;
+            }
+
+            _returnToStageInfoPending = false;
+            stageId = _lastPlayedStageId;
+            stageType = _lastPlayedStageType == StageType.None ? StageType.Normal : _lastPlayedStageType;
+            return true;
+        }
+
+        public static void ClearReturnToStageInfo(bool clearLastPlayedStage = false)
+        {
+            _returnToStageInfoPending = false;
+            if (clearLastPlayedStage)
+            {
+                _lastPlayedStageId = 0;
+                _lastPlayedStageType = StageType.None;
+            }
+        }
+
+        public static int ResolveCurrentStageId()
+        {
+            StageMinimapBounds bounds = Object.FindFirstObjectByType<StageMinimapBounds>();
+            if (bounds != null)
+            {
+                int resolved = bounds.ResolveStageId();
+                if (resolved > 0) return resolved;
+            }
+
+            if (_lastPlayedStageId > 0)
+            {
+                return _lastPlayedStageId;
+            }
+
+            if (Scavenger.UI.OutGameUIManager.Instance != null && Scavenger.UI.OutGameUIManager.Instance.SelectedStageId > 0)
+            {
+                return Scavenger.UI.OutGameUIManager.Instance.SelectedStageId;
+            }
+
+            return 1;
         }
     }
 }

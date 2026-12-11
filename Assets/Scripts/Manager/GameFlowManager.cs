@@ -40,6 +40,7 @@ namespace Scavenger.Manager
         private bool _clearHadUltimate;
         private bool _clearWaitedForUltimate;
         private bool _clearExitStarted;
+        private bool _clearStartedWhileDead;
         private bool _clearInputLocked;
         private bool _clearPlayerWasSpawned;
         private bool _clearPlayerWasOwner;
@@ -49,6 +50,8 @@ namespace Scavenger.Manager
         private bool _clearNetworkWasListening;
         private ulong _clearLocalClientId;
         private Scavenger.Network.NetworkGameResultSender _clearResultSender;
+        private float _gameplayStartTime = -1f;
+        private float _finalClearTimeSeconds;
 
         public void NotifyExtractionState(Scavenger.Environment.ExtractionZone zone, bool isExtracting)
         {
@@ -69,6 +72,12 @@ namespace Scavenger.Manager
 
         private void Update()
         {
+            if (_gameplayStartTime < 0f && CurrentState == GameResultState.None
+                && !Scavenger.Network.MatchStartCoordinator.IsWaitingForMatchStart)
+            {
+                _gameplayStartTime = Time.unscaledTime;
+            }
+
             if (_clearFlowActive)
             {
                 if (!IsClearContextValid(_clearGeneration)) CancelClearFlow();
@@ -109,7 +118,8 @@ namespace Scavenger.Manager
                 {
                     var localHealth = PlayerController.LocalInstance.GetComponent<Health>();
                     return (localHealth != null && (!localHealth.IsDead
-                        || PlayerController.LocalInstance.IsWaitingForDeathAnimation)) ? 1 : 0;
+                        || PlayerController.LocalInstance.IsWaitingForDeathAnimation
+                        || PlayerController.LocalInstance.HasLivingReserveCharacter())) ? 1 : 0;
                 }
                 return 1;
             }
@@ -121,7 +131,8 @@ namespace Scavenger.Manager
                 {
                     var health = client.PlayerObject.GetComponent<Health>();
                     var player = client.PlayerObject.GetComponent<PlayerController>();
-                    if (health != null && (!health.IsDead || (player != null && player.IsWaitingForDeathAnimation))) count++;
+                    if (health != null && (!health.IsDead
+                        || (player != null && (player.IsWaitingForDeathAnimation || player.HasLivingReserveCharacter())))) count++;
                 }
             }
             return count;
@@ -133,11 +144,16 @@ namespace Scavenger.Manager
 
             Debug.Log("[GameFlowManager] 게임 클리어 상태로 전환됩니다.");
             CurrentState = GameResultState.Clear;
+            _finalClearTimeSeconds = _gameplayStartTime >= 0f
+                ? Mathf.Max(0f, Time.unscaledTime - _gameplayStartTime)
+                : 0f;
 
             _clearGeneration++;
             _clearFlowActive = true;
+            _clearExitStarted = false;
             _clearPlayer = PlayerController.LocalInstance;
             _clearHasPlayer = _clearPlayer != null;
+            _clearStartedWhileDead = _clearHasPlayer && _clearPlayer.IsDeathPresented;
             _clearNetwork = NetworkManager.Singleton;
             _clearNetworkWasListening = _clearNetwork != null && _clearNetwork.IsListening;
             if (_clearNetworkWasListening)
@@ -157,6 +173,19 @@ namespace Scavenger.Manager
             _clearPlayerPresentationVersion = _clearPlayer.PresentationVersion;
             _clearPlayerWasSpawned = _clearPlayer.IsSpawned;
             _clearPlayerWasOwner = _clearPlayer.IsOwner;
+            if (_clearStartedWhileDead)
+            {
+                // 이미 전멸한 상태에서 파티원이 탈출한 경우 Exit 연출 없이 함께 클리어 처리합니다.
+                _clearUltimate = null;
+                _clearHadUltimate = false;
+                _clearUltimatePresentationVersion = 0;
+                _clearWaitedForUltimate = false;
+                _clearExitStarted = true;
+                PrepareClearUI();
+                EndGame(GameResultState.Clear);
+                return;
+            }
+
             _clearUltimate = _clearPlayer.GetActiveUltimateSkill();
             _clearHadUltimate = _clearUltimate != null;
             _clearUltimatePresentationVersion = _clearHadUltimate ? _clearUltimate.PresentationVersion : 0;
@@ -215,10 +244,12 @@ namespace Scavenger.Manager
             if (HasClearConnectionChanged()) return false;
             if (!_clearHasPlayer) return true;
             if (_clearPlayer == null || !ReferenceEquals(PlayerController.LocalInstance, _clearPlayer)
-                || !_clearPlayer.isActiveAndEnabled || _clearPlayer.IsDeathPresented
-                || _clearPlayer.PresentationVersion != _clearPlayerPresentationVersion
+                || !_clearPlayer.isActiveAndEnabled
                 || (_clearPlayerWasSpawned && !_clearPlayer.IsSpawned)
                 || (_clearPlayerWasOwner && !_clearPlayer.IsOwner)) return false;
+            if (_clearStartedWhileDead) return true;
+            if (_clearPlayer.IsDeathPresented
+                || _clearPlayer.PresentationVersion != _clearPlayerPresentationVersion) return false;
             if (!ReferenceEquals(_clearPlayer.GetActiveUltimateSkill(), _clearUltimate)) return false;
             if (_clearHadUltimate && (_clearUltimate == null || !_clearUltimate.isActiveAndEnabled
                 || _clearUltimate.PresentationVersion != _clearUltimatePresentationVersion)) return false;
@@ -254,7 +285,10 @@ namespace Scavenger.Manager
         private void UnsubscribeClearResult()
         {
             if (!ReferenceEquals(_clearResultSender, null))
+            {
                 _clearResultSender.OnGameResultReceived -= HandleGameResultReceived;
+                _clearResultSender.OnGameResultFailed -= HandleGameResultFailed;
+            }
             _clearResultSender = null;
         }
 
@@ -267,12 +301,14 @@ namespace Scavenger.Manager
         {
             // 연결 종료나 매니저 해제는 플레이어 despawn을 기다리지 않고 진행 중인 연출도 중단합니다.
             // 이미 완료한 Clear 또는 다른 수명의 플레이어 연출에는 관여하지 않습니다.
-            var playerToInterrupt = _clearFlowActive && !_gameEndedNotified
+            var playerToInterrupt = _clearFlowActive && !_gameEndedNotified && !_clearStartedWhileDead
                 && (interruptPresentation || HasClearConnectionChanged())
                 && _clearPlayer != null && _clearPlayer.PresentationVersion == _clearPlayerPresentationVersion
                 ? _clearPlayer : null;
             _clearGeneration++;
             _clearFlowActive = false;
+            _clearExitStarted = false;
+            _clearStartedWhileDead = false;
             if (!ReferenceEquals(_clearPlayer, null))
                 _clearPlayer.PresentationInterrupted -= HandleClearPresentationInterrupted;
             if (!ReferenceEquals(_clearNetwork, null))
@@ -300,6 +336,23 @@ namespace Scavenger.Manager
 
             Debug.Log("[GameFlowManager] 게임 오버 상태로 전환됩니다.");
             CurrentState = GameResultState.Fail;
+            _finalClearTimeSeconds = _gameplayStartTime >= 0f
+                ? Mathf.Max(0f, Time.unscaledTime - _gameplayStartTime)
+                : 0f;
+
+            if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer && NetworkManager.Singleton.IsListening)
+            {
+                foreach (var client in NetworkManager.Singleton.ConnectedClientsList)
+                {
+                    var player = client.PlayerObject != null ? client.PlayerObject.GetComponent<PlayerController>() : null;
+                    if (player != null && player.IsSpawned)
+                    {
+                        player.NotifyGameFailedClientRpc();
+                        break;
+                    }
+                }
+            }
+
             EndGame(GameResultState.Fail);
         }
 
@@ -333,7 +386,26 @@ namespace Scavenger.Manager
             if (!isActiveAndEnabled) return;
 
             // 이벤트 송신이 완료된 후 후속 처리
-            // 1. 클리어가 아니면 즉시 로비로 복귀
+            if (result == GameResultState.Fail)
+            {
+                if (Scavenger.Network.DedicatedServerBootstrapper.IsDedicatedServer())
+                {
+                    StartCoroutine(DelayedDedicatedServerShutdownRoutine());
+                    return;
+                }
+
+                if (MenuToggleController.Instance != null && MenuToggleController.Instance.HasClearResultPanel)
+                {
+                    MenuToggleController.Instance.PrepareClearResultUI();
+                    MenuToggleController.Instance.ShowFailResultUI(BuildStageClearSummary());
+                    return;
+                }
+
+                ReturnToMainMenu();
+                return;
+            }
+
+            // Exit 등 클리어/실패가 아니면 즉시 로비로 복귀
             if (result != GameResultState.Clear)
             {
                 ReturnToMainMenu();
@@ -351,11 +423,14 @@ namespace Scavenger.Manager
             _clearResultSender = Scavenger.Network.NetworkGameResultSender.Instance;
             if (_clearResultSender != null)
             {
+                _clearResultSender.OnGameResultReceived -= HandleGameResultReceived;
+                _clearResultSender.OnGameResultFailed -= HandleGameResultFailed;
                 _clearResultSender.OnGameResultReceived += HandleGameResultReceived;
+                _clearResultSender.OnGameResultFailed += HandleGameResultFailed;
             }
             else
             {
-                Debug.LogWarning("[GameFlowManager] NetworkGameResultSender 인스턴스가 없어 결과창 데이터를 받을 수 없습니다.");
+                Debug.LogWarning("[GameFlowManager] NetworkGameResultSender 인스턴스가 없어 로컬 데이터로 결과창을 구성합니다.");
             }
 
             // 3. 결산창 표시 시도 (시네마틱 종료 콜백을 위해)
@@ -366,6 +441,11 @@ namespace Scavenger.Manager
                 return;
             }
             MenuToggleController.Instance.ShowClearResultUI();
+
+            if (_clearResultSender == null)
+            {
+                HandleGameResultFailed("NetworkGameResultSender missing");
+            }
         }
 
         private void HandleGameResultReceived(Scavenger.Network.DTOs.GameResultResponse response)
@@ -394,19 +474,11 @@ namespace Scavenger.Manager
             playerExp.oldExp = response.UserPrevExp;
             playerExp.newExp = response.UserCurrentExp;
 
-            var oldLevelData = DataManager.Instance.GetData<LevelData>("Level", playerExp.oldLevel);
-            var newLevelData = DataManager.Instance.GetData<LevelData>("Level", playerExp.newLevel);
-            playerExp.maxExpForOldLevel = oldLevelData != null ? oldLevelData.requiredExp : 1;
-            playerExp.maxExpForNewLevel = newLevelData != null ? newLevelData.requiredExp : 1;
-
-            if (playerExp.newLevel > playerExp.oldLevel)
-            {
-                playerExp.addedExp = (playerExp.maxExpForOldLevel - playerExp.oldExp) + playerExp.newExp;
-            }
-            else
-            {
-                playerExp.addedExp = playerExp.newExp - playerExp.oldExp;
-            }
+            var oldLevelData = DataManager.Instance != null ? DataManager.Instance.GetData<LevelData>("Level", playerExp.oldLevel) : null;
+            var newLevelData = DataManager.Instance != null ? DataManager.Instance.GetData<LevelData>("Level", playerExp.newLevel) : null;
+            playerExp.maxExpForOldLevel = Mathf.Max(1, oldLevelData != null ? oldLevelData.requiredExp : 1);
+            playerExp.maxExpForNewLevel = Mathf.Max(1, newLevelData != null ? newLevelData.requiredExp : 1);
+            playerExp.addedExp = CalculateAddedExp(playerExp.oldLevel, playerExp.oldExp, playerExp.newLevel, playerExp.newExp);
 
             // CharExpResult 파싱
             List<Scavenger.UI.CharExpResult> charExpList = new List<Scavenger.UI.CharExpResult>();
@@ -414,7 +486,7 @@ namespace Scavenger.Manager
             {
                 foreach (var ch in response.CharacterExpData)
                 {
-                    var charData = DataManager.Instance.GetData<CharData>("Char", ch.CharId);
+                    var charData = DataManager.Instance != null ? DataManager.Instance.GetData<CharData>("Char", ch.CharId) : null;
                     if (charData == null) continue;
 
                     Scavenger.UI.CharExpResult charExp = new Scavenger.UI.CharExpResult();
@@ -424,19 +496,11 @@ namespace Scavenger.Manager
                     charExp.oldExp = ch.PrevExp;
                     charExp.newExp = ch.CurrentExp;
 
-                    var cOldLevelData = DataManager.Instance.GetData<LevelData>("Level", charExp.oldLevel);
-                    var cNewLevelData = DataManager.Instance.GetData<LevelData>("Level", charExp.newLevel);
-                    charExp.maxExpForOldLevel = cOldLevelData != null ? cOldLevelData.requiredExp : 1;
-                    charExp.maxExpForNewLevel = cNewLevelData != null ? cNewLevelData.requiredExp : 1;
-
-                    if (charExp.newLevel > charExp.oldLevel)
-                    {
-                        charExp.addedExp = (charExp.maxExpForOldLevel - charExp.oldExp) + charExp.newExp;
-                    }
-                    else
-                    {
-                        charExp.addedExp = charExp.newExp - charExp.oldExp;
-                    }
+                    var cOldLevelData = DataManager.Instance != null ? DataManager.Instance.GetData<LevelData>("Level", charExp.oldLevel) : null;
+                    var cNewLevelData = DataManager.Instance != null ? DataManager.Instance.GetData<LevelData>("Level", charExp.newLevel) : null;
+                    charExp.maxExpForOldLevel = Mathf.Max(1, cOldLevelData != null ? cOldLevelData.requiredExp : 1);
+                    charExp.maxExpForNewLevel = Mathf.Max(1, cNewLevelData != null ? cNewLevelData.requiredExp : 1);
+                    charExp.addedExp = CalculateAddedExp(charExp.oldLevel, charExp.oldExp, charExp.newLevel, charExp.newExp);
 
                     charExpList.Add(charExp);
                 }
@@ -444,10 +508,141 @@ namespace Scavenger.Manager
 
             if (MenuToggleController.Instance != null)
             {
-                MenuToggleController.Instance.SetupClearResultData(loots, charExpList, playerExp);
+                MenuToggleController.Instance.SetupClearResultData(loots, charExpList, playerExp, BuildStageClearSummary());
             }
             // 응답까지 처리한 뒤에는 플레이어/네트워크 수명 감시도 해제합니다.
             CancelClearFlow();
+        }
+
+        private void HandleGameResultFailed(string reason)
+        {
+            if (!_gameEndedNotified || !IsClearContextValid(_clearGeneration))
+            {
+                CancelClearFlow();
+                return;
+            }
+            UnsubscribeClearResult();
+            Debug.LogWarning($"[GameFlowManager] 결과 수신 실패로 로컬 폴백 결과창을 표시합니다: {reason}");
+
+            List<Scavenger.UI.LootInfo> loots = new List<Scavenger.UI.LootInfo>();
+            if (PlayerInventory.Instance != null)
+            {
+                foreach (var item in PlayerInventory.Instance.GetAllItems())
+                {
+                    if (item != null && !item.IsEmpty && item.Data != null)
+                    {
+                        loots.Add(new Scavenger.UI.LootInfo { itemId = item.Data.id, count = item.Quantity, isBonus = false });
+                    }
+                }
+            }
+
+            var userData = UserDataManager.Instance;
+            int userLv = userData != null && userData.MyProfile != null ? Mathf.Max(1, userData.MyProfile.level) : 1;
+            int userExp = userData != null && userData.MyProfile != null ? Mathf.Max(0, userData.MyProfile.exp) : 0;
+            var userLvData = DataManager.Instance != null ? DataManager.Instance.GetData<LevelData>("Level", userLv) : null;
+            int userMaxExp = Mathf.Max(1, userLvData != null ? userLvData.requiredExp : 1);
+
+            var playerExp = new Scavenger.UI.PlayerExpResult
+            {
+                oldLevel = userLv,
+                newLevel = userLv,
+                oldExp = userExp,
+                newExp = userExp,
+                maxExpForOldLevel = userMaxExp,
+                maxExpForNewLevel = userMaxExp,
+                addedExp = 0
+            };
+
+            List<Scavenger.UI.CharExpResult> charExpList = new List<Scavenger.UI.CharExpResult>();
+            if (DataManager.Instance != null)
+            {
+                int[] deckIds = userData != null ? userData.SelectedDeck : null;
+                if (PlayerController.LocalInstance != null)
+                {
+                    var localDeck = PlayerController.LocalInstance.GetLocalDeck();
+                    deckIds = new[] { localDeck.char1, localDeck.char2, localDeck.char3, localDeck.char4 };
+                }
+
+                if (deckIds != null)
+                {
+                    for (int i = 0; i < deckIds.Length; i++)
+                    {
+                        if (deckIds[i] <= 0) continue;
+                        var cData = DataManager.Instance.GetData<CharData>("Char", deckIds[i]);
+                        if (cData == null) continue;
+                        var dto = userData != null ? userData.GetCharacter(deckIds[i]) : null;
+                        int lv = dto != null ? Mathf.Max(1, dto.level) : 1;
+                        int exp = dto != null ? Mathf.Max(0, dto.exp) : 0;
+                        var lvData = DataManager.Instance.GetData<LevelData>("Level", lv);
+                        int reqExp = Mathf.Max(1, lvData != null ? lvData.requiredExp : 1);
+
+                        charExpList.Add(new Scavenger.UI.CharExpResult
+                        {
+                            charData = cData,
+                            oldLevel = lv,
+                            newLevel = lv,
+                            oldExp = exp,
+                            newExp = exp,
+                            maxExpForOldLevel = reqExp,
+                            maxExpForNewLevel = reqExp,
+                            addedExp = 0
+                        });
+                    }
+                }
+            }
+
+            if (MenuToggleController.Instance != null)
+            {
+                MenuToggleController.Instance.SetupClearResultData(loots, charExpList, playerExp, BuildStageClearSummary());
+            }
+            CancelClearFlow();
+        }
+
+        private Scavenger.UI.StageClearSummary BuildStageClearSummary()
+        {
+            int killedCount = 0;
+            var killedList = MobManager.GetKilledMonsters();
+            if (killedList != null)
+            {
+                for (int i = 0; i < killedList.Count; i++)
+                {
+                    if (killedList[i] != null && killedList[i].Amount > 0)
+                    {
+                        killedCount += killedList[i].Amount;
+                    }
+                }
+            }
+
+            return new Scavenger.UI.StageClearSummary
+            {
+                stageId = Scavenger.Core.SceneTransitionManager.ResolveCurrentStageId(),
+                clearTimeSeconds = _finalClearTimeSeconds,
+                killedEnemyCount = killedCount
+            };
+        }
+
+        private static int CalculateAddedExp(int oldLevel, int oldExp, int newLevel, int newExp)
+        {
+            if (newLevel <= oldLevel)
+            {
+                return Mathf.Max(0, newExp - oldExp);
+            }
+
+            int total = 0;
+            for (int lv = oldLevel; lv < newLevel; lv++)
+            {
+                var lvData = DataManager.Instance != null ? DataManager.Instance.GetData<LevelData>("Level", lv) : null;
+                int req = Mathf.Max(1, lvData != null ? lvData.requiredExp : 1);
+                total += req;
+            }
+
+            return Mathf.Max(0, total - oldExp + newExp);
+        }
+
+        private System.Collections.IEnumerator DelayedDedicatedServerShutdownRoutine()
+        {
+            yield return new WaitForSecondsRealtime(0.5f);
+            ReturnToMainMenu();
         }
 
         private void ReturnToMainMenu()

@@ -57,6 +57,11 @@ public class SkillData : IData
 
     public string GetLocalizedDescription()
     {
+        return Scavenger.UI.KeywordRichTextFormatter.StripToPlainText(LocalizationManager.Get(description));
+    }
+
+    public string GetLocalizedDescriptionRaw()
+    {
         return LocalizationManager.Get(description);
     }
 }
