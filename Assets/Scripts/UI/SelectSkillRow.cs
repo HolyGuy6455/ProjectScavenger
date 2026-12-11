@@ -70,7 +70,7 @@ public class SelectSkillRow : MonoBehaviour
         if (skillDescText != null)
         {
             Scavenger.UI.LocalizedText.ApplyFont(skillDescText);
-            skillDescText.text = skillData.GetLocalizedDescription();
+            Scavenger.UI.KeywordRichTextFormatter.ApplyTo(skillDescText, skillData.GetLocalizedDescriptionRaw());
         }
 
         if (selectedBorder != null) selectedBorder.SetActive(isEquipped);

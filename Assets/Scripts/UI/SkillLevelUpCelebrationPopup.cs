@@ -28,6 +28,7 @@ public class SkillLevelUpCelebrationPopup : MonoBehaviour
     [SerializeField] private RectTransform emblemRect;
 
     private SkillData _currentSkillData;
+    private SkillData _previousSkillData;
     private string _previewName;
     private string _previewDesc;
     private Coroutine _openAnimCoroutine;
@@ -86,11 +87,12 @@ public class SkillLevelUpCelebrationPopup : MonoBehaviour
         }
     }
 
-    public void Open(SkillData newSkillData)
+    public void Open(SkillData newSkillData, SkillData previousSkillData = null)
     {
         if (newSkillData == null) return;
 
         _currentSkillData = newSkillData;
+        _previousSkillData = previousSkillData;
         _previewName = null;
         _previewDesc = null;
         _isClosing = false;
@@ -130,6 +132,7 @@ public class SkillLevelUpCelebrationPopup : MonoBehaviour
     public void ApplyPreview(int level, Sprite iconSprite, string nameText, string descText)
     {
         _currentSkillData = null;
+        _previousSkillData = null;
         _previewName = nameText;
         _previewDesc = descText;
 
@@ -176,13 +179,29 @@ public class SkillLevelUpCelebrationPopup : MonoBehaviour
         if (skillDescription != null)
         {
             LocalizedText.ApplyFont(skillDescription);
+            string resolvedDesc = null;
             if (_currentSkillData != null)
             {
-                skillDescription.text = ResolveLocalized(_currentSkillData.description, _currentSkillData.description ?? string.Empty);
+                string newDesc = ResolveLocalized(_currentSkillData.description, _currentSkillData.description ?? string.Empty);
+                if (_previousSkillData != null)
+                {
+                    string prevDesc = ResolveLocalized(_previousSkillData.description, _previousSkillData.description ?? string.Empty);
+                    resolvedDesc = SkillDescriptionDiffFormatter.FormatComparison(prevDesc, newDesc);
+                }
+                else
+                {
+                    resolvedDesc = newDesc;
+                }
             }
             else if (_previewDesc != null)
             {
-                skillDescription.text = _previewDesc;
+                resolvedDesc = _previewDesc;
+            }
+
+            if (resolvedDesc != null)
+            {
+                var trigger = KeywordRichTextFormatter.ApplyTo(skillDescription, resolvedDesc);
+                trigger?.SetNonKeywordClickFallback(OnCloseClicked);
             }
         }
 

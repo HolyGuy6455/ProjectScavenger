@@ -19,11 +19,15 @@ public class SkillLevelUpPopup : MonoBehaviour
 
     private int _charId;
     private int _targetSkillId;
+    private SkillData _currentSkill;
+    private SkillData _nextSkill;
 
     public void Open(int charId, SkillData currentSkill, SkillData nextSkill)
     {
         _viewVersion++;
         _charId = charId;
+        _currentSkill = currentSkill;
+        _nextSkill = nextSkill;
         
         SkillData displaySkill = nextSkill != null ? nextSkill : currentSkill;
         if (displaySkill == null) return;
@@ -56,7 +60,12 @@ public class SkillLevelUpPopup : MonoBehaviour
         if (skillDescText != null)
         {
             LocalizedText.ApplyFont(skillDescText);
-            skillDescText.text = displaySkill.GetLocalizedDescription();
+            string descText = (_currentSkill != null && _nextSkill != null)
+                ? SkillDescriptionDiffFormatter.FormatComparison(
+                    _currentSkill.GetLocalizedDescriptionRaw(),
+                    _nextSkill.GetLocalizedDescriptionRaw())
+                : displaySkill.GetLocalizedDescriptionRaw();
+            KeywordRichTextFormatter.ApplyTo(skillDescText, descText);
         }
 
 
@@ -130,6 +139,7 @@ public class SkillLevelUpPopup : MonoBehaviour
         if (auth == null || userData == null) return;
         int charId = _charId;
         int skillId = _targetSkillId;
+        SkillData previousSkill = _currentSkill;
         int version = _viewVersion;
         string token = auth.AuthToken;
         var request = NetworkRequestManager.CreateJsonRequest(auth.ServerUrl + "/api/game/levelup-skill", "POST",
@@ -148,7 +158,7 @@ public class SkillLevelUpPopup : MonoBehaviour
             if (this == null || !isActiveAndEnabled || version != _viewVersion || OutGameUIManager.Instance == null) return;
             OutGameUIManager.Instance.ClosePopup(gameObject);
             var celebration = OutGameUIManager.Instance.ShowPopup<SkillLevelUpCelebrationPopup>(OutGamePopupType.SkillLevelUpCelebration);
-            if (celebration != null) celebration.Open(DataManager.Instance.GetData<SkillData>("Skill", skillId));
+            if (celebration != null) celebration.Open(DataManager.Instance.GetData<SkillData>("Skill", skillId), previousSkill);
         }, new NetworkRequestOptions
         {
             Name = "LevelUpSkill", DuplicateKey = $"{auth.Username}:LevelUpSkill:{charId}:{skillId}",

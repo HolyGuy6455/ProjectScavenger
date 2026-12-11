@@ -68,6 +68,8 @@ namespace Scavenger.UI
         }
 
         // 매니저가 비활성 상태의 캐시된 팝업에도 데이터를 전달할 수 있습니다.
+        // Prefab layout note: message renders in the large center text (messageText, 20-48pt),
+        // and description renders in the smaller top header line (descriptionText, 18-36pt).
         public void Configure(string message, Action onConfirm, Action onCancel = null,
             string description = null, string confirmLabel = "확인", string cancelLabel = "취소",
             bool showCancelButton = true)

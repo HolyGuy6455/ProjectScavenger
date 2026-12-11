@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityFigmaBridge.Runtime.UI;
 
 namespace Scavenger.UI
 {
@@ -11,10 +12,15 @@ namespace Scavenger.UI
         [Header("아이템 정보")]
         [SerializeField] private GameObject itemInfoRoot;
         [SerializeField] private Image itemIconImage;
+        [SerializeField] private FigmaImage itemIconRarityFrame;
         [SerializeField] private TextMeshProUGUI itemNameText;
         [SerializeField] private TextMeshProUGUI itemDescriptionText;
         [SerializeField] private TextMeshProUGUI ownedAmountText;
         [SerializeField] private TextMeshProUGUI categoryText;
+
+        private const float PopupAccentedStrokeWidth = 2.5f;
+        private const float PopupFillTintStrength = 0.16f;
+        private FigmaFrameVisualBackup _iconRarityFrameBackup;
 
         [Header("획득 경로")]
         [SerializeField] private GameObject shortcutRoot;
@@ -89,6 +95,7 @@ namespace Scavenger.UI
             }
 
             if (itemInfoRoot != null) itemInfoRoot.SetActive(true);
+            ApplyIconRarityVisual(_itemData.Rarity);
             if (itemNameText != null)
             {
                 LocalizedText.ApplyFont(itemNameText);
@@ -97,7 +104,7 @@ namespace Scavenger.UI
             if (itemDescriptionText != null)
             {
                 LocalizedText.ApplyFont(itemDescriptionText);
-                itemDescriptionText.text = _itemData.GetLocalizedDesc() ?? string.Empty;
+                KeywordRichTextFormatter.ApplyTo(itemDescriptionText, _itemData.GetLocalizedDesc() ?? string.Empty);
             }
 
             string category = GetCategoryName(_itemData.Category);
@@ -200,9 +207,30 @@ namespace Scavenger.UI
             ownedAmountText.text = LocalizationManager.Get("UI_ITEMINFO_OWNED_AMOUNT", amount.ToString("N0"));
         }
 
+        private void EnsureIconRarityFrame()
+        {
+            if (itemIconRarityFrame == null && itemIconImage != null && itemIconImage.transform.parent != null)
+            {
+                itemIconRarityFrame = itemIconImage.transform.parent.GetComponent<FigmaImage>();
+            }
+            _iconRarityFrameBackup.CaptureIfNeeded(itemIconRarityFrame);
+        }
+
+        private void ApplyIconRarityVisual(ItemRarity? rarity)
+        {
+            EnsureIconRarityFrame();
+            ItemRarityPalette.ApplyToFigmaFrame(
+                itemIconRarityFrame,
+                ref _iconRarityFrameBackup,
+                rarity,
+                PopupAccentedStrokeWidth,
+                PopupFillTintStrength);
+        }
+
         private void ClearDisplay()
         {
             _itemData = null;
+            ApplyIconRarityVisual(null);
             RefreshShortcuts();
             if (itemNameText != null) itemNameText.text = string.Empty;
             if (itemDescriptionText != null) itemDescriptionText.text = string.Empty;

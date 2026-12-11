@@ -6,6 +6,7 @@ public class EnemyData : IData
 {
     public int id;
     public string name;
+    public string desc;
     public string icon;
     public int hp;
     public int lootTable;
@@ -36,6 +37,24 @@ public class EnemyData : IData
     public string GetLocalizedName()
     {
         return LocalizationManager.Get(name);
+    }
+
+    public string GetLocalizedDesc()
+    {
+        return string.IsNullOrEmpty(desc) ? string.Empty : LocalizationManager.Get(desc);
+    }
+
+    public string GetLocalizedCategoryText()
+    {
+        string roleText = HasTag("Boss")
+            ? LocalizationManager.Get("UI_ENEMY_TAG_BOSS")
+            : LocalizationManager.Get("UI_ENEMY_TAG_NORMAL");
+
+        string typeText = HasTag("Mechanical")
+            ? LocalizationManager.Get("UI_ENEMY_TAG_MECHANICAL")
+            : (HasTag("Biological") ? LocalizationManager.Get("UI_ENEMY_TAG_BIOLOGICAL") : string.Empty);
+
+        return string.IsNullOrEmpty(typeText) ? roleText : $"{roleText} · {typeText}";
     }
 }
 
