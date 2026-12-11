@@ -237,6 +237,7 @@ public class SimpleCheater : MonoBehaviour
             rb.position = destination;
             rb.linearVelocity = Vector3.zero;
         }
+        target.GetComponent<PlayerController>()?.NotifyTeleported(destination);
     }
 
     /// <summary>

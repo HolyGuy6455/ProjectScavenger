@@ -22,6 +22,7 @@ public class StoryData : IData
     public string excerpt;
     public string excerptSource;
 
+    public bool isComingSoon;
     public int preStoryId;
     public int requiredStageId;
     public StoryUnlockCost[] unlockCosts;
@@ -29,7 +30,7 @@ public class StoryData : IData
     public QuestReward[] rewards;
 
     public bool HasAnyUnlockCondition =>
-        preStoryId > 0 || requiredStageId > 0 || (unlockCosts != null && unlockCosts.Length > 0);
+        isComingSoon || preStoryId > 0 || requiredStageId > 0 || (unlockCosts != null && unlockCosts.Length > 0);
 
     public int GetId() => id;
 

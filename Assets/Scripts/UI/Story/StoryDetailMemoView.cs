@@ -114,15 +114,38 @@ namespace Scavenger.UI
 
             UpdateStatusBadge(state);
 
+            bool isComingSoon = state == StoryEpisodeState.ComingSoon;
             bool isLockedOrUnlockable = state == StoryEpisodeState.Locked || state == StoryEpisodeState.Unlockable;
+            bool hideBody = isLockedOrUnlockable || isComingSoon;
 
             if (lockedNoticeBox != null)
-                lockedNoticeBox.SetActive(isLockedOrUnlockable);
+            {
+                lockedNoticeBox.SetActive(hideBody);
+                if (hideBody)
+                {
+                    LocalizedText noticeLoc = lockedNoticeBox.GetComponentInChildren<LocalizedText>(true);
+                    if (noticeLoc != null)
+                    {
+                        noticeLoc.SetKey(isComingSoon ? "UI_STORY_COMING_SOON_NOTICE" : "UI_STORY_LOCKED_NOTICE");
+                    }
+                    else
+                    {
+                        TextMeshProUGUI noticeTmp = lockedNoticeBox.GetComponentInChildren<TextMeshProUGUI>(true);
+                        if (noticeTmp != null)
+                        {
+                            LocalizedText.ApplyFont(noticeTmp);
+                            noticeTmp.text = isComingSoon
+                                ? StoryUIHelper.GetLocalized("UI_STORY_COMING_SOON_NOTICE", "업데이트 예정인 스토리입니다.\n추후 업데이트를 통해 공개될 예정입니다.")
+                                : StoryUIHelper.GetLocalized("UI_STORY_LOCKED_NOTICE", "잠겨 있는 스토리입니다.\n해금 조건을 충족하면 열람할 수 있습니다.");
+                        }
+                    }
+                }
+            }
 
             if (summaryBox != null)
-                summaryBox.SetActive(!isLockedOrUnlockable);
+                summaryBox.SetActive(!hideBody);
 
-            if (!isLockedOrUnlockable)
+            if (!hideBody)
             {
                 if (summaryText != null)
                 {
@@ -140,7 +163,15 @@ namespace Scavenger.UI
             }
 
             RefreshUnlockConditions(story, isLockedOrUnlockable);
-            RefreshRewardSection(story, isRewarded);
+            if (isComingSoon)
+            {
+                if (rewardSection != null)
+                    rewardSection.SetActive(false);
+            }
+            else
+            {
+                RefreshRewardSection(story, isRewarded);
+            }
             RefreshPrimaryCta(state);
 
             if (detailMemoCard != null)
@@ -153,7 +184,7 @@ namespace Scavenger.UI
         public void SetPrimaryActionInteractable(bool interactable)
         {
             if (primaryActionButton != null)
-                primaryActionButton.interactable = interactable && _currentState != StoryEpisodeState.Locked;
+                primaryActionButton.interactable = interactable && _currentState != StoryEpisodeState.Locked && _currentState != StoryEpisodeState.ComingSoon;
         }
 
         private void UpdateStatusBadge(StoryEpisodeState state)
@@ -182,6 +213,11 @@ namespace Scavenger.UI
                     accent = UnlockableColor;
                     bgColor = new Color(accent.r, accent.g, accent.b, 0.20f);
                     textColor = UnlockableBadgeTextColor;
+                    break;
+                case StoryEpisodeState.ComingSoon:
+                    label = StoryUIHelper.GetLocalized("UI_STORY_STATE_COMING_SOON", "업데이트 예정");
+                    bgColor = LockedBgColor;
+                    textColor = LockedTextColor;
                     break;
                 default:
                     label = StoryUIHelper.GetLocalized("UI_STORY_STATE_LOCKED", "잠김");
@@ -420,6 +456,12 @@ namespace Scavenger.UI
                     btnLabel = StoryUIHelper.GetLocalized("UI_STORY_CTA_UNLOCK", "스토리 해금하기");
                     btnIcon = unlockSprite;
                     interactable = true;
+                    break;
+                case StoryEpisodeState.ComingSoon:
+                    btnColor = LockedBtnColor;
+                    btnLabel = StoryUIHelper.GetLocalized("UI_STORY_CTA_COMING_SOON", "업데이트 예정");
+                    btnIcon = lockSprite;
+                    interactable = false;
                     break;
                 default:
                     btnColor = LockedBtnColor;

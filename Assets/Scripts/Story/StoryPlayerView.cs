@@ -268,6 +268,7 @@ namespace Scavenger.Story
 
             string speakerActorId = GetFocusedSpeakerActorId(activeStep);
             bool hasActiveSpeaker = !string.IsNullOrEmpty(speakerActorId);
+            StoryCharacterSlotView focusedSlot = null;
             foreach (var kvp in snapshot.characters)
             {
                 var ch = kvp.Value;
@@ -280,6 +281,10 @@ namespace Scavenger.Story
                     sprite = CharacterExpressionDatabase.Instance.ResolveDefaultStandSprite(ch.actorId);
                 }
                 bool focused = !hasActiveSpeaker || string.Equals(ch.actorId, speakerActorId, StringComparison.OrdinalIgnoreCase);
+                if (hasActiveSpeaker && focused)
+                {
+                    focusedSlot = slotView;
+                }
                 Vector2 targetPos = GetSlotBasePosition(ch.slot) + new Vector2(ch.offsetX, ch.offsetY);
                 slotView.ConfigureImmediate(
                     ch.actorId,
@@ -290,6 +295,11 @@ namespace Scavenger.Story
                     focused,
                     ch.emoteType,
                     ch.expression);
+            }
+
+            if (focusedSlot != null)
+            {
+                focusedSlot.transform.SetAsLastSibling();
             }
 
             if (fadeOverlay != null)
@@ -371,7 +381,7 @@ namespace Scavenger.Story
                 : null;
             bool hasVisibleSpeaker = speakerSlot != null && speakerSlot.IsVisible;
             float charLayerScaleX = characterLayer != null ? characterLayer.localScale.x : 1f;
-            float targetSpeakerX = hasVisibleSpeaker ? speakerSlot.RootAnchoredX * charLayerScaleX : 0f;
+            float targetSpeakerX = hasVisibleSpeaker ? speakerSlot.TargetAnchoredX * charLayerScaleX : 0f;
 
             dialogueBubble.SetHorizontalTarget(targetSpeakerX, bubbleTopAnchorY, showTail: hasVisibleSpeaker);
             return body;
@@ -402,11 +412,21 @@ namespace Scavenger.Story
 
             string speakerActorId = GetFocusedSpeakerActorId(step);
             bool focusBySpeaker = !string.IsNullOrEmpty(speakerActorId);
+            StoryCharacterSlotView focusedSlot = null;
             foreach (var slot in characterSlots)
             {
                 if (slot == null || !slot.IsVisible) continue;
                 bool focused = !focusBySpeaker || slot.MatchesActor(speakerActorId);
+                if (focusBySpeaker && focused)
+                {
+                    focusedSlot = slot;
+                }
                 slot.SetFocused(focused, immediate);
+            }
+
+            if (focusedSlot != null)
+            {
+                focusedSlot.transform.SetAsLastSibling();
             }
         }
 

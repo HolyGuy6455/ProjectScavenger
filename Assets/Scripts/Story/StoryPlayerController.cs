@@ -39,11 +39,14 @@ namespace Scavenger.Story
         private SoundKey _previousBgmKey = SoundKey.None;
         private bool _hasCapturedPreviousBgm;
         private bool _storyModifiedBgm;
+        private DefaultConfirmPopup _skipConfirmPopup;
 
         public bool IsPlaying { get; private set; }
         public bool IsAutoPlay { get; private set; }
         public int CurrentStepIndex { get; private set; } = -1;
         public StoryPlayerView View => view;
+        private bool IsSkipConfirmOpen => _skipConfirmPopup != null && _skipConfirmPopup.gameObject.activeInHierarchy;
+        private bool IsOverlayBlockingPlayback => IsSkipConfirmOpen || (view != null && view.IsLogOpen);
 
         public event Action<int> OnStepChanged;
 
@@ -83,6 +86,16 @@ namespace Scavenger.Story
             var keyboard = Keyboard.current;
             if (keyboard == null) return;
 
+            if (IsSkipConfirmOpen)
+            {
+                if (keyboard.escapeKey.wasPressedThisFrame)
+                {
+                    _skipConfirmPopup.Cancel();
+                    PlayUiSfx(logCloseSfxKey);
+                }
+                return;
+            }
+
             if (view != null && view.IsLogOpen)
             {
                 if (keyboard.escapeKey.wasPressedThisFrame)
@@ -107,6 +120,7 @@ namespace Scavenger.Story
 
         public void ToggleAutoPlay()
         {
+            if (IsSkipConfirmOpen) return;
             SetAutoPlay(!IsAutoPlay);
         }
 
@@ -121,7 +135,7 @@ namespace Scavenger.Story
 
         private void HandleLogClicked()
         {
-            if (!IsPlaying || view == null || view.LogView == null) return;
+            if (!IsPlaying || IsSkipConfirmOpen || view == null || view.LogView == null) return;
             view.LogView.Toggle();
         }
 
@@ -161,6 +175,11 @@ namespace Scavenger.Story
             CancelAndDisposeCts(ref _stepCts);
             CancelAndDisposeCts(ref _playbackCts);
 
+            if (_skipConfirmPopup != null && _skipConfirmPopup.gameObject.activeSelf)
+            {
+                _skipConfirmPopup.Close();
+            }
+
             if (view != null)
             {
                 view.CancelAllSlotMotions();
@@ -190,7 +209,7 @@ namespace Scavenger.Story
         public void RequestAdvance()
         {
             if (!IsPlaying) return;
-            if (view != null && view.IsLogOpen) return;
+            if (IsOverlayBlockingPlayback) return;
 
             if (_isTyping)
             {
@@ -207,8 +226,57 @@ namespace Scavenger.Story
 
         public void RequestSkip()
         {
-            if (!IsPlaying) return;
-            FinishPlayback(wasSkipped: true);
+            if (!IsPlaying || IsSkipConfirmOpen) return;
+            ShowSkipConfirmPopup();
+        }
+
+        private void ShowSkipConfirmPopup()
+        {
+            if (_skipConfirmPopup == null)
+            {
+                GameObject prefab = Resources.Load<GameObject>("UIPrefabs/Popups/DefaultConfirmPopup");
+                DefaultConfirmPopup template = prefab != null ? prefab.GetComponent<DefaultConfirmPopup>() : null;
+                if (template == null)
+                {
+                    FinishPlayback(wasSkipped: true);
+                    return;
+                }
+
+                _skipConfirmPopup = Instantiate(template, transform, false);
+                if (_skipConfirmPopup.transform is RectTransform rect)
+                {
+                    rect.anchoredPosition = Vector2.zero;
+                    rect.localScale = Vector3.one;
+                }
+                _skipConfirmPopup.SetStandaloneMode(true);
+            }
+
+            string title = LocalizationManager.HasKey("UI_STORY_SKIP_CONFIRM_TITLE")
+                ? LocalizationManager.Get("UI_STORY_SKIP_CONFIRM_TITLE")
+                : "스토리 스킵";
+            string desc = LocalizationManager.HasKey("UI_STORY_SKIP_CONFIRM_DESC")
+                ? LocalizationManager.Get("UI_STORY_SKIP_CONFIRM_DESC")
+                : "스토리를 스킵하시겠습니까?";
+            string confirmLabel = LocalizationManager.HasKey("UI_STORY_SKIP_CONFIRM_BTN")
+                ? LocalizationManager.Get("UI_STORY_SKIP_CONFIRM_BTN")
+                : "스킵";
+
+            _skipConfirmPopup.transform.SetAsLastSibling();
+            _skipConfirmPopup.Open(
+                desc,
+                onConfirm: () =>
+                {
+                    if (this != null && IsPlaying)
+                    {
+                        FinishPlayback(wasSkipped: true);
+                    }
+                },
+                onCancel: null,
+                description: title,
+                confirmLabel: confirmLabel,
+                cancelLabel: "취소",
+                showCancelButton: true);
+            PlayUiSfx(SoundKey.UIPopupOpen);
         }
 
         private async void RunPlaybackEntryAsync(StoryScriptData script, int startStepIndex, CancellationToken playbackCt)
@@ -351,7 +419,7 @@ namespace Scavenger.Story
                 {
                     await Awaitable.NextFrameAsync(playbackCt);
 
-                    if (view != null && view.IsLogOpen)
+                    if (IsOverlayBlockingPlayback)
                     {
                         continue;
                     }
@@ -647,7 +715,7 @@ namespace Scavenger.Story
                 while (visible < totalChars && !_skipTypingRequested)
                 {
                     ct.ThrowIfCancellationRequested();
-                    if (view == null || !view.IsLogOpen)
+                    if (!IsOverlayBlockingPlayback)
                     {
                         visible += Time.deltaTime * speed;
                         int nextVisible = Mathf.Clamp(Mathf.FloorToInt(visible), 0, totalChars);

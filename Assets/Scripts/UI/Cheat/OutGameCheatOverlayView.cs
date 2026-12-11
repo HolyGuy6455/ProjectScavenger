@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using Scavenger.Network;
 using Scavenger.Network.DTOs;
+using Scavenger.Story;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -67,6 +68,11 @@ namespace Scavenger.UI
         private Image _soundLogToggleBg;
         private TMP_Text _soundLogToggleLabel;
 
+        private const string DevTestStoryScriptId = "story_dev_test";
+        private GameObject _testStoryCanvasObj;
+        private GameObject _testStoryPlayerInstance;
+        private bool _isLoadingTestStory;
+
         public bool IsVisible => _rootCanvasObj != null && _rootCanvasObj.activeSelf;
 
         private void OnEnable()
@@ -90,6 +96,12 @@ namespace Scavenger.UI
             {
                 Destroy(_rootCanvasObj);
                 _rootCanvasObj = null;
+            }
+            if (_testStoryCanvasObj != null)
+            {
+                Destroy(_testStoryCanvasObj);
+                _testStoryCanvasObj = null;
+                _testStoryPlayerInstance = null;
             }
         }
 
@@ -308,6 +320,9 @@ namespace Scavenger.UI
 
             Transform storyResetRow = BuildRow(content, "스토리 전부 안 읽음 처리", "내 스토리 진행도 및 미수령 스토리 보상 초기화");
             CreateButton("StoryResetAllBtn", storyResetRow, "전체 초기화", DangerBtnColor, 116f, 40f, OnClickResetAllStoriesUnread, 16f);
+
+            Transform storyTestRow = BuildRow(content, "테스트 스토리 재생", "숨겨진 테스트 스토리(story_dev_test) 즉시 재생 (서버 기록 없음)");
+            CreateButton("StoryPlayDevTestBtn", storyTestRow, "재생", SecondaryBtnColor, 116f, 40f, OnClickPlayDevTestStory, 16f);
 
             BuildSectionHeader(content, "로컬 디버그");
             BuildToggleRow(
@@ -868,6 +883,106 @@ namespace Scavenger.UI
         {
             SetStatus("스토리 전체 미읽음 초기화 요청 중...", isPending: true);
             OutGameCheatService.ResetAllStoriesUnread(HandleCheatResult);
+        }
+
+        private void OnClickPlayDevTestStory()
+        {
+            if (_isLoadingTestStory) return;
+            _ = PlayDevTestStoryAsync();
+        }
+
+        private async Awaitable PlayDevTestStoryAsync()
+        {
+            if (DataManager.Instance == null)
+            {
+                SetStatus("DataManager를 찾을 수 없습니다.", isSuccess: false);
+                return;
+            }
+
+            _isLoadingTestStory = true;
+            SetStatus("테스트 스토리(story_dev_test) 로딩 중...", isPending: true);
+
+            StoryScriptData script;
+            try
+            {
+                script = await DataManager.Instance.LoadStoryScriptAsync(DevTestStoryScriptId, destroyCancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+                if (this != null)
+                {
+                    SetStatus($"테스트 스토리 로딩 오류: {e.Message}", isSuccess: false);
+                }
+                return;
+            }
+            finally
+            {
+                _isLoadingTestStory = false;
+            }
+
+            if (this == null) return;
+            if (script == null)
+            {
+                SetStatus("테스트 스토리(story_dev_test)를 불러오지 못했습니다.", isSuccess: false);
+                return;
+            }
+
+            if (_testStoryCanvasObj == null)
+            {
+                _testStoryCanvasObj = new GameObject("OutGameDevTestStoryCanvas");
+                Canvas canvas = _testStoryCanvasObj.AddComponent<Canvas>();
+                canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                canvas.sortingOrder = 5001;
+
+                CanvasScaler scaler = _testStoryCanvasObj.AddComponent<CanvasScaler>();
+                scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+                scaler.referenceResolution = new Vector2(1920f, 1080f);
+                scaler.matchWidthOrHeight = 0.5f;
+
+                _testStoryCanvasObj.AddComponent<GraphicRaycaster>();
+            }
+
+            if (_testStoryPlayerInstance == null)
+            {
+                GameObject prefab = Resources.Load<GameObject>("UIPrefabs/Panels/StoryPlayerPanel");
+                if (prefab == null)
+                {
+                    SetStatus("StoryPlayerPanel 프리팹을 찾을 수 없습니다.", isSuccess: false);
+                    return;
+                }
+
+                _testStoryPlayerInstance = Instantiate(prefab, _testStoryCanvasObj.transform, false);
+            }
+
+            StoryPlayerController controller = _testStoryPlayerInstance.GetComponent<StoryPlayerController>();
+            if (controller == null)
+            {
+                _testStoryPlayerInstance.SetActive(false);
+                _testStoryCanvasObj.SetActive(false);
+                SetStatus("StoryPlayerController를 찾을 수 없습니다.", isSuccess: false);
+                return;
+            }
+
+            Hide();
+            _testStoryCanvasObj.SetActive(true);
+            _testStoryPlayerInstance.SetActive(true);
+            _testStoryCanvasObj.transform.SetAsLastSibling();
+            _testStoryPlayerInstance.transform.SetAsLastSibling();
+
+            controller.PlayScript(script, 0, wasSkipped =>
+            {
+                if (_testStoryPlayerInstance != null) _testStoryPlayerInstance.SetActive(false);
+                if (_testStoryCanvasObj != null) _testStoryCanvasObj.SetActive(false);
+                if (this != null)
+                {
+                    SetStatus(wasSkipped ? "테스트 스토리 스킵 완료" : "테스트 스토리 재생 완료", isSuccess: true);
+                }
+            });
         }
 
         private void OnClickResetRedDotSeenStates()

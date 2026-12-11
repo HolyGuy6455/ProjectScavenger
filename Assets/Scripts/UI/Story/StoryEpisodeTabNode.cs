@@ -67,11 +67,13 @@ namespace Scavenger.UI
                 episodeNumText.text = $"EP.{data.episodeIndex:D2}";
             }
 
+            bool isLockedStyle = state == StoryEpisodeState.Locked || state == StoryEpisodeState.ComingSoon;
+
             if (titleText != null)
             {
                 LocalizedText.ApplyFont(titleText);
                 titleText.text = StoryUIHelper.FormatVerticalTitle(data.GetLocalizedTitle());
-                titleText.color = state == StoryEpisodeState.Locked ? LockedTitleColor : NormalTitleColor;
+                titleText.color = isLockedStyle ? LockedTitleColor : NormalTitleColor;
             }
 
             ApplyStateVisual(state, isSelected);
@@ -129,6 +131,11 @@ namespace Scavenger.UI
                     label = StoryUIHelper.GetLocalized("UI_STORY_STATE_UNLOCKABLE", "해금 가능");
                     icon = unlockableSprite;
                     break;
+                case StoryEpisodeState.ComingSoon:
+                    accent = LockedAccentColor;
+                    label = StoryUIHelper.GetLocalized("UI_STORY_STATE_COMING_SOON", "업데이트 예정");
+                    icon = lockedSprite;
+                    break;
                 default:
                     accent = LockedAccentColor;
                     label = StoryUIHelper.GetLocalized("UI_STORY_STATE_LOCKED", "잠김");
@@ -136,11 +143,13 @@ namespace Scavenger.UI
                     break;
             }
 
+            bool isLockedStyle = state == StoryEpisodeState.Locked || state == StoryEpisodeState.ComingSoon;
+
             if (paperBg != null)
             {
                 paperBg.color = isSelected
                     ? ActivePaperColor
-                    : (state == StoryEpisodeState.Locked ? LockedPaperColor : ReadPaperColor);
+                    : (isLockedStyle ? LockedPaperColor : ReadPaperColor);
             }
 
             if (topAccentBar != null) topAccentBar.color = accent;
@@ -149,7 +158,7 @@ namespace Scavenger.UI
             {
                 LocalizedText.ApplyFont(stateLabelText);
                 stateLabelText.text = label;
-                stateLabelText.color = state == StoryEpisodeState.Locked
+                stateLabelText.color = isLockedStyle
                     ? new Color(0.56f, 0.49f, 0.43f, 1f)
                     : accent;
             }

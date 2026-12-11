@@ -30,10 +30,13 @@ namespace Scavenger.Story
         private uint _motionVersion;
         private float _baseScale = 1f;
         private Color _currentTint = Color.white;
+        private Vector2 _targetAnchoredPosition;
+        private bool _hasTargetAnchoredPosition;
 
         public string ActorId { get; private set; } = string.Empty;
         public bool IsVisible { get; private set; }
         public float RootAnchoredX => rootRect != null ? rootRect.anchoredPosition.x : 0f;
+        public float TargetAnchoredX => _hasTargetAnchoredPosition ? _targetAnchoredPosition.x : RootAnchoredX;
 
         public bool MatchesActor(string actorId)
         {
@@ -111,6 +114,8 @@ namespace Scavenger.Story
 
             ActorId = CharacterExpressionDatabase.NormalizeProfileId(actorId);
             _baseScale = scale > 0.01f ? scale : 1f;
+            _targetAnchoredPosition = targetPos;
+            _hasTargetAnchoredPosition = true;
             IsVisible = true;
 
             gameObject.SetActive(true);
@@ -160,6 +165,7 @@ namespace Scavenger.Story
             if (portraitView != null) portraitView.StopBlink();
             ActorId = string.Empty;
             IsVisible = false;
+            _hasTargetAnchoredPosition = false;
             SetEmote(StoryEmoteType.None);
             if (canvasGroup != null) canvasGroup.alpha = 0f;
             gameObject.SetActive(false);
@@ -229,6 +235,9 @@ namespace Scavenger.Story
         {
             if (!IsVisible) return;
 
+            _targetAnchoredPosition = targetPos;
+            _hasTargetAnchoredPosition = true;
+
             if (transition == StoryCharTransition.None || duration <= 0.001f)
             {
                 if (rootRect != null) rootRect.anchoredPosition = targetPos;
@@ -279,6 +288,9 @@ namespace Scavenger.Story
         public async Awaitable PlayMoveToAsync(Vector2 targetPos, float duration, CancellationToken externalCt)
         {
             if (!IsVisible) return;
+
+            _targetAnchoredPosition = targetPos;
+            _hasTargetAnchoredPosition = true;
 
             uint version = BeginMotionCts(externalCt, out CancellationToken ct);
             try

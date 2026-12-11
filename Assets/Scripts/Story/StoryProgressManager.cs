@@ -11,7 +11,8 @@ namespace Scavenger.Story
         Locked = 0,
         Unlockable = 1,
         Unread = 2,
-        Read = 3
+        Read = 3,
+        ComingSoon = 4
     }
 
     /// <summary>
@@ -107,7 +108,7 @@ namespace Scavenger.Story
 
         public bool IsUnlocked(StoryData story)
         {
-            if (story == null) return false;
+            if (story == null || story.isComingSoon) return false;
             if (!story.HasAnyUnlockCondition) return true;
             return _storyStates.TryGetValue(story.id, out var dto) && dto.isUnlocked;
         }
@@ -174,13 +175,14 @@ namespace Scavenger.Story
 
         public bool CanUnlock(StoryData story)
         {
-            if (story == null || IsUnlocked(story)) return false;
+            if (story == null || story.isComingSoon || IsUnlocked(story)) return false;
             return IsPreStoryMet(story) && IsRequiredStageMet(story) && AreAllCostsMet(story);
         }
 
         public StoryEpisodeState GetEpisodeState(StoryData story)
         {
             if (story == null) return StoryEpisodeState.Locked;
+            if (story.isComingSoon) return StoryEpisodeState.ComingSoon;
             if (IsRead(story.id)) return StoryEpisodeState.Read;
             if (IsUnlocked(story)) return StoryEpisodeState.Unread;
             return CanUnlock(story) ? StoryEpisodeState.Unlockable : StoryEpisodeState.Locked;

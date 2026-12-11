@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using UnityEngine;
 
@@ -14,8 +15,9 @@ namespace Scavenger.Story
 
         [SerializeField] private StoryPlayerController controller;
         [SerializeField] private string defaultScriptRelativePath = "Assets/GameData/Stories/story_ch01_ep01.json";
+        [SerializeField] private LanguageCode previewLanguage = LanguageCode.KO;
 
-        private void Start()
+        private async Awaitable Start()
         {
 #if UNITY_EDITOR
             Application.runInBackground = true;
@@ -40,6 +42,15 @@ namespace Scavenger.Story
 #if UNITY_EDITOR
             LocalizationManager.ReloadEditorTsvCache();
 #endif
+            try
+            {
+                await LocalizationManager.LoadLanguageAsync(previewLanguage, destroyCancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+
             string json = File.ReadAllText(path);
             StoryScriptData script = JsonUtility.FromJson<StoryScriptData>(json);
             if (script == null)
