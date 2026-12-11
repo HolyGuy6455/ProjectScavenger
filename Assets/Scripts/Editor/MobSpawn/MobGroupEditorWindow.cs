@@ -15,10 +15,6 @@ public class MobGroupEditorWindow : EditorWindow
     // New/Edit State
     private string editGroupID = "";
     private string editMemo = "";
-    private MobCategory editCategory = MobCategory.None;
-    private string editSpawnTag = "";
-    private int editDangerLevel = 1;
-    private float editAreaSize = 5f;
 
     [MenuItem("Tools/Mob Group Dashboard")]
     public static void ShowWindow()
@@ -85,8 +81,8 @@ public class MobGroupEditorWindow : EditorWindow
         foreach (var group in cachedGroups)
         {
             GUI.backgroundColor = (selectedGroup == group) ? Color.cyan : Color.white;
-            string tagBadge = string.IsNullOrWhiteSpace(group.SpawnTag) ? "" : $" [{group.SpawnTag.Trim()}]";
-            if (GUILayout.Button($"{group.GroupID} ({group.Category}){tagBadge}"))
+            int mobCount = group.SpawnInfos != null ? group.SpawnInfos.Count : 0;
+            if (GUILayout.Button($"{group.GroupID} ({mobCount})"))
             {
                 SelectGroup(group);
             }
@@ -101,10 +97,6 @@ public class MobGroupEditorWindow : EditorWindow
         selectedGroup = group;
         editGroupID = group.GroupID;
         editMemo = group.Memo;
-        editCategory = group.Category;
-        editSpawnTag = group.SpawnTag ?? "";
-        editDangerLevel = group.DangerLevel;
-        editAreaSize = group.AreaSize;
     }
 
     private void DrawDetailPanel()
@@ -117,13 +109,6 @@ public class MobGroupEditorWindow : EditorWindow
         
         GUILayout.Label("Memo");
         editMemo = EditorGUILayout.TextArea(editMemo, GUILayout.Height(60));
-        
-        editCategory = (MobCategory)EditorGUILayout.EnumFlagsField("Category", editCategory);
-        editSpawnTag = EditorGUILayout.TextField(
-            new GUIContent("Spawn Tag (Optional)", "비워두면 일반 스포너에서 Category/Danger/AreaSize로 매칭됩니다. 태그(예: Stage002_Warehouse)를 입력하면 같은 RequiredTag를 가진 스포너에서만 소환됩니다."),
-            editSpawnTag);
-        editDangerLevel = EditorGUILayout.IntSlider("Danger Level", editDangerLevel, 1, 10);
-        editAreaSize = EditorGUILayout.FloatField("Area Size", editAreaSize);
 
         GUILayout.Space(10);
         
@@ -165,17 +150,10 @@ public class MobGroupEditorWindow : EditorWindow
             return;
         }
 
-        // Authoring 컴포넌트의 설정된 반지름을 AreaSize로 동기화하여 저장
-        editAreaSize = authoringRoot.radius;
-
         MobGroupData newData = new MobGroupData
         {
             GroupID = editGroupID,
             Memo = editMemo,
-            Category = editCategory,
-            SpawnTag = string.IsNullOrWhiteSpace(editSpawnTag) ? "" : editSpawnTag.Trim(),
-            DangerLevel = editDangerLevel,
-            AreaSize = authoringRoot.radius,
             SpawnInfos = new List<MobSpawnInfo>()
         };
 
@@ -213,9 +191,6 @@ public class MobGroupEditorWindow : EditorWindow
             EditorUtility.DisplayDialog("Error", "Cannot find 'MobGroupAuthoring' component in the scene. Please add it to a center object.", "OK");
             return;
         }
-
-        // 씬의 Authoring 컴포넌트 반지름을 로드한 데이터의 AreaSize로 맞춤
-        authoringRoot.radius = data.AreaSize;
 
         // Clear existing children
         for (int i = authoringRoot.transform.childCount - 1; i >= 0; i--)

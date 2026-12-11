@@ -5,18 +5,8 @@ using System.Collections.Generic;
 public class MobSpawner : MonoBehaviour
 {
     [Header("Spawner Settings")]
-    public MobCategory AllowedCategories = MobCategory.Animal | MobCategory.Robot;
-    
-    [Range(1, 10)]
-    public int MaxDangerLevel = 3;
-    
-    public float SpawnRadius = 5f;
-
-    [Tooltip("지정하면 랜덤 카테고리 매칭 대신 해당 GroupID의 몹 그룹을 확정 소환합니다. (보스 스포너 등)")]
-    public string FixedGroupId = "";
-
-    [Tooltip("지정하면 일반 카테고리 매칭 대신 해당 SpawnTag를 가진 몹 그룹들 중에서만 랜덤 소환합니다. (예: Stage002_Warehouse)")]
-    public string RequiredTag = "";
+    [Tooltip("이 스포너에서 등장할 수 있는 몹 그룹 ID 목록입니다. 1개면 확정 소환, 여러 개면 무작위로 1개를 소환합니다.")]
+    public List<string> SpawnGroupIds = new List<string>();
 
     [Header("Patrol Settings (Optional)")]
     [Tooltip("2~4개의 순찰 지점 Transform을 지정하면 스폰된 몹 중 순찰 블랙보드를 가진 개체가 해당 경로를 순찰합니다.")]
@@ -27,12 +17,10 @@ public class MobSpawner : MonoBehaviour
 
     private void OnDrawGizmos()
     {
-        // Danger Level에 따라 기즈모 색상을 서서히 변경 (1=초록, 5=노랑, 10=빨강)
-        float t = (MaxDangerLevel - 1) / 9f;
-        Gizmos.color = Color.Lerp(new Color(0f, 1f, 0f, 0.5f), new Color(1f, 0f, 0f, 0.5f), t);
-        
-        // 스폰 가능 반경 표시
-        Gizmos.DrawSphere(transform.position, SpawnRadius);
+        Gizmos.color = new Color(1f, 0.55f, 0.1f, 0.45f);
+        Gizmos.DrawSphere(transform.position, 0.6f);
+        Gizmos.color = new Color(1f, 0.55f, 0.1f, 0.9f);
+        Gizmos.DrawWireSphere(transform.position, 0.6f);
 
         DrawPatrolGizmos();
     }
@@ -81,11 +69,15 @@ public class MobSpawner : MonoBehaviour
             return;
         }
 
+        if (SpawnGroupIds == null || SpawnGroupIds.Count == 0)
+        {
+            Debug.LogWarning($"[MobSpawner] '{name}'에 지정된 SpawnGroupIds가 없습니다.", this);
+            return;
+        }
+
         // 💡 실제 몬스터 스폰 로직은 중앙 집중화된 MobManager에게 위임합니다.
         _spawnedMobs.RemoveAll(mob => mob == null);
-        List<GameObject> spawned = !string.IsNullOrWhiteSpace(FixedGroupId)
-            ? MobManager.Instance.SpawnMobGroupById(FixedGroupId.Trim(), transform.position)
-            : MobManager.Instance.SpawnMobGroup(AllowedCategories, MaxDangerLevel, SpawnRadius, transform.position, RequiredTag);
+        List<GameObject> spawned = MobManager.Instance.SpawnMobGroup(SpawnGroupIds, transform.position);
         _spawnedMobs.AddRange(spawned);
         ApplyPatrolWaypoints(spawned);
     }

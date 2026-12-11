@@ -215,6 +215,40 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3e14dfdfaac630540a1d33783264b886, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Scavenger.Network.ItemSpawnPoint
+--- !u!1 &37782004
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 37782005}
+  m_Layer: 0
+  m_Name: Stage001Ambience
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &37782005
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 37782004}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 823741941}
+  - {fileID: 1333708761}
+  - {fileID: 1464206689}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &52495161
 GameObject:
   m_ObjectHideFlags: 0
@@ -1221,6 +1255,18 @@ PrefabInstance:
     - target: {fileID: 1517414741565351400, guid: 07f7ac9823a9d3e4393419dddd4c56bd, type: 3}
       propertyPath: MaxDangerLevel
       value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 1517414741565351400, guid: 07f7ac9823a9d3e4393419dddd4c56bd, type: 3}
+      propertyPath: SpawnGroupIds.Array.size
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 1517414741565351400, guid: 07f7ac9823a9d3e4393419dddd4c56bd, type: 3}
+      propertyPath: 'SpawnGroupIds.Array.data[0]'
+      value: Anim_002_5Roosters
+      objectReference: {fileID: 0}
+    - target: {fileID: 1517414741565351400, guid: 07f7ac9823a9d3e4393419dddd4c56bd, type: 3}
+      propertyPath: 'SpawnGroupIds.Array.data[1]'
+      value: Robot_001_3SecurityRobots
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -2313,6 +2359,58 @@ MonoBehaviour:
   checkHeight: 0
   gizmoColor: {r: 0.42, g: 0.88, b: 0.35, a: 0.2}
   alwaysShowGizmo: 1
+--- !u!1 &823741940
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 823741941}
+  - component: {fileID: 823741942}
+  m_Layer: 0
+  m_Name: OutdoorWind
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &823741941
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 823741940}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 37782005}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &823741942
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 823741940}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8530c935e3e678446bdac439e8a446ae, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Scavenger.Environment.StageAmbienceEmitter
+  mode: 0
+  soundKey: 93
+  minInterval: 10
+  maxInterval: 20
+  initialDelayMin: 0
+  initialDelayMax: 0
+  spawnAroundPlayerRadiusMin: 0
+  spawnAroundPlayerRadiusMax: 0
 --- !u!1 &896392733
 GameObject:
   m_ObjectHideFlags: 0
@@ -2866,6 +2964,18 @@ PrefabInstance:
       propertyPath: MaxDangerLevel
       value: 1
       objectReference: {fileID: 0}
+    - target: {fileID: 1517414741565351400, guid: 07f7ac9823a9d3e4393419dddd4c56bd, type: 3}
+      propertyPath: SpawnGroupIds.Array.size
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 1517414741565351400, guid: 07f7ac9823a9d3e4393419dddd4c56bd, type: 3}
+      propertyPath: 'SpawnGroupIds.Array.data[0]'
+      value: Anim_002_5Roosters
+      objectReference: {fileID: 0}
+    - target: {fileID: 1517414741565351400, guid: 07f7ac9823a9d3e4393419dddd4c56bd, type: 3}
+      propertyPath: 'SpawnGroupIds.Array.data[1]'
+      value: Robot_001_3SecurityRobots
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -3313,6 +3423,18 @@ PrefabInstance:
       propertyPath: MaxDangerLevel
       value: 1
       objectReference: {fileID: 0}
+    - target: {fileID: 1517414741565351400, guid: 07f7ac9823a9d3e4393419dddd4c56bd, type: 3}
+      propertyPath: SpawnGroupIds.Array.size
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 1517414741565351400, guid: 07f7ac9823a9d3e4393419dddd4c56bd, type: 3}
+      propertyPath: 'SpawnGroupIds.Array.data[0]'
+      value: Anim_002_5Roosters
+      objectReference: {fileID: 0}
+    - target: {fileID: 1517414741565351400, guid: 07f7ac9823a9d3e4393419dddd4c56bd, type: 3}
+      propertyPath: 'SpawnGroupIds.Array.data[1]'
+      value: Robot_001_3SecurityRobots
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -3458,6 +3580,58 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3e14dfdfaac630540a1d33783264b886, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Scavenger.Network.ItemSpawnPoint
+--- !u!1 &1333708760
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1333708761}
+  - component: {fileID: 1333708762}
+  m_Layer: 0
+  m_Name: BirdChirp
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1333708761
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1333708760}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 37782005}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1333708762
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1333708760}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8530c935e3e678446bdac439e8a446ae, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Scavenger.Environment.StageAmbienceEmitter
+  mode: 2
+  soundKey: 94
+  minInterval: 5
+  maxInterval: 11
+  initialDelayMin: 2
+  initialDelayMax: 6
+  spawnAroundPlayerRadiusMin: 8
+  spawnAroundPlayerRadiusMax: 22
 --- !u!1 &1368314579
 GameObject:
   m_ObjectHideFlags: 0
@@ -3700,11 +3874,79 @@ PrefabInstance:
       propertyPath: MaxDangerLevel
       value: 2
       objectReference: {fileID: 0}
+    - target: {fileID: 1517414741565351400, guid: 07f7ac9823a9d3e4393419dddd4c56bd, type: 3}
+      propertyPath: SpawnGroupIds.Array.size
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 1517414741565351400, guid: 07f7ac9823a9d3e4393419dddd4c56bd, type: 3}
+      propertyPath: 'SpawnGroupIds.Array.data[0]'
+      value: Anim_001_1Wildboar
+      objectReference: {fileID: 0}
+    - target: {fileID: 1517414741565351400, guid: 07f7ac9823a9d3e4393419dddd4c56bd, type: 3}
+      propertyPath: 'SpawnGroupIds.Array.data[1]'
+      value: Anim_002_5Roosters
+      objectReference: {fileID: 0}
+    - target: {fileID: 1517414741565351400, guid: 07f7ac9823a9d3e4393419dddd4c56bd, type: 3}
+      propertyPath: 'SpawnGroupIds.Array.data[2]'
+      value: Robot_001_3SecurityRobots
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 07f7ac9823a9d3e4393419dddd4c56bd, type: 3}
+--- !u!1 &1464206688
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1464206689}
+  - component: {fileID: 1464206690}
+  m_Layer: 0
+  m_Name: FoliageRustle
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1464206689
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1464206688}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 37782005}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1464206690
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1464206688}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8530c935e3e678446bdac439e8a446ae, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Scavenger.Environment.StageAmbienceEmitter
+  mode: 2
+  soundKey: 95
+  minInterval: 7
+  maxInterval: 15
+  initialDelayMin: 3
+  initialDelayMax: 8
+  spawnAroundPlayerRadiusMin: 5
+  spawnAroundPlayerRadiusMax: 16
 --- !u!1 &1494493359
 GameObject:
   m_ObjectHideFlags: 0
@@ -4041,6 +4283,18 @@ PrefabInstance:
       propertyPath: MaxDangerLevel
       value: 1
       objectReference: {fileID: 0}
+    - target: {fileID: 1517414741565351400, guid: 07f7ac9823a9d3e4393419dddd4c56bd, type: 3}
+      propertyPath: SpawnGroupIds.Array.size
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 1517414741565351400, guid: 07f7ac9823a9d3e4393419dddd4c56bd, type: 3}
+      propertyPath: 'SpawnGroupIds.Array.data[0]'
+      value: Anim_002_5Roosters
+      objectReference: {fileID: 0}
+    - target: {fileID: 1517414741565351400, guid: 07f7ac9823a9d3e4393419dddd4c56bd, type: 3}
+      propertyPath: 'SpawnGroupIds.Array.data[1]'
+      value: Robot_001_3SecurityRobots
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -4252,6 +4506,18 @@ PrefabInstance:
     - target: {fileID: 1517414741565351400, guid: 07f7ac9823a9d3e4393419dddd4c56bd, type: 3}
       propertyPath: MaxDangerLevel
       value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 1517414741565351400, guid: 07f7ac9823a9d3e4393419dddd4c56bd, type: 3}
+      propertyPath: SpawnGroupIds.Array.size
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 1517414741565351400, guid: 07f7ac9823a9d3e4393419dddd4c56bd, type: 3}
+      propertyPath: 'SpawnGroupIds.Array.data[0]'
+      value: Anim_002_5Roosters
+      objectReference: {fileID: 0}
+    - target: {fileID: 1517414741565351400, guid: 07f7ac9823a9d3e4393419dddd4c56bd, type: 3}
+      propertyPath: 'SpawnGroupIds.Array.data[1]'
+      value: Robot_001_3SecurityRobots
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -4699,6 +4965,14 @@ PrefabInstance:
       propertyPath: AllowedCategories
       value: 4
       objectReference: {fileID: 0}
+    - target: {fileID: 1517414741565351400, guid: 07f7ac9823a9d3e4393419dddd4c56bd, type: 3}
+      propertyPath: SpawnGroupIds.Array.size
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 1517414741565351400, guid: 07f7ac9823a9d3e4393419dddd4c56bd, type: 3}
+      propertyPath: 'SpawnGroupIds.Array.data[0]'
+      value: Boss_001_Brownie_01
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -5108,6 +5382,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StageVisualEnvironment
   enableInkOutline: 1
+  enableIndoorLighting: 0
+  enablePlayerFlashlight: 0
   enableCloudShadows: 1
   animateClouds: 1
   animateInEditMode: 0
@@ -5534,3 +5810,4 @@ SceneRoots:
   - {fileID: 436351148}
   - {fileID: 1180168360}
   - {fileID: 2079865967}
+  - {fileID: 37782005}
