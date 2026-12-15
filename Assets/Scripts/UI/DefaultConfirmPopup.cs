@@ -5,8 +5,10 @@ using UnityEngine.UI;
 
 namespace Scavenger.UI
 {
-    public class DefaultConfirmPopup : MonoBehaviour
+    public class DefaultConfirmPopup : MonoBehaviour, IOutGameBackHandler
     {
+        public void HandleBack() => Cancel();
+
         [Header("안내 문구")]
         [SerializeField] private TextMeshProUGUI descriptionText;
         [SerializeField] private TextMeshProUGUI messageText;

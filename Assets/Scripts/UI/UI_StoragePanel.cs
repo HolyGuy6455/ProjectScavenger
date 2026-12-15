@@ -21,6 +21,12 @@ namespace Scavenger.UI
         [SerializeField] private TextMeshProUGUI dossierDescText;
         [SerializeField] private TextMeshProUGUI dossierAmountText;
 
+        [Header("Acquisition Shortcuts (획득 경로)")]
+        [SerializeField] private GameObject shortcutRoot;
+        [SerializeField] private Transform shortcutListContainer;
+        [SerializeField] private ItemInfoShortcutNode shortcutNodePrefab;
+        [SerializeField] private ScrollRect shortcutScrollRect;
+
         private const float DossierAccentedStrokeWidth = 2.5f;
         private const float DossierFillTintStrength = 0.16f;
         private FigmaFrameVisualBackup _dossierRarityFrameBackup;
@@ -34,6 +40,7 @@ namespace Scavenger.UI
 
         private List<GameObject> activeRows = new List<GameObject>();
         private List<UI_StorageItemSlot> allSlots = new List<UI_StorageItemSlot>();
+        private readonly List<ItemInfoShortcutNode> _shortcutNodes = new List<ItemInfoShortcutNode>();
         
         private ItemCategory currentCategory = ItemCategory.All;
         private int currentSelectedItemId = 0;
@@ -183,6 +190,7 @@ namespace Scavenger.UI
             if (itemId == 0)
             {
                 ApplyDossierRarityVisual(null);
+                RefreshShortcuts(null);
                 if (dossierPanel != null) dossierPanel.SetActive(false);
                 return;
             }
@@ -191,6 +199,7 @@ namespace Scavenger.UI
             if (data == null)
             {
                 ApplyDossierRarityVisual(null);
+                RefreshShortcuts(null);
                 return;
             }
 
@@ -227,6 +236,56 @@ namespace Scavenger.UI
                 else
                 {
                     dossierIconImage.enabled = false;
+                }
+            }
+
+            RefreshShortcuts(data);
+        }
+
+        private void RefreshShortcuts(ItemData data)
+        {
+            if (shortcutRoot == null || shortcutListContainer == null || shortcutNodePrefab == null) return;
+
+            int visibleCount = 0;
+            if (data?.shortcut != null)
+            {
+                for (int i = 0; i < data.shortcut.Length; i++)
+                {
+                    string shortcut = data.shortcut[i];
+                    if (string.IsNullOrWhiteSpace(shortcut)) continue;
+
+                    if (visibleCount == _shortcutNodes.Count)
+                    {
+                        _shortcutNodes.Add(Instantiate(shortcutNodePrefab, shortcutListContainer));
+                    }
+
+                    string value = data.shortcut_value != null && i < data.shortcut_value.Length
+                        ? data.shortcut_value[i]
+                        : string.Empty;
+                    ItemInfoShortcutNode node = _shortcutNodes[visibleCount++];
+                    node.Setup(shortcut, value);
+                    node.gameObject.SetActive(true);
+                }
+            }
+
+            for (int i = visibleCount; i < _shortcutNodes.Count; i++)
+            {
+                _shortcutNodes[i].gameObject.SetActive(false);
+            }
+
+            shortcutRoot.SetActive(visibleCount > 0);
+
+            if (visibleCount > 0)
+            {
+                RectTransform containerRt = shortcutListContainer as RectTransform;
+                if (containerRt != null)
+                {
+                    LayoutRebuilder.ForceRebuildLayoutImmediate(containerRt);
+                }
+
+                if (shortcutScrollRect != null)
+                {
+                    shortcutScrollRect.verticalNormalizedPosition = 1f;
                 }
             }
         }

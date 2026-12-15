@@ -11,6 +11,13 @@ namespace Scavenger.UI
         [SerializeField] private TextMeshProUGUI routeNameText;
         [SerializeField] private TextMeshProUGUI routeDescriptionText;
         [SerializeField] private Button shortcutButton;
+        [SerializeField] private RectTransform routeInfoRect;
+        [SerializeField] private Sprite stageIconSprite;
+        [SerializeField] private Sprite shopIconSprite;
+
+        private const float RouteInfoLeftWithIcon = 56f;
+        private const float RouteInfoLeftWithoutIcon = 18f;
+        private static readonly Color ShopIconTint = new Color(1f, 1f, 1f, 0.78f);
 
         private string _shortcut;
         private string _shortcutValue;
@@ -33,9 +40,8 @@ namespace Scavenger.UI
             _shortcut = shortcut?.Trim() ?? string.Empty;
             _shortcutValue = shortcutValue?.Trim() ?? string.Empty;
 
-            bool isStage = _shortcut == "STAGE_SELECT";
             RefreshTexts();
-            if (routeIconImage != null) routeIconImage.enabled = isStage;
+            ApplyRouteIcon();
             if (shortcutButton != null) shortcutButton.interactable = !string.IsNullOrEmpty(_shortcut);
         }
 
@@ -46,8 +52,46 @@ namespace Scavenger.UI
             _shortcutValue = stageId > 0 ? stageId.ToString() : string.Empty;
 
             RefreshTexts();
-            if (routeIconImage != null) routeIconImage.enabled = stageId > 0;
+            ApplyRouteIcon();
             if (shortcutButton != null) shortcutButton.interactable = stageId > 0;
+        }
+
+        private void ApplyRouteIcon()
+        {
+            string effectiveShortcut = _appearanceStageId > 0 ? "STAGE_SELECT" : _shortcut;
+            Sprite sprite = null;
+            Color tint = Color.white;
+
+            switch (effectiveShortcut)
+            {
+                case "STAGE_SELECT":
+                    sprite = stageIconSprite;
+                    break;
+
+                case "SHOP":
+                    sprite = shopIconSprite;
+                    tint = ShopIconTint;
+                    break;
+            }
+
+            bool hasIcon = sprite != null;
+
+            if (routeIconImage != null)
+            {
+                routeIconImage.enabled = hasIcon;
+                if (hasIcon)
+                {
+                    routeIconImage.sprite = sprite;
+                    routeIconImage.color = tint;
+                }
+            }
+
+            if (routeInfoRect != null)
+            {
+                Vector2 offsetMin = routeInfoRect.offsetMin;
+                offsetMin.x = hasIcon ? RouteInfoLeftWithIcon : RouteInfoLeftWithoutIcon;
+                routeInfoRect.offsetMin = offsetMin;
+            }
         }
 
         public void RefreshTexts()
@@ -80,22 +124,37 @@ namespace Scavenger.UI
                 return;
             }
 
-            bool isStage = _shortcut == "STAGE_SELECT";
+            string routeName;
+            string routeDesc;
+            switch (_shortcut)
+            {
+                case "STAGE_SELECT":
+                    routeName = string.IsNullOrEmpty(_shortcutValue)
+                        ? LocalizationManager.Get("UI_ITEMINFO_ROUTE_STAGE_GENERAL")
+                        : LocalizationManager.Get("UI_ITEMINFO_ROUTE_STAGE_FORMAT", _shortcutValue);
+                    routeDesc = LocalizationManager.Get("UI_ITEMINFO_ROUTE_DESC_STAGE");
+                    break;
+
+                case "SHOP":
+                    routeName = LocalizationManager.Get("UI_ITEMINFO_ROUTE_SHOP");
+                    routeDesc = LocalizationManager.Get("UI_ITEMINFO_ROUTE_DESC_SHOP");
+                    break;
+
+                default:
+                    routeName = LocalizationManager.Get("UI_ITEMINFO_ROUTE_DEFAULT");
+                    routeDesc = string.Empty;
+                    break;
+            }
+
             if (routeNameText != null)
             {
                 LocalizedText.ApplyFont(routeNameText);
-                routeNameText.text = isStage
-                    ? (string.IsNullOrEmpty(_shortcutValue)
-                        ? LocalizationManager.Get("UI_ITEMINFO_ROUTE_STAGE_GENERAL")
-                        : LocalizationManager.Get("UI_ITEMINFO_ROUTE_STAGE_FORMAT", _shortcutValue))
-                    : LocalizationManager.Get("UI_ITEMINFO_ROUTE_DEFAULT");
+                routeNameText.text = routeName;
             }
             if (routeDescriptionText != null)
             {
                 LocalizedText.ApplyFont(routeDescriptionText);
-                routeDescriptionText.text = isStage
-                    ? LocalizationManager.Get("UI_ITEMINFO_ROUTE_DESC_STAGE")
-                    : string.Empty;
+                routeDescriptionText.text = routeDesc;
             }
         }
 

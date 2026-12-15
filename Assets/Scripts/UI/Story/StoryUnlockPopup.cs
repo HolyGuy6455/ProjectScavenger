@@ -10,8 +10,10 @@ namespace Scavenger.UI
     /// <summary>
     /// 스토리 해금 시 소모 재화·아이템을 최종 확인하는 2분할 기록 열람 승인서 티켓 팝업입니다.
     /// </summary>
-    public class StoryUnlockPopup : MonoBehaviour
+    public class StoryUnlockPopup : MonoBehaviour, IOutGameBackHandler
     {
+        public void HandleBack() => CloseSelf();
+
         [Header("Ticket Root & Buttons")]
         [SerializeField] private RectTransform ticketCard;
         [SerializeField] private Button dimBackdropButton;

@@ -11,8 +11,10 @@ namespace Scavenger.UI
     /// <summary>
     /// 스토리, 로비 자동 수령, 이벤트, 퀘스트 등에서 공용으로 사용하는 화이트 와이드 보상 획득 팝업입니다.
     /// </summary>
-    public class RewardClaimPopup : MonoBehaviour
+    public class RewardClaimPopup : MonoBehaviour, IOutGameBackHandler
     {
+        public void HandleBack() => Close();
+
         private const string DefaultTitleKey = "UI_REWARD_CLAIM_TITLE";
         private const string DefaultTitleFallback = "보상 획득";
         private const string MultiGroupDescKey = "UI_REWARD_CLAIM_MULTI_DESC";

@@ -41,7 +41,8 @@ namespace Scavenger.UI
         RewardClaim,
         StoryUnlock,
         PartyInvite,
-        EnemyInfo
+        EnemyInfo,
+        CharacterLevelUp
     }
 
     public class OutGameUIManager : MonoBehaviour
@@ -185,6 +186,7 @@ namespace Scavenger.UI
         [Header("Popup Prefabs")]
         [SerializeField] private GameObject characterSelectPopupPrefab;
         [SerializeField] private GameObject selectCharacterPopupPrefab;
+        [SerializeField] private GameObject characterLevelUpPopupPrefab;
         [SerializeField] private GameObject characterLevelUpCelebrationPopupPrefab;
         [SerializeField] private GameObject skillLevelUpCelebrationPopupPrefab;
         [SerializeField] private GameObject skillLevelUpPopupPrefab;
@@ -669,6 +671,26 @@ namespace Scavenger.UI
                     });
                     break;
 
+                case "SHOP":
+                    if (_currentPanelType == OutGamePanelType.Shop)
+                    {
+                        List<GameObject> openPopups = CaptureAndClearCurrentActivePopups();
+                        for (int i = 0; i < openPopups.Count; i++)
+                        {
+                            ClosePopup(openPopups[i]);
+                        }
+                    }
+
+                    ShowPanel(OutGamePanelType.Shop, panel =>
+                    {
+                        var shopPanel = panel.GetComponent<ShopPanel>();
+                        if (shopPanel != null && !string.IsNullOrWhiteSpace(shortcutValue))
+                        {
+                            shopPanel.SetShopTypeForNextOpen(shortcutValue);
+                        }
+                    });
+                    break;
+
                 default:
                     Debug.LogWarning($"[OutGameUIManager] 지원하지 않는 퀘스트 바로가기: {shortcut}");
                     break;
@@ -846,20 +868,10 @@ namespace Scavenger.UI
             if (_activePopups.Count > 0)
             {
                 GameObject topPopup = _activePopups.Peek();
-                if (topPopup.TryGetComponent<DefaultConfirmPopup>(out var confirmPopup)
-                    && confirmPopup.isActiveAndEnabled)
+                if (topPopup.TryGetComponent<IOutGameBackHandler>(out var backHandler)
+                    && (!(backHandler is Behaviour behaviour) || behaviour.isActiveAndEnabled))
                 {
-                    confirmPopup.Cancel();
-                }
-                else if (topPopup.TryGetComponent<RewardClaimPopup>(out var rewardPopup)
-                    && rewardPopup.isActiveAndEnabled)
-                {
-                    rewardPopup.Close();
-                }
-                else if (topPopup.TryGetComponent<StoryUnlockPopup>(out var storyUnlockPopup)
-                    && storyUnlockPopup.isActiveAndEnabled)
-                {
-                    storyUnlockPopup.CloseSelf();
+                    backHandler.HandleBack();
                 }
                 else
                 {
@@ -1336,6 +1348,10 @@ namespace Scavenger.UI
                     if (partyInvitePopupPrefab == null)
                         partyInvitePopupPrefab = Resources.Load<GameObject>("UIPrefabs/Popups/PartyInvitePopup");
                     return partyInvitePopupPrefab;
+                case OutGamePopupType.CharacterLevelUp:
+                    if (characterLevelUpPopupPrefab == null)
+                        characterLevelUpPopupPrefab = Resources.Load<GameObject>("UIPrefabs/Popups/CharacterLevelUpPopup");
+                    return characterLevelUpPopupPrefab;
             }
             return null;
         }
