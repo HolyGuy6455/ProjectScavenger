@@ -37,16 +37,28 @@ namespace Scavenger.Editor
         [MenuItem("Build/3. Build Android Client (Dev)")]
         public static void BuildAndroidClientDev()
         {
-            BuildAndroidClient(isDevelopment: true);
+            BuildAndroidClient(isDevelopment: true, autoRun: false);
         }
 
-        [MenuItem("Build/4. Build Android Client (Release)")]
+        [MenuItem("Build/4. Build and Run Android Client (Dev)")]
+        public static void BuildAndRunAndroidClientDev()
+        {
+            BuildAndroidClient(isDevelopment: true, autoRun: true);
+        }
+
+        [MenuItem("Build/5. Build Android Client (Release)")]
         public static void BuildAndroidClientRelease()
         {
-            BuildAndroidClient(isDevelopment: false);
+            BuildAndroidClient(isDevelopment: false, autoRun: false);
         }
 
-        [MenuItem("Build/5. Build Linux Dedicated Server")]
+        [MenuItem("Build/6. Build and Run Android Client (Release)")]
+        public static void BuildAndRunAndroidClientRelease()
+        {
+            BuildAndroidClient(isDevelopment: false, autoRun: true);
+        }
+
+        [MenuItem("Build/7. Build Linux Dedicated Server")]
         public static void BuildLinuxServer()
         {
             // 백엔드가 직접 실행할 수 있도록 상위 폴더의 ScavengerServer 안으로 바로 빌드합니다. (윈도우/맥 공통 호환을 위해 상대 경로 사용)
@@ -72,7 +84,7 @@ namespace Scavenger.Editor
             Debug.Log("[AutoBuilder] Linux Dedicated Server 빌드 완료!");
         }
 
-        [MenuItem("Build/6. Build ALL (Dev)")]
+        [MenuItem("Build/8. Build ALL (Dev)")]
         public static void BuildAllDev()
         {
             Debug.Log("[AutoBuilder] 전체 Dev 자동 빌드를 시작합니다...");
@@ -111,7 +123,7 @@ namespace Scavenger.Editor
             Debug.Log($"[AutoBuilder] Windows 클라이언트({modeLabel}) 빌드 완료!");
         }
 
-        private static void BuildAndroidClient(bool isDevelopment)
+        private static void BuildAndroidClient(bool isDevelopment, bool autoRun)
         {
             if (!ValidateServerConfigForBuild(isDevelopment)) return;
 
@@ -123,21 +135,26 @@ namespace Scavenger.Editor
             EditorUserBuildSettings.selectedBuildTargetGroup = BuildTargetGroup.Android;
             EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Android, BuildTarget.Android);
 
+            BuildOptions options = BuildOptions.None;
+            if (isDevelopment)
+                options |= BuildOptions.Development;
+            if (autoRun)
+                options |= BuildOptions.AutoRunPlayer;
+
             var buildPlayerOptions = new BuildPlayerOptions
             {
                 scenes = ClientScenes,
                 locationPathName = buildPath,
                 target = BuildTarget.Android,
                 subtarget = (int)StandaloneBuildSubtarget.Player,
-                options = isDevelopment
-                    ? (BuildOptions.AutoRunPlayer | BuildOptions.Development)
-                    : BuildOptions.None
+                options = options
             };
 
             string modeLabel = isDevelopment ? "Dev" : "Release";
-            Debug.Log($"[AutoBuilder] Android 클라이언트({modeLabel}) 빌드를 시작합니다...");
+            string runLabel = autoRun ? " (Build & Run)" : string.Empty;
+            Debug.Log($"[AutoBuilder] Android 클라이언트({modeLabel}){runLabel} 빌드를 시작합니다...");
             BuildPipeline.BuildPlayer(buildPlayerOptions);
-            Debug.Log($"[AutoBuilder] Android 클라이언트({modeLabel}) 빌드 완료!");
+            Debug.Log($"[AutoBuilder] Android 클라이언트({modeLabel}){runLabel} 빌드 완료!");
         }
 
         // 경로의 폴더가 존재하지 않으면 생성해주는 유틸리티 함수
