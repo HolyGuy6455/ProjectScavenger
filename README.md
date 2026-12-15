@@ -3,6 +3,20 @@
 Unity 6와 Netcode for GameObjects 기반으로 제작한 멀티플레이 협동 탑다운 익스트랙션 모바일 게임 클라이언트 저장소입니다.  
 로그인·로비·상점·퀘스트·파티 매칭 등 아웃게임 라이브 루프부터 4인 분대 교대 전투, 커스텀 Behavior Tree AI, 데디케이티드 서버 연동 보상 정산까지 전 과정을 구현했습니다.
 
+## 플레이 영상
+
+[![ProjectScavenger 플레이 영상](https://img.youtube.com/vi/WjeYGLVkmPg/maxresdefault.jpg)](https://youtu.be/WjeYGLVkmPg)
+
+[YouTube 플레이 영상 보기 (02:48)](https://youtu.be/WjeYGLVkmPg) — 로그인 · 상점 · 퀘스트 · 육성 · 스토리 · Stage001/002 전투 · 사감 보스전 · 서버 권위 정산 · 실시간 다국어 전환
+
+## 빌드 다운로드 (v0.1.0)
+
+실행 가능한 릴리즈 빌드는 [GitHub Releases (v0.1.0)](https://github.com/HolyGuy6455/ProjectScavenger/releases/tag/v0.1.0)에서 받을 수 있습니다.
+
+- **Windows**: [Windows.zip (400.5 MB)](https://github.com/HolyGuy6455/ProjectScavenger/releases/download/v0.1.0/Windows.zip) — 압축 해제 후 `ProjectScavenger.exe` 실행 (코드 서명 미포함으로 SmartScreen 경고 시 `추가 정보 → 실행`)
+- **Android**: [ProjectScavenger.apk (800.7 MB)](https://github.com/HolyGuy6455/ProjectScavenger/releases/download/v0.1.0/ProjectScavenger.apk) — 다운로드 후 설치 (`출처를 알 수 없는 앱 설치 허용` 필요)
+- **실행 환경**: AWS 라이브 서버(API · SignalR · NGO 데디케이티드 서버)에 실시간 연결되어 로그인부터 상점·퀘스트·파티·정산까지 동작합니다.
+
 ## 프로젝트 개요
 
 | 항목 | 내용 |
