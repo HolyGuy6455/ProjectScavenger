@@ -71,14 +71,14 @@ public class Bullet : NetworkBehaviour
         s_activeBullets.Remove(this);
     }
 
-    public void Initialize(Vector3 direction, GameObject shooter, BulletTarget target, AmmoData ammoData = null, Vector3? sweepOrigin = null)
+    public void Initialize(Vector3 direction, GameObject shooter, BulletTarget target, AmmoData ammoData = null, Vector3? sweepOrigin = null, float damageMultiplier = 1f)
     {
         impactSoundKey = ammoData != null ? ammoData.impactSoundKey : SoundKey.None;
         impactNoiseRadius = ammoData != null ? ammoData.impactNoiseRadius : 0f;
         this.groggy = ammoData != null ? ammoData.groggy : 0f;
         if (ammoData != null)
         {
-            this.damage = ammoData.damage;
+            this.damage = ammoData.damage * Mathf.Max(0.01f, damageMultiplier);
             this.specialBuffId = ammoData.specialBuff;
             if (ammoData.bulletSpeed > 0f) this.speed = ammoData.bulletSpeed;
         }
@@ -99,14 +99,14 @@ public class Bullet : NetworkBehaviour
     /// <summary>
     /// 목표 지점을 향해 포물선으로 날아가도록 초기화합니다.
     /// </summary>
-    public void InitializeParabola(Vector3 targetPos, GameObject shooter, float expRadius, BulletTarget target, AmmoData ammoData = null)
+    public void InitializeParabola(Vector3 targetPos, GameObject shooter, float expRadius, BulletTarget target, AmmoData ammoData = null, float damageMultiplier = 1f)
     {
         impactSoundKey = ammoData != null ? ammoData.impactSoundKey : SoundKey.None;
         impactNoiseRadius = ammoData != null ? ammoData.impactNoiseRadius : 0f;
         this.groggy = ammoData != null ? ammoData.groggy : 0f;
         if (ammoData != null)
         {
-            this.damage = ammoData.damage;
+            this.damage = ammoData.damage * Mathf.Max(0.01f, damageMultiplier);
             this.specialBuffId = ammoData.specialBuff;
             if (ammoData.bulletSpeed > 0f) this.speed = ammoData.bulletSpeed;
         }

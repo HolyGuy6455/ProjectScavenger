@@ -132,7 +132,8 @@ public sealed class Char002ClaymoreSkill : BaseCharacterSkill
         var mine = Instantiate(minePrefab, placementPoint.position, placementPoint.rotation);
         mine.transform.localScale = Vector3.Scale(minePrefab.transform.localScale, placementPoint.lossyScale);
         mine.Spawn(true);
-        mine.GetComponent<ClaymoreMine>().Arm(ammo);
+        float damageMultiplier = Player != null ? Player.GetCharacterAttackMultiplier(2) : 1f;
+        mine.GetComponent<ClaymoreMine>().Arm(ammo, damageMultiplier);
         return mine;
     }
 

@@ -105,6 +105,13 @@ namespace Scavenger.UI
             ApplyProgressBarVisuals();
         }
 
+        private static string Loc(string key, string fallback, params object[] args)
+        {
+            if (LocalizationManager.HasKey(key))
+                return LocalizationManager.Get(key, args);
+            return args != null && args.Length > 0 ? string.Format(fallback, args) : fallback;
+        }
+
         private void ApplyRandomLoreAndImage()
         {
             if (loreCatalog == null)
@@ -113,11 +120,19 @@ namespace Scavenger.UI
             LoadingLoreCatalog.Entry entry = loreCatalog != null ? loreCatalog.PickEntry(ref _lastLoreIndex) : null;
 
             if (loreTitleText != null)
-                loreTitleText.text = entry != null ? entry.GetDisplayTitle() : "벙커학원";
+            {
+                LocalizedText.ApplyFont(loreTitleText);
+                loreTitleText.text = entry != null
+                    ? entry.GetDisplayTitle()
+                    : Loc("UI_LOADING_DEFAULT_LORE_TITLE", "벙커학원");
+            }
             if (loreDescText != null)
+            {
+                LocalizedText.ApplyFont(loreDescText);
                 loreDescText.text = entry != null
                     ? entry.GetDisplayDescription()
-                    : "재난 상황에도 학업에 매진할 수 있는 환경을 제공하는 시설. 수험생들에게 없어서는 안 될 중요한 장소다.";
+                    : Loc("UI_LOADING_DEFAULT_LORE_DESC", "재난 상황에도 학업에 매진할 수 있는 환경을 제공하는 시설. 수험생들에게 없어서는 안 될 중요한 장소다.");
+            }
 
             if (loadingImage == null) return;
 
@@ -146,9 +161,15 @@ namespace Scavenger.UI
         private void SetNotice(string message)
         {
             if (noticeText != null)
+            {
+                LocalizedText.ApplyFont(noticeText);
                 noticeText.text = message ?? string.Empty;
+            }
             if (statusText != null && statusText != noticeText)
+            {
+                LocalizedText.ApplyFont(statusText);
                 statusText.text = message ?? string.Empty;
+            }
         }
 
         private void ApplyVisuals()
@@ -319,7 +340,7 @@ namespace Scavenger.UI
                 ct.ThrowIfCancellationRequested();
                 attempts++;
                 SetProgress(Mathf.Lerp(0.18f, 0.36f, attempts / (float)maxAttempts));
-                SetNotice($"서버 연결 대기 중... ({attempts}/{maxAttempts})");
+                SetNotice(Loc("UI_LOADING_WAIT_SERVER_FORMAT", "서버 연결 대기 중... ({0}/{1})", attempts, maxAttempts));
                 Debug.Log($"[NGO] 서버 접속 시도 ({attempts}/{maxAttempts}). 대상: {ip}:{port}");
 
                 // 혹시 이전 시도로 켜져있다면 끄기
@@ -334,7 +355,11 @@ namespace Scavenger.UI
                 // 멀티플레이어 배열 형태의 matchToken인 경우 내 정보만 추출
                 if (matchToken.Trim().StartsWith("["))
                 {
-                    string wrapped = $"{{\"items\":{matchToken.Replace("\"SelectedCharIds\"", "\"selectedCharIds\"").Replace("\"Username\"", "\"username\"")}}}";
+                    string normalizedToken = matchToken
+                        .Replace("\"SelectedCharIds\"", "\"selectedCharIds\"")
+                        .Replace("\"SelectedCharLevels\"", "\"selectedCharLevels\"")
+                        .Replace("\"Username\"", "\"username\"");
+                    string wrapped = $"{{\"items\":{normalizedToken}}}";
                     var wrapper = JsonUtility.FromJson<Scavenger.Network.UserInfoListWrapper>(wrapped);
                     if (wrapper != null && wrapper.items != null)
                     {
@@ -425,7 +450,10 @@ namespace Scavenger.UI
                 Scavenger.Network.UserInfo myInfo = null;
 
                 // 백엔드 파스칼케이스(PascalCase) 이슈 우회
-                matchToken = matchToken.Replace("\"SelectedCharIds\"", "\"selectedCharIds\"").Replace("\"Username\"", "\"username\"");
+                matchToken = matchToken
+                    .Replace("\"SelectedCharIds\"", "\"selectedCharIds\"")
+                    .Replace("\"SelectedCharLevels\"", "\"selectedCharLevels\"")
+                    .Replace("\"Username\"", "\"username\"");
 
                 if (matchToken.Trim().StartsWith("["))
                 {
@@ -445,15 +473,24 @@ namespace Scavenger.UI
 
                 if (myInfo != null && myInfo.selectedCharIds != null && myInfo.selectedCharIds.Count >= 4)
                 {
+                    int GetLevel(int idx) =>
+                        myInfo.selectedCharLevels != null && idx < myInfo.selectedCharLevels.Count && myInfo.selectedCharLevels[idx] > 0
+                            ? myInfo.selectedCharLevels[idx]
+                            : 1;
+
                     var deck = new PlayerController.CharacterDeckData
                     {
                         char1 = myInfo.selectedCharIds[0],
                         char2 = myInfo.selectedCharIds[1],
                         char3 = myInfo.selectedCharIds[2],
-                        char4 = myInfo.selectedCharIds[3]
+                        char4 = myInfo.selectedCharIds[3],
+                        lvl1 = GetLevel(0),
+                        lvl2 = GetLevel(1),
+                        lvl3 = GetLevel(2),
+                        lvl4 = GetLevel(3)
                     };
                     PlayerController.PendingClientDecks[NetworkManager.ServerClientId] = deck;
-                    Debug.Log($"[NGO] Host 덱 데이터를 서버용 딕셔너리에 직접 등록했습니다: {deck.char1},{deck.char2},{deck.char3},{deck.char4}");
+                    Debug.Log($"[NGO] Host 덱 데이터를 서버용 딕셔너리에 직접 등록했습니다: {deck.char1}(Lv.{deck.lvl1}),{deck.char2}(Lv.{deck.lvl2}),{deck.char3}(Lv.{deck.lvl3}),{deck.char4}(Lv.{deck.lvl4})");
                 }
                 else
                 {
@@ -631,7 +668,7 @@ namespace Scavenger.UI
                     int ready = Mathf.Max(1, sync.ReadyCount);
                     int total = Mathf.Max(ready, sync.ExpectedCount);
                     SetProgress(Mathf.Lerp(0.88f, 0.98f, ready / (float)total));
-                    SetNotice($"다른 대원 대기 중... ({ready}/{total})");
+                    SetNotice(Loc("UI_LOADING_WAIT_PARTY_FORMAT", "다른 대원 대기 중... ({0}/{1})", ready, total));
 
                     await Awaitable.NextFrameAsync(ct);
                 }
@@ -647,7 +684,7 @@ namespace Scavenger.UI
             returning = true;
             hasError = true;
             ApplyVisuals();
-            SetNotice("연결에 실패했습니다 · 이전 화면으로 복귀합니다");
+            SetNotice(Loc("UI_LOADING_CONNECT_FAIL_NOTICE", "연결에 실패했습니다 · 이전 화면으로 복귀합니다"));
             Debug.LogError($"[LoadingScreen] {message}");
 
             if (NetworkManager.Singleton != null && (NetworkManager.Singleton.IsClient || NetworkManager.Singleton.IsServer))

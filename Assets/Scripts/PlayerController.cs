@@ -157,6 +157,10 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         public int char2;
         public int char3;
         public int char4;
+        public int lvl1;
+        public int lvl2;
+        public int lvl3;
+        public int lvl4;
 
         public void NetworkSerialize<T>(BufferSerializer<T> serializer) where T : IReaderWriter
         {
@@ -164,11 +168,16 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
             serializer.SerializeValue(ref char2);
             serializer.SerializeValue(ref char3);
             serializer.SerializeValue(ref char4);
+            serializer.SerializeValue(ref lvl1);
+            serializer.SerializeValue(ref lvl2);
+            serializer.SerializeValue(ref lvl3);
+            serializer.SerializeValue(ref lvl4);
         }
 
         public bool Equals(CharacterDeckData other)
         {
-            return char1 == other.char1 && char2 == other.char2 && char3 == other.char3 && char4 == other.char4;
+            return char1 == other.char1 && char2 == other.char2 && char3 == other.char3 && char4 == other.char4
+                && lvl1 == other.lvl1 && lvl2 == other.lvl2 && lvl3 == other.lvl3 && lvl4 == other.lvl4;
         }
 
         public int GetCharId(int index)
@@ -182,11 +191,24 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
                 default: return 0;
             }
         }
+
+        public int GetCharLevel(int index)
+        {
+            int raw = index switch
+            {
+                0 => lvl1,
+                1 => lvl2,
+                2 => lvl3,
+                3 => lvl4,
+                _ => 1
+            };
+            return Mathf.Max(1, raw);
+        }
     }
 
     // Owner 권한으로 작성하여, 클라이언트가 자신의 MatchToken을 기반으로 직접 세팅하도록 합니다.
     private NetworkVariable<CharacterDeckData> _netSquadCharIds = new NetworkVariable<CharacterDeckData>(
-        new CharacterDeckData { char1 = 1, char2 = 2, char3 = 3, char4 = 4 }, 
+        new CharacterDeckData { char1 = 1, char2 = 2, char3 = 3, char4 = 4, lvl1 = 1, lvl2 = 1, lvl3 = 1, lvl4 = 1 }, 
         NetworkVariableReadPermission.Everyone, 
         NetworkVariableWritePermission.Server);
 
@@ -200,8 +222,46 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         if (IsServer)
         {
             _netSquadCharIds.Value = deckData;
-            Debug.Log($"[PlayerController] 서버 주도 덱 초기화 완료: {deckData.char1}, {deckData.char2}, {deckData.char3}, {deckData.char4}");
+            Debug.Log($"[PlayerController] 서버 주도 덱 초기화 완료: {deckData.char1}(Lv.{deckData.GetCharLevel(0)}), {deckData.char2}(Lv.{deckData.GetCharLevel(1)}), {deckData.char3}(Lv.{deckData.GetCharLevel(2)}), {deckData.char4}(Lv.{deckData.GetCharLevel(3)})");
         }
+    }
+
+    private static float ResolveCharacterMaxHealth(int charId, int level)
+    {
+        var charLvl = DataManager.Instance != null ? DataManager.Instance.GetCharLvlData(charId, level) : null;
+        return charLvl != null && charLvl.hp > 0 ? charLvl.hp : 100f;
+    }
+
+    public int GetCharacterLevel(int charId)
+    {
+        if (charId <= 0) return 1;
+        var deck = _netSquadCharIds.Value;
+        for (int i = 0; i < 4; i++)
+        {
+            if (deck.GetCharId(i) == charId)
+            {
+                return deck.GetCharLevel(i);
+            }
+        }
+        return 1;
+    }
+
+    public float GetCharacterAttackMultiplier(int charId)
+    {
+        if (charId <= 0 || DataManager.Instance == null) return 1f;
+        int lvl = GetCharacterLevel(charId);
+        var lv1 = DataManager.Instance.GetCharLvlData(charId, 1);
+        var cur = DataManager.Instance.GetCharLvlData(charId, lvl);
+        if (lv1 != null && lv1.atk > 0 && cur != null && cur.atk > 0)
+        {
+            return (float)cur.atk / lv1.atk;
+        }
+        return 1f;
+    }
+
+    public float GetActiveAttackMultiplier()
+    {
+        return GetCharacterAttackMultiplier(_netSquadCharIds.Value.GetCharId(ActiveSlotIndex));
     }
 
     public static PlayerController LocalInstance { get; private set; }
@@ -900,14 +960,23 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
         for (int slot = 0; slot < 4; slot++)
         {
             int id = deck.GetCharId(slot);
+            int lvl = deck.GetCharLevel(slot);
             if (id <= 0) { _characterStates[slot] = null; continue; }
-            if (_characterStates[slot]?.charId == id) continue;
+            if (_characterStates[slot]?.charId == id && _characterStates[slot].level == lvl) continue;
+            float charHp = ResolveCharacterMaxHealth(id, lvl);
             _characterStates[slot] = new CharacterState(new CharData { id = id })
-                { currentHealth = _health.MaxHealth, currentMaxHealth = _health.MaxHealth, maxHealth = _health.MaxHealth };
+                { level = lvl, currentHealth = charHp, currentMaxHealth = charHp, maxHealth = charHp };
         }
         if (IsServer && _characterStates[ActiveSlotIndex] == null)
             for (int slot = 0; slot < 4; slot++)
                 if (_characterStates[slot] != null) { _activeSlotIndex.Value = slot; break; }
+
+        if (IsServer && _health != null && ActiveSlotIndex >= 0 && ActiveSlotIndex < 4 && _characterStates[ActiveSlotIndex] != null)
+        {
+            var active = _characterStates[ActiveSlotIndex];
+            _health.SetHealth(active.currentHealth, active.maxHealth);
+            SendCharacterStates();
+        }
     }
 
     public CharacterState GetCharacterState(int charId)
@@ -1919,8 +1988,9 @@ public class PlayerController : NetworkBehaviour, IShooterAnimationReceiver
 
         if (damageable != null)
         {
+            float scaledDamage = damage * GetActiveAttackMultiplier();
             DamageInfo info = new DamageInfo(
-                damage,
+                scaledDamage,
                 gameObject,
                 hitPoint,
                 hitNormal,

@@ -75,6 +75,7 @@ namespace Scavenger.Network.DTOs
     {
         public string message;
         public int level;
+        public int exp;
         public List<UserCurrencyDto> updatedGameItems;
     }
 

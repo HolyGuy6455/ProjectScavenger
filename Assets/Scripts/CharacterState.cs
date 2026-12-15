@@ -16,6 +16,7 @@ public class CharacterState : INetworkSerializable
     public const float ThirstMaxDrainPerRegen = 0.15f;
 
     public int charId;
+    public int level = 1;
     public SkillInstance[] normalSkills;
     
     public float currentHealth;

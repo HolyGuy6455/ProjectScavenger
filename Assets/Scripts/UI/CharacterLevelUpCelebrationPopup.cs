@@ -25,12 +25,17 @@ public class CharacterLevelUpCelebrationPopup : MonoBehaviour
     [SerializeField] private TextMeshProUGUI titleText;
     [SerializeField] private TextMeshProUGUI subtitleText;
     [SerializeField] private TextMeshProUGUI tapToContinueText;
+    [SerializeField] private GameObject statDeltaRoot;
+    [SerializeField] private TextMeshProUGUI statDeltaText;
     [SerializeField] private RectTransform bannerRect;
     [SerializeField] private RectTransform characterRect;
     [SerializeField] private RectTransform emblemRect;
 
     private CharData _currentCharData;
     private string _previewCharName;
+    private string _previewStatDelta;
+    private int _previousLevel = -1;
+    private int _newLevel = -1;
     private Action _onCloseCallback;
     private Coroutine _openAnimCoroutine;
     private Vector2 _baseCharacterPos;
@@ -102,12 +107,15 @@ public class CharacterLevelUpCelebrationPopup : MonoBehaviour
         }
     }
 
-    public void Open(int newLevel, CharData charData, Action onCloseCallback = null)
+    public void Open(int newLevel, CharData charData, Action onCloseCallback = null, int previousLevel = -1)
     {
         if (charData == null) return;
 
         _currentCharData = charData;
         _previewCharName = null;
+        _previewStatDelta = null;
+        _newLevel = newLevel;
+        _previousLevel = (previousLevel > 0 && previousLevel < newLevel) ? previousLevel : Mathf.Max(1, newLevel - 1);
         _onCloseCallback = onCloseCallback;
         _isClosing = false;
         _interactableAfterTime = Time.unscaledTime + CloseInputGuardSeconds;
@@ -144,10 +152,13 @@ public class CharacterLevelUpCelebrationPopup : MonoBehaviour
     /// <summary>
     /// 에디터 미리보기 또는 테스트에서 Sprite와 이름을 직접 주입해 시각 상태를 확인합니다.
     /// </summary>
-    public void ApplyPreview(int level, Sprite standSprite, string charDisplayName)
+    public void ApplyPreview(int level, Sprite standSprite, string charDisplayName, string statDeltaPreview = null)
     {
         _currentCharData = null;
         _previewCharName = charDisplayName;
+        _previewStatDelta = statDeltaPreview;
+        _newLevel = level;
+        _previousLevel = Mathf.Max(1, level - 1);
 
         if (levelAmount != null)
         {
@@ -191,6 +202,51 @@ public class CharacterLevelUpCelebrationPopup : MonoBehaviour
             LocalizedText.ApplyFont(tapToContinueText);
             tapToContinueText.text = ResolveLocalized(TapToContinueKey, TapToContinueFallback);
         }
+
+        RefreshStatDeltaText();
+    }
+
+    private void RefreshStatDeltaText()
+    {
+        if (statDeltaText == null) return;
+
+        if (!string.IsNullOrEmpty(_previewStatDelta))
+        {
+            LocalizedText.ApplyFont(statDeltaText);
+            statDeltaText.text = _previewStatDelta;
+            if (statDeltaRoot != null) statDeltaRoot.SetActive(true);
+            else statDeltaText.gameObject.SetActive(true);
+            return;
+        }
+
+        if (_currentCharData == null || DataManager.Instance == null || _newLevel <= 0)
+        {
+            if (statDeltaRoot != null) statDeltaRoot.SetActive(false);
+            else statDeltaText.gameObject.SetActive(false);
+            return;
+        }
+
+        var prevStat = DataManager.Instance.GetCharLvlData(_currentCharData.id, _previousLevel);
+        var newStat = DataManager.Instance.GetCharLvlData(_currentCharData.id, _newLevel);
+        if (prevStat == null || newStat == null)
+        {
+            if (statDeltaRoot != null) statDeltaRoot.SetActive(false);
+            else statDeltaText.gameObject.SetActive(false);
+            return;
+        }
+
+        string hpLabel = ResolveLocalized("UI_STAT_HP", "체력");
+        string atkLabel = ResolveLocalized("UI_STAT_ATK", "공격력");
+        int hpDelta = newStat.hp - prevStat.hp;
+        int atkDelta = newStat.atk - prevStat.atk;
+
+        LocalizedText.ApplyFont(statDeltaText);
+        statDeltaText.text =
+            $"{hpLabel} {prevStat.hp:N0} → {newStat.hp:N0} <color=#2E7D32>(+{hpDelta:N0})</color>   ·   " +
+            $"{atkLabel} {prevStat.atk:N0} → {newStat.atk:N0} <color=#2E7D32>(+{atkDelta:N0})</color>";
+
+        if (statDeltaRoot != null) statDeltaRoot.SetActive(true);
+        else statDeltaText.gameObject.SetActive(true);
     }
 
     private string ResolveCharDisplayName()

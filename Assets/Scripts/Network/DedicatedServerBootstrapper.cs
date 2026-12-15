@@ -175,6 +175,7 @@ namespace Scavenger.Network
                     // 백엔드 파스칼케이스(PascalCase) 이슈 우회
                     payloadStr = payloadStr
                         .Replace("\"SelectedCharIds\"", "\"selectedCharIds\"")
+                        .Replace("\"SelectedCharLevels\"", "\"selectedCharLevels\"")
                         .Replace("\"Id\"", "\"id\"");
                     
                     if (payloadStr.Trim().StartsWith("["))
@@ -196,12 +197,21 @@ namespace Scavenger.Network
                     
                     if (userInfo != null && userInfo.selectedCharIds != null && userInfo.selectedCharIds.Count >= 4)
                     {
+                        int GetLevel(int idx) =>
+                            userInfo.selectedCharLevels != null && idx < userInfo.selectedCharLevels.Count && userInfo.selectedCharLevels[idx] > 0
+                                ? userInfo.selectedCharLevels[idx]
+                                : 1;
+
                         var deck = new PlayerController.CharacterDeckData
                         {
                             char1 = userInfo.selectedCharIds[0],
                             char2 = userInfo.selectedCharIds[1],
                             char3 = userInfo.selectedCharIds[2],
-                            char4 = userInfo.selectedCharIds[3]
+                            char4 = userInfo.selectedCharIds[3],
+                            lvl1 = GetLevel(0),
+                            lvl2 = GetLevel(1),
+                            lvl3 = GetLevel(2),
+                            lvl4 = GetLevel(3)
                         };
                         PlayerController.PendingClientDecks[request.ClientNetworkId] = deck;
                         
@@ -209,7 +219,7 @@ namespace Scavenger.Network
                         string playerName = !string.IsNullOrEmpty(userInfo.username) ? userInfo.username : $"Player_{request.ClientNetworkId}";
                         OffScreenAllySpawner.PendingClientNames[request.ClientNetworkId] = playerName;
 
-                        Debug.Log($"[NGO] Connection Approval 성공! ClientID: {request.ClientNetworkId}, UserId: {userInfo.id}, Name: {playerName}, Deck: {deck.char1}, {deck.char2}, {deck.char3}, {deck.char4}");
+                        Debug.Log($"[NGO] Connection Approval 성공! ClientID: {request.ClientNetworkId}, UserId: {userInfo.id}, Name: {playerName}, Deck: {deck.char1}(Lv.{deck.lvl1}), {deck.char2}(Lv.{deck.lvl2}), {deck.char3}(Lv.{deck.lvl3}), {deck.char4}(Lv.{deck.lvl4})");
                     }
                     else
                     {

@@ -83,6 +83,22 @@ public class Shooter : NetworkBehaviour
     private bool _hasStashedMagazine;
     private AmmoData _stashedWeaponData;
     private AmmoGroup[] _stashedChamber;
+    private float _externalDamageMultiplier = 1f;
+
+    public void SetDamageMultiplier(float multiplier)
+    {
+        _externalDamageMultiplier = Mathf.Max(0.01f, multiplier);
+    }
+
+    private float ResolveDamageMultiplier()
+    {
+        float mult = _externalDamageMultiplier;
+        if (playerController != null)
+        {
+            mult *= playerController.GetActiveAttackMultiplier();
+        }
+        return mult;
+    }
 
     public bool IsAwaitingEquipSync => !IsServer && Time.unscaledTime < _awaitingEquipUntil;
     public bool IsAwaitingReloadSync => !IsServer && Time.unscaledTime < _awaitingReloadSyncUntil;
@@ -565,7 +581,7 @@ public class Shooter : NetworkBehaviour
         Quaternion spawnRotation = Quaternion.LookRotation(direction);
         Bullet newBullet = Instantiate(bulletPrefab, spawnPosition, spawnRotation);
         newBullet.GetComponent<NetworkObject>()?.Spawn();
-        newBullet.Initialize(direction, gameObject, Target, bonusData, sweepOrigin);
+        newBullet.Initialize(direction, gameObject, Target, bonusData, sweepOrigin, ResolveDamageMultiplier());
 
         if (bonusData.fireSoundKey != SoundKey.None)
         {
@@ -719,6 +735,8 @@ public class Shooter : NetworkBehaviour
         int shots = shotData.bulletsPerShot > 0 ? shotData.bulletsPerShot : 1;
         float degree = shotData.bulletDegree;
 
+        float damageMult = ResolveDamageMultiplier();
+
         if (shots == 1)
         {
             Quaternion spawnRotation = Quaternion.LookRotation(direction);
@@ -729,11 +747,11 @@ public class Shooter : NetworkBehaviour
 
             if (isParabola)
             {
-                newBullet.InitializeParabola(targetPosition, gameObject, shotData.ExplosionRadius, Target, shotData);
+                newBullet.InitializeParabola(targetPosition, gameObject, shotData.ExplosionRadius, Target, shotData, damageMult);
             }
             else
             {
-                newBullet.Initialize(direction, gameObject, Target, shotData, sweepOrigin);
+                newBullet.Initialize(direction, gameObject, Target, shotData, sweepOrigin, damageMult);
             }
         }
         else
@@ -754,11 +772,11 @@ public class Shooter : NetworkBehaviour
 
                 if (isParabola)
                 {
-                    newBullet.InitializeParabola(targetPosition, gameObject, shotData.ExplosionRadius, Target, shotData);
+                    newBullet.InitializeParabola(targetPosition, gameObject, shotData.ExplosionRadius, Target, shotData, damageMult);
                 }
                 else
                 {
-                    newBullet.Initialize(rotatedDir, gameObject, Target, shotData, sweepOrigin);
+                    newBullet.Initialize(rotatedDir, gameObject, Target, shotData, sweepOrigin, damageMult);
                 }
             }
         }

@@ -22,23 +22,20 @@ public class TrainCharacterPanel : MonoBehaviour
     [Header("Skills UI")]
     [SerializeField] private TrainCharacterSkillNode[] skillNodes; // 4 nodes
 
-    [Header("Level Scroll")]
-    [SerializeField] private LevelScrollController levelScrollController;
-    [SerializeField] private Transform levelScrollContent;
-    [SerializeField] private GameObject trainCharacterLevelScrollTextPrefab;
+    [Header("Stats UI")]
+    [SerializeField] private TextMeshProUGUI hpLabelText;
+    [SerializeField] private TextMeshProUGUI hpValueText;
+    [SerializeField] private TextMeshProUGUI atkLabelText;
+    [SerializeField] private TextMeshProUGUI atkValueText;
 
-    [Header("Level Cost")]
-    [SerializeField] private TrainCharacterLevelingCost[] levelingCostSlots;
-    
-    private List<TrainCharacterLevelScrollItem> _levelScrollItems = new List<TrainCharacterLevelScrollItem>();
     private List<GameObject> _spawnedPolaroids = new List<GameObject>();
     private readonly float[] _polaroidRotations = { 2f, -3f, 1.5f, -2f };
     private int _selectedCharId = -1;
     private int _characterIdOnNextOpen = -1;
-    private int _currentTargetLevel = -1;
     
     [Header("Level Up UI")]
     [SerializeField] private Button levelUpButton;
+    [SerializeField] private TextMeshProUGUI levelUpButtonText;
 
     private void Awake()
     {
@@ -52,84 +49,13 @@ public class TrainCharacterPanel : MonoBehaviour
                 }
             }
         }
-        
-        if (levelScrollController != null)
-        {
-            levelScrollController.OnLevelSelected += HandleLevelSelected;
-        }
     }
 
     private void Start()
     {
-        InitLevelScroll();
-
-        // 첫 진입의 OnEnable/바로가기 선택은 Start보다 먼저 실행됩니다.
-        // 스크롤 생성 후에도 그 캐릭터의 레벨과 비용을 표시합니다.
         if (_selectedCharId > 0)
         {
             SelectCharacter(_selectedCharId);
-        }
-    }
-
-    private void OnDestroy()
-    {
-        if (levelScrollController != null)
-        {
-            levelScrollController.OnLevelSelected -= HandleLevelSelected;
-        }
-    }
-
-    private void InitLevelScroll()
-    {
-        if (levelScrollContent == null || trainCharacterLevelScrollTextPrefab == null) return;
-        
-        foreach (Transform child in levelScrollContent)
-        {
-            Destroy(child.gameObject);
-        }
-        _levelScrollItems.Clear();
-
-        var allLevelData = DataManager.Instance.GetAllData<LevelData>("Level");
-        if (allLevelData != null)
-        {
-            foreach (var levelData in allLevelData)
-            {
-                GameObject obj = Instantiate(trainCharacterLevelScrollTextPrefab, levelScrollContent);
-                TrainCharacterLevelScrollItem item = obj.GetComponent<TrainCharacterLevelScrollItem>();
-                if (item != null)
-                {
-                    item.Setup(levelData);
-                    _levelScrollItems.Add(item);
-                }
-            }
-
-            if (levelScrollContent is RectTransform contentRect && levelScrollController != null)
-            {
-                var controllerRect = levelScrollController.transform as RectTransform;
-                if (controllerRect != null)
-                {
-                    float viewWidth = controllerRect.rect.width;
-                    var layoutGroup = levelScrollContent.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>();
-                    
-                    float contentWidth = allLevelData.Count * 100f; // 기본 아이템 가로 길이(예: 100)
-
-                    if (layoutGroup != null)
-                    {
-                        int padding = Mathf.RoundToInt(viewWidth / 2f);
-                        layoutGroup.padding.left = padding;
-                        layoutGroup.padding.right = padding;
-
-                        contentWidth += (allLevelData.Count - 1) * layoutGroup.spacing;
-                        contentWidth += layoutGroup.padding.left + layoutGroup.padding.right;
-                    }
-                    else
-                    {
-                        contentWidth += viewWidth;
-                    }
-                    
-                    contentRect.sizeDelta = new Vector2(contentWidth, contentRect.sizeDelta.y);
-                }
-            }
         }
     }
 
@@ -157,7 +83,6 @@ public class TrainCharacterPanel : MonoBehaviour
     private void OnDisable()
     {
         LocalizationManager.OnLanguageChanged -= RefreshUI;
-        _viewVersion++;
         _selectedCharId = -1;
         if (UserDataManager.Instance != null)
         {
@@ -323,10 +248,7 @@ public class TrainCharacterPanel : MonoBehaviour
             }
         }
         
-        if (levelScrollController != null)
-        {
-            levelScrollController.Initialize(_levelScrollItems, charDto.level);
-        }
+        RefreshStatsAndLevelUpButton(charDto);
 
         if (xpFill != null || xpRatioText != null)
         {
@@ -345,76 +267,47 @@ public class TrainCharacterPanel : MonoBehaviour
         }
     }
 
-    private void HandleLevelSelected(int targetLevel)
+    private void RefreshStatsAndLevelUpButton(UserCharacterDto charDto)
     {
-        if (_selectedCharId == -1 || levelingCostSlots == null) return;
+        if (charDto == null || DataManager.Instance == null) return;
 
-        var userChar = UserDataManager.Instance.GetCharacter(_selectedCharId);
-        if (userChar == null) return;
+        var statData = DataManager.Instance.GetCharLvlData(charDto.charId, charDto.level);
 
-        _currentTargetLevel = targetLevel;
-
-        Dictionary<int, int> totalCosts = new Dictionary<int, int>();
-        int currentExp = userChar.exp;
-
-        // Calculate costs from current level to targetLevel - 1
-        for (int i = userChar.level; i < targetLevel; i++)
+        if (hpLabelText != null)
         {
-            var levelData = DataManager.Instance.GetData<LevelData>("Level", i);
-            if (levelData == null) continue;
-            
-            int expNeededForThisLevel = levelData.requiredExp - currentExp;
-            if (expNeededForThisLevel > 0)
-            {
-                int reqItemId = levelData.requiredItemId;
-                if (reqItemId == 0) continue;
-                
-                var itemData = DataManager.Instance.GetData<ItemData>("Item", reqItemId);
-                if (itemData == null || itemData.serverFunc != 1 || itemData.serverValue <= 0) continue;
-                
-                int expPerItem = itemData.serverValue;
-                int itemsNeeded = (expNeededForThisLevel + expPerItem - 1) / expPerItem;
-
-                if (totalCosts.ContainsKey(reqItemId))
-                    totalCosts[reqItemId] += itemsNeeded;
-                else
-                    totalCosts[reqItemId] = itemsNeeded;
-
-                currentExp += itemsNeeded * expPerItem;
-            }
-            
-            currentExp -= levelData.requiredExp;
+            LocalizedText.ApplyFont(hpLabelText);
+            hpLabelText.text = LocalizationManager.HasKey("UI_STAT_HP") ? LocalizationManager.Get("UI_STAT_HP") : "체력";
+        }
+        if (atkLabelText != null)
+        {
+            LocalizedText.ApplyFont(atkLabelText);
+            atkLabelText.text = LocalizationManager.HasKey("UI_STAT_ATK") ? LocalizationManager.Get("UI_STAT_ATK") : "공격력";
+        }
+        if (hpValueText != null)
+        {
+            LocalizedText.ApplyFont(hpValueText);
+            hpValueText.text = statData != null ? statData.hp.ToString("N0") : "-";
+        }
+        if (atkValueText != null)
+        {
+            LocalizedText.ApplyFont(atkValueText);
+            atkValueText.text = statData != null ? statData.atk.ToString("N0") : "-";
         }
 
-        int slotIndex = 0;
-        foreach (var kvp in totalCosts)
-        {
-            if (slotIndex >= levelingCostSlots.Length) break;
-            
-            int itemId = kvp.Key;
-            int requiredAmount = kvp.Value;
-            
-            var itemData = DataManager.Instance.GetData<ItemData>("Item", itemId);
-            if (itemData != null)
-            {
-                int currentAmount = UserDataManager.Instance.GetGameItemAmount(itemId);
-                Sprite icon = SpriteManager.Instance.LoadSprite(itemData.uiResource);
-                
-                if (levelingCostSlots[slotIndex] != null)
-                {
-                    levelingCostSlots[slotIndex].Setup(icon, requiredAmount, currentAmount);
-                }
-                slotIndex++;
-            }
-        }
+        int maxLevel = DataManager.Instance.GetCharMaxLevel(charDto.charId);
+        bool isMaxLevel = charDto.level >= maxLevel;
 
-        // Hide unused slots
-        for (int i = slotIndex; i < levelingCostSlots.Length; i++)
+        if (levelUpButton != null)
         {
-            if (levelingCostSlots[i] != null)
-            {
-                levelingCostSlots[i].gameObject.SetActive(false);
-            }
+            levelUpButton.interactable = !isMaxLevel;
+        }
+        if (levelUpButtonText != null)
+        {
+            LocalizedText.ApplyFont(levelUpButtonText);
+            if (isMaxLevel)
+                levelUpButtonText.text = LocalizationManager.HasKey("UI_COMMON_MAX") ? LocalizationManager.Get("UI_COMMON_MAX") : "MAX";
+            else
+                levelUpButtonText.text = LocalizationManager.HasKey("UI_TRAIN_BTN_LEVELUP") ? LocalizationManager.Get("UI_TRAIN_BTN_LEVELUP") : "레벨업";
         }
     }
 
@@ -432,49 +325,17 @@ public class TrainCharacterPanel : MonoBehaviour
 
     public void OnClickLevelUp()
     {
-        if (_selectedCharId == -1 || _currentTargetLevel == -1) return;
+        if (_selectedCharId <= 0 || UserDataManager.Instance == null || DataManager.Instance == null) return;
 
         var userChar = UserDataManager.Instance.GetCharacter(_selectedCharId);
-        if (userChar == null || userChar.level >= _currentTargetLevel) return;
+        int maxLevel = DataManager.Instance.GetCharMaxLevel(_selectedCharId);
+        if (userChar == null || userChar.level >= maxLevel) return;
 
-        SendLevelUpRequest();
-    }
-
-    private int _viewVersion;
-
-    private void SendLevelUpRequest()
-    {
-        var auth = NetworkAuthManager.Instance;
-        var userData = UserDataManager.Instance;
-        if (auth == null || userData == null) return;
-        int charId = _selectedCharId;
-        int targetLevel = _currentTargetLevel;
-        int version = _viewVersion;
-        string token = auth.AuthToken;
-        var request = NetworkRequestManager.CreateJsonRequest(auth.ServerUrl + "/api/game/levelup-character", "POST",
-            JsonUtility.ToJson(new LevelUpCharacterRequest { charId = charId, targetLevel = targetLevel }), token);
-        NetworkRequestManager.Instance.Send<LevelUpCharacterResponse>(request, response =>
+        if (OutGameUIManager.Instance == null) return;
+        var popup = OutGameUIManager.Instance.ShowPopup<CharacterLevelUpPopup>(OutGamePopupType.CharacterLevelUp);
+        if (popup != null)
         {
-            if (userData == null || auth == null || auth.AuthToken != token) return;
-            var userChar = userData.GetCharacter(charId);
-            if (userChar != null) userChar.level = response.level;
-            userData.UpdateGameItems(response.updatedGameItems);
-            if (this == null || !isActiveAndEnabled || version != _viewVersion || _selectedCharId != charId) return;
-            RefreshUI();
-            if (OutGameUIManager.Instance == null) return;
-            var popup = OutGameUIManager.Instance.ShowPopup<CharacterLevelUpCelebrationPopup>(OutGamePopupType.CharacterLevelUpCelebration);
-            if (popup != null) popup.Open(response.level, DataManager.Instance.GetData<CharData>("Char", charId));
-        }, new NetworkRequestOptions
-        {
-            Name = "LevelUpCharacter", DuplicateKey = $"{auth.Username}:LevelUpCharacter:{charId}",
-            DuplicatePolicy = DuplicateRequestPolicy.Reject
-        }, onFailure: error =>
-        {
-            if (userData != null && auth != null && auth.AuthToken == token)
-            {
-                userData.FetchCharacterList(false, false);
-                userData.FetchItemList(false, false);
-            }
-        }, validateResponse: response => response.level >= targetLevel);
+            popup.Open(_selectedCharId);
+        }
     }
 }

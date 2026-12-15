@@ -19,6 +19,7 @@ namespace Scavenger.Network
         public string partyId;
         public bool isReady;
         public List<int> selectedCharIds;
+        public List<int> selectedCharLevels;
     }
 
     [System.Serializable]

@@ -22,6 +22,9 @@ public class DataManager : MonoBehaviour
     // 몹 스폰 그룹 데이터 리스트 (JSON)
     private List<MobGroupData> allMobGroups = new List<MobGroupData>();
 
+    private readonly Dictionary<(int charId, int level), CharLvlData> _charLvlLookup = new Dictionary<(int, int), CharLvlData>();
+    private readonly Dictionary<int, int> _charMaxLevelMap = new Dictionary<int, int>();
+
     public bool IsDataLoaded { get; private set; } = false;
 
     private void Awake()
@@ -87,6 +90,7 @@ public class DataManager : MonoBehaviour
         await LoadDataAsync<EnemyDataList, EnemyData>("Enemy", "EnemyData", effectiveCt);
         await LoadDataAsync<ObstacleDataList, ObstacleData>("Obstacle", "ObstacleData", effectiveCt);
         await LoadDataAsync<LevelDataList, LevelData>("Level", "LevelData", effectiveCt);
+        await LoadDataAsync<CharLvlDataList, CharLvlData>("CharLvl", "CharLvlData", effectiveCt);
         await LoadDataAsync<QuestDataList, QuestData>("Quest", "QuestData", effectiveCt);
         await LoadDataAsync<StageDataList, StageData>("Stage", "StageData", effectiveCt);
         await LoadDataAsync<StoryDataList, StoryData>("Story", "StoryData", effectiveCt);
@@ -104,6 +108,8 @@ public class DataManager : MonoBehaviour
 
     private void InjectDataRelations()
     {
+        BuildCharLvlLookup();
+
         // 2. 스킬 데이터 주입
         foreach (var skillData in GetAllData<SkillData>("Skill"))
         {
@@ -119,6 +125,63 @@ public class DataManager : MonoBehaviour
         }
         
         Debug.Log("[DataManager] Data Relations Injected Successfully.");
+    }
+
+    private void BuildCharLvlLookup()
+    {
+        _charLvlLookup.Clear();
+        _charMaxLevelMap.Clear();
+
+        foreach (var entry in GetAllData<CharLvlData>("CharLvl"))
+        {
+            if (entry == null || entry.charId <= 0 || entry.level <= 0) continue;
+            _charLvlLookup[(entry.charId, entry.level)] = entry;
+            if (!_charMaxLevelMap.TryGetValue(entry.charId, out int currentMax) || entry.level > currentMax)
+            {
+                _charMaxLevelMap[entry.charId] = entry.level;
+            }
+        }
+    }
+
+    public int GetCharMaxLevel(int charId)
+    {
+        if (_charLvlLookup.Count == 0)
+        {
+            BuildCharLvlLookup();
+        }
+
+        if (_charMaxLevelMap.TryGetValue(charId, out int maxLevel) && maxLevel > 0)
+        {
+            return maxLevel;
+        }
+
+        int fallbackMax = 1;
+        foreach (var levelData in GetAllData<LevelData>("Level"))
+        {
+            if (levelData != null && levelData.level > fallbackMax)
+            {
+                fallbackMax = levelData.level;
+            }
+        }
+        return fallbackMax;
+    }
+
+    public CharLvlData GetCharLvlData(int charId, int level)
+    {
+        if (charId <= 0) return null;
+        if (_charLvlLookup.Count == 0)
+        {
+            BuildCharLvlLookup();
+        }
+
+        if (_charLvlLookup.TryGetValue((charId, level), out var exact))
+        {
+            return exact;
+        }
+
+        int maxLevel = GetCharMaxLevel(charId);
+        int clampedLevel = Mathf.Clamp(level, 1, Mathf.Max(1, maxLevel));
+        return _charLvlLookup.TryGetValue((charId, clampedLevel), out var clamped) ? clamped : null;
     }
 
     /// <summary>

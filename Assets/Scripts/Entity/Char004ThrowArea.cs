@@ -19,6 +19,7 @@ public sealed class Char004ThrowArea : NetworkBehaviour
     private readonly NetworkVariable<double> endTime = new NetworkVariable<double>();
     private double nextFireTick;
     private bool initialized;
+    private float damageMultiplier = 1f;
     private SoundHandle _burnLoopHandle;
 
     public Char004ThrowKind Kind => throwKind.Value;
@@ -33,6 +34,8 @@ public sealed class Char004ThrowArea : NetworkBehaviour
 
         throwKind.Value = kind;
         radius.Value = data.funcValue[1];
+        var pc = owner != null ? owner.GetComponentInParent<PlayerController>() : null;
+        damageMultiplier = pc != null ? pc.GetCharacterAttackMultiplier(data.charId) : 1f;
         startTime.Value = manager.ServerTime.Time;
         nextFireTick = startTime.Value + 1d;
         // 유리병은 착탄 순간 한 번만 소리를 전달합니다. 짧은 수명은 스폰 전달을 위한 표시 시간입니다.
@@ -137,7 +140,7 @@ public sealed class Char004ThrowArea : NetworkBehaviour
             if (health == null || health.IsDead || health.CurrentHealth <= 0f || !damaged.Add(health)) continue;
 
             // AI가 숨은 투척자의 위치 대신 실제 화염 지대를 피격 원인으로 기억합니다.
-            health.TakeDamage(new DamageInfo(fireDamagePerSecond, gameObject, candidate.ClosestPoint(transform.position),
+            health.TakeDamage(new DamageInfo(fireDamagePerSecond * damageMultiplier, gameObject, candidate.ClosestPoint(transform.position),
                 Vector3.up, sourcePosition: transform.position));
         }
     }

@@ -20,7 +20,7 @@ public sealed class ClaymoreMine : NetworkBehaviour
     }
 
     // 설치한 스킬 레벨에 해당하는 AmmoData로, 네트워크 스폰 직후 호출합니다.
-    public void Arm(AmmoData ammo)
+    public void Arm(AmmoData ammo, float damageMultiplier = 1f)
     {
         if (!IsServer || !IsSpawned) return;
         if (ammo == null || ammo.SearchRadius <= 0f || ammo.SearchAngle <= 0f)
@@ -30,6 +30,7 @@ public sealed class ClaymoreMine : NetworkBehaviour
         }
         shooter.Target = BulletTarget.Enemy;
         shooter.currentShotType = 0;
+        shooter.SetDamageMultiplier(damageMultiplier);
         shooter.EquipGun(ammo, 1);
         nextScanTime = 0f;
     }
