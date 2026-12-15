@@ -183,7 +183,9 @@ namespace Scavenger.UI
             if (myUidText != null)
             {
                 LocalizedText.ApplyFont(myUidText);
-                myUidText.text = uid > 0 ? $"내 UID  {uid}" : "내 UID  -";
+                myUidText.text = uid > 0
+                    ? LocalizationManager.Get("UI_FRIEND_MY_UID_FORMAT", uid)
+                    : LocalizationManager.Get("UI_FRIEND_MY_UID_EMPTY");
             }
         }
 
@@ -209,7 +211,7 @@ namespace Scavenger.UI
             if (friendsSummaryText != null)
             {
                 LocalizedText.ApplyFont(friendsSummaryText);
-                friendsSummaryText.text = $"등록된 친구  {total} / {Mathf.Max(1, maxFriends)}   ·   접속 중  {onlineCount}명";
+                friendsSummaryText.text = LocalizationManager.Get("UI_FRIEND_SUMMARY_FORMAT", total, Mathf.Max(1, maxFriends), onlineCount);
             }
 
             PopulateGrid(friendsGridRoot, _spawnedFriends, friends);
@@ -228,19 +230,19 @@ namespace Scavenger.UI
             if (requestsSummaryText != null)
             {
                 LocalizedText.ApplyFont(requestsSummaryText);
-                requestsSummaryText.text = $"받은 요청  {inCount}건   ·   보낸 요청  {outCount} / {Mathf.Max(1, maxPending)}건";
+                requestsSummaryText.text = LocalizationManager.Get("UI_FRIEND_REQUESTS_SUMMARY_FORMAT", inCount, outCount, Mathf.Max(1, maxPending));
             }
 
             if (incomingSectionHeaderText != null)
             {
                 LocalizedText.ApplyFont(incomingSectionHeaderText);
-                incomingSectionHeaderText.text = $"받은 친구 요청 ({inCount})";
+                incomingSectionHeaderText.text = LocalizationManager.Get("UI_FRIEND_INCOMING_HEADER", inCount);
             }
 
             if (outgoingSectionHeaderText != null)
             {
                 LocalizedText.ApplyFont(outgoingSectionHeaderText);
-                outgoingSectionHeaderText.text = $"보낸 친구 요청 ({outCount})";
+                outgoingSectionHeaderText.text = LocalizationManager.Get("UI_FRIEND_OUTGOING_HEADER", outCount);
             }
 
             if (requestsBadgeRoot != null)
@@ -268,7 +270,7 @@ namespace Scavenger.UI
             ClearSearchCard();
             if (result == null)
             {
-                SetSearchNotFound("검색 결과를 표시할 수 없습니다.");
+                SetSearchNotFound(LocalizationManager.Get("UI_FRIEND_SEARCH_ERROR"));
                 return;
             }
 
@@ -290,7 +292,7 @@ namespace Scavenger.UI
             {
                 LocalizedText.ApplyFont(searchNotFoundText);
                 searchNotFoundText.text = string.IsNullOrEmpty(message)
-                    ? "해당 UID의 단원을 찾을 수 없습니다."
+                    ? LocalizationManager.Get("UI_FRIEND_SEARCH_NOT_FOUND")
                     : message;
             }
         }

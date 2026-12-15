@@ -11,6 +11,7 @@ GameObject:
   - component: {fileID: 6811974682303430863}
   - component: {fileID: 7653373808583419393}
   - component: {fileID: 6954173731589813261}
+  - component: {fileID: 4283575732896203482}
   m_Layer: 0
   m_Name: TitleText
   m_TagString: Untagged
@@ -137,6 +138,22 @@ MonoBehaviour:
   m_hasFontAssetChanged: 0
   m_baseMaterial: {fileID: 0}
   m_maskOffset: {x: 0, y: 0, z: 0, w: 0}
+--- !u!114 &4283575732896203482
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 303820478263469182}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a57c6cc90dcedeb4686fd28f37ce65b6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Scavenger.UI.LocalizedText
+  targetText: {fileID: 6954173731589813261}
+  originalFont: {fileID: 11400000, guid: 157930b88f4039445a6030ceeac9549d, type: 2}
+  localizationKey: UI_PARTY_INVITE_TITLE
+  previewText: "\uC9C0\uC6D0 \uC694\uCCAD \uB3C4\uCC29"
 --- !u!1 &810230989645016609
 GameObject:
   m_ObjectHideFlags: 0
@@ -988,6 +1005,7 @@ GameObject:
   - component: {fileID: 6094624953349293263}
   - component: {fileID: 192078120975105850}
   - component: {fileID: 9120906068580495135}
+  - component: {fileID: 5926829391602428176}
   m_Layer: 0
   m_Name: TimerLabel
   m_TagString: Untagged
@@ -1114,6 +1132,22 @@ MonoBehaviour:
   m_hasFontAssetChanged: 0
   m_baseMaterial: {fileID: 0}
   m_maskOffset: {x: 0, y: 0, z: 0, w: 0}
+--- !u!114 &5926829391602428176
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2644217722950244487}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a57c6cc90dcedeb4686fd28f37ce65b6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Scavenger.UI.LocalizedText
+  targetText: {fileID: 9120906068580495135}
+  originalFont: {fileID: 11400000, guid: 155a8a5e0ffaac0408aa8abe6d64e3a5, type: 2}
+  localizationKey: UI_PARTY_INVITE_TIMER_LABEL
+  previewText: "\uB0A8\uC740 \uC751\uB2F5 \uC2DC\uAC04"
 --- !u!1 &2714080632722801841
 GameObject:
   m_ObjectHideFlags: 0
@@ -1585,6 +1619,7 @@ GameObject:
   - component: {fileID: 4813591321414013180}
   - component: {fileID: 6555759996653953087}
   - component: {fileID: 134512042504441802}
+  - component: {fileID: 4296006401669753716}
   m_Layer: 0
   m_Name: Label
   m_TagString: Untagged
@@ -1711,6 +1746,22 @@ MonoBehaviour:
   m_hasFontAssetChanged: 0
   m_baseMaterial: {fileID: 0}
   m_maskOffset: {x: 0, y: 0, z: 0, w: 0}
+--- !u!114 &4296006401669753716
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5311642994138124435}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a57c6cc90dcedeb4686fd28f37ce65b6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Scavenger.UI.LocalizedText
+  targetText: {fileID: 134512042504441802}
+  originalFont: {fileID: 11400000, guid: fe53f6268271e18459c8cf7c62d406bd, type: 2}
+  localizationKey: UI_FRIEND_BTN_DECLINE
+  previewText: "\uAC70\uC808"
 --- !u!1 &5397913386364307763
 GameObject:
   m_ObjectHideFlags: 0
@@ -1722,6 +1773,7 @@ GameObject:
   - component: {fileID: 4570296321572491687}
   - component: {fileID: 4475856239086285544}
   - component: {fileID: 6116549687712034266}
+  - component: {fileID: 8384439386677846657}
   m_Layer: 0
   m_Name: Label
   m_TagString: Untagged
@@ -1848,6 +1900,22 @@ MonoBehaviour:
   m_hasFontAssetChanged: 0
   m_baseMaterial: {fileID: 0}
   m_maskOffset: {x: 0, y: 0, z: 0, w: 0}
+--- !u!114 &8384439386677846657
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5397913386364307763}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a57c6cc90dcedeb4686fd28f37ce65b6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Scavenger.UI.LocalizedText
+  targetText: {fileID: 6116549687712034266}
+  originalFont: {fileID: 11400000, guid: fe53f6268271e18459c8cf7c62d406bd, type: 2}
+  localizationKey: UI_FRIEND_BTN_ACCEPT
+  previewText: "\uC218\uB77D"
 --- !u!1 &5678257117802023747
 GameObject:
   m_ObjectHideFlags: 0

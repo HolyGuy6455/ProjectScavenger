@@ -138,7 +138,7 @@ namespace Scavenger.UI
                 onFailure: _ =>
                 {
                     if (this != null && isActiveAndEnabled && version == _catalogRequestVersion && view != null)
-                        view.SetDialogue("상점 목록을 불러오지 못했어요. 잠시 후 다시 시도해주세요.");
+                        view.SetDialogue(LocalizationManager.Get("UI_SHOP_DIALOGUE_LOAD_FAIL"));
                 },
                 validateResponse: response => response != null && response.offers != null,
                 onFinished: _ =>
@@ -304,7 +304,7 @@ namespace Scavenger.UI
                     {
                         string msg = error != null && !string.IsNullOrEmpty(error.DefaultMessage)
                             ? error.DefaultMessage
-                            : "거래를 처리하지 못했어요.";
+                            : LocalizationManager.Get("UI_SHOP_DIALOGUE_TRADE_FAIL");
                         view.SetDialogue(msg);
                     }
                 },

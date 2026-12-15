@@ -104,7 +104,9 @@ namespace Scavenger.UI
             if (usernameText != null)
             {
                 LocalizedText.ApplyFont(usernameText);
-                usernameText.text = string.IsNullOrEmpty(vm.Username) ? $"단원 #{vm.UserId}" : vm.Username;
+                usernameText.text = string.IsNullOrEmpty(vm.Username)
+                    ? LocalizationManager.Get("UI_COMMON_MEMBER_FALLBACK", vm.UserId)
+                    : vm.Username;
             }
 
             if (levelText != null)
@@ -154,19 +156,19 @@ namespace Scavenger.UI
                     {
                         statusPillBg.color = InPartyPillBg;
                         statusPillText.color = new Color(0.510f, 0.333f, 0.086f, 1f);
-                        statusPillText.text = "파티 중";
+                        statusPillText.text = LocalizationManager.Get("UI_FRIEND_STATUS_IN_PARTY");
                     }
                     else if (vm.IsOnline)
                     {
                         statusPillBg.color = OnlinePillBg;
                         statusPillText.color = OnlineGreen;
-                        statusPillText.text = "접속 중";
+                        statusPillText.text = LocalizationManager.Get("UI_FRIEND_STATUS_ONLINE");
                     }
                     else
                     {
                         statusPillBg.color = NeutralPillBg;
                         statusPillText.color = MutedInk;
-                        statusPillText.text = "오프라인";
+                        statusPillText.text = LocalizationManager.Get("UI_FRIEND_STATUS_OFFLINE");
                     }
                 }
                 else
@@ -183,37 +185,37 @@ namespace Scavenger.UI
             switch (mode)
             {
                 case FriendCardMode.Friend:
-                    SetButton(primaryActionButton, primaryActionBg, primaryActionLabel, true, true, EspressoDark, IvoryText, "프로필");
-                    SetButton(secondaryActionButton, secondaryActionBg, secondaryActionLabel, true, true, StampCrimson, IvoryText, "삭제");
+                    SetButton(primaryActionButton, primaryActionBg, primaryActionLabel, true, true, EspressoDark, IvoryText, LocalizationManager.Get("UI_FRIEND_BTN_PROFILE"));
+                    SetButton(secondaryActionButton, secondaryActionBg, secondaryActionLabel, true, true, StampCrimson, IvoryText, LocalizationManager.Get("UI_COMMON_DELETE"));
                     break;
 
                 case FriendCardMode.IncomingRequest:
-                    SetButton(primaryActionButton, primaryActionBg, primaryActionLabel, true, true, OnlineGreen, IvoryText, "수락");
-                    SetButton(secondaryActionButton, secondaryActionBg, secondaryActionLabel, true, true, StampCrimson, IvoryText, "거절");
+                    SetButton(primaryActionButton, primaryActionBg, primaryActionLabel, true, true, OnlineGreen, IvoryText, LocalizationManager.Get("UI_FRIEND_BTN_ACCEPT"));
+                    SetButton(secondaryActionButton, secondaryActionBg, secondaryActionLabel, true, true, StampCrimson, IvoryText, LocalizationManager.Get("UI_FRIEND_BTN_DECLINE"));
                     break;
 
                 case FriendCardMode.OutgoingRequest:
-                    SetButton(primaryActionButton, primaryActionBg, primaryActionLabel, true, true, CancelSepiaBg, IvoryText, "요청 취소");
+                    SetButton(primaryActionButton, primaryActionBg, primaryActionLabel, true, true, CancelSepiaBg, IvoryText, LocalizationManager.Get("UI_FRIEND_BTN_CANCEL_REQUEST"));
                     SetButton(secondaryActionButton, secondaryActionBg, secondaryActionLabel, false, false, MutedActionBg, MutedInk, string.Empty);
                     break;
 
                 case FriendCardMode.Addable:
-                    SetButton(primaryActionButton, primaryActionBg, primaryActionLabel, true, true, OnlineGreen, IvoryText, "친구 추가");
+                    SetButton(primaryActionButton, primaryActionBg, primaryActionLabel, true, true, OnlineGreen, IvoryText, LocalizationManager.Get("UI_FRIEND_BTN_ADD"));
                     SetButton(secondaryActionButton, secondaryActionBg, secondaryActionLabel, false, false, MutedActionBg, MutedInk, string.Empty);
                     break;
 
                 case FriendCardMode.RequestSent:
-                    SetButton(primaryActionButton, primaryActionBg, primaryActionLabel, true, false, MutedActionBg, MutedInk, "요청 보냄");
+                    SetButton(primaryActionButton, primaryActionBg, primaryActionLabel, true, false, MutedActionBg, MutedInk, LocalizationManager.Get("UI_FRIEND_BTN_REQUEST_SENT"));
                     SetButton(secondaryActionButton, secondaryActionBg, secondaryActionLabel, false, false, MutedActionBg, MutedInk, string.Empty);
                     break;
 
                 case FriendCardMode.AlreadyFriend:
-                    SetButton(primaryActionButton, primaryActionBg, primaryActionLabel, true, false, MutedActionBg, MutedInk, "이미 친구");
+                    SetButton(primaryActionButton, primaryActionBg, primaryActionLabel, true, false, MutedActionBg, MutedInk, LocalizationManager.Get("UI_FRIEND_BTN_ALREADY_FRIEND"));
                     SetButton(secondaryActionButton, secondaryActionBg, secondaryActionLabel, false, false, MutedActionBg, MutedInk, string.Empty);
                     break;
 
                 case FriendCardMode.Self:
-                    SetButton(primaryActionButton, primaryActionBg, primaryActionLabel, true, false, MutedActionBg, MutedInk, "나 자신");
+                    SetButton(primaryActionButton, primaryActionBg, primaryActionLabel, true, false, MutedActionBg, MutedInk, LocalizationManager.Get("UI_FRIEND_BTN_SELF"));
                     SetButton(secondaryActionButton, secondaryActionBg, secondaryActionLabel, false, false, MutedActionBg, MutedInk, string.Empty);
                     break;
             }

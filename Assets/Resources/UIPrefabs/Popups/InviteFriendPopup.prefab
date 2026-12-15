@@ -414,6 +414,7 @@ GameObject:
   - component: {fileID: 4269621132597999684}
   - component: {fileID: 2432202215742693545}
   - component: {fileID: 6760641706916204342}
+  - component: {fileID: 7980644985536787527}
   m_Layer: 0
   m_Name: Label
   m_TagString: Untagged
@@ -540,6 +541,22 @@ MonoBehaviour:
   m_hasFontAssetChanged: 0
   m_baseMaterial: {fileID: 0}
   m_maskOffset: {x: 0, y: 0, z: 0, w: 0}
+--- !u!114 &7980644985536787527
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1713632614301697881}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a57c6cc90dcedeb4686fd28f37ce65b6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Scavenger.UI.LocalizedText
+  targetText: {fileID: 6760641706916204342}
+  originalFont: {fileID: 11400000, guid: fe53f6268271e18459c8cf7c62d406bd, type: 2}
+  localizationKey: UI_INVITEFRIEND_BTN_OPEN_FRIEND
+  previewText: "\uCE5C\uAD6C \uAD00\uB9AC \uC5F4\uAE30"
 --- !u!1 &1720330092946405353
 GameObject:
   m_ObjectHideFlags: 0
@@ -1862,6 +1879,7 @@ GameObject:
   - component: {fileID: 3129709797019215634}
   - component: {fileID: 3897286837524421203}
   - component: {fileID: 4536036602778617594}
+  - component: {fileID: 7498652790539464851}
   m_Layer: 0
   m_Name: Message
   m_TagString: Untagged
@@ -1989,6 +2007,23 @@ MonoBehaviour:
   m_hasFontAssetChanged: 0
   m_baseMaterial: {fileID: 0}
   m_maskOffset: {x: 0, y: 0, z: 0, w: 0}
+--- !u!114 &7498652790539464851
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3034339972640814773}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a57c6cc90dcedeb4686fd28f37ce65b6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Scavenger.UI.LocalizedText
+  targetText: {fileID: 4536036602778617594}
+  originalFont: {fileID: 11400000, guid: 155a8a5e0ffaac0408aa8abe6d64e3a5, type: 2}
+  localizationKey: UI_INVITEFRIEND_EMPTY_MSG
+  previewText: "\uD604\uC7AC \uC811\uC18D \uC911\uC778 \uCE5C\uAD6C\uAC00 \uC5C6\uC2B5\uB2C8\uB2E4.\n\uCE5C\uAD6C
+    \uAD00\uB9AC\uC5D0\uC11C \uC0C8 \uCE5C\uAD6C\uB97C \uCD94\uAC00\uD574 \uBCF4\uC138\uC694."
 --- !u!1 &3297494331925203229
 GameObject:
   m_ObjectHideFlags: 0

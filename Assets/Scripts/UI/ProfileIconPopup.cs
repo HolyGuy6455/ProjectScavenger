@@ -14,6 +14,7 @@ namespace Scavenger.UI
             public Sprite sprite;
             public string displayName;
             public string categoryLabel;
+            public string categoryKey;
         }
 
         [Header("미리보기")]
@@ -136,12 +137,14 @@ namespace Scavenger.UI
                         ? SpriteManager.Instance.LoadSprite(item.ui_resources)
                         : null;
 
+                    string categoryKey = item.linkedCharId > 0 ? "UI_PROFILE_ICON_CAT_CHAR" : "UI_PROFILE_ICON_CAT_SPECIAL";
                     _options.Add(new ProfileIconOption
                     {
                         iconId = item.id,
                         sprite = sprite,
                         displayName = item.GetLocalizedName(),
-                        categoryLabel = item.linkedCharId > 0 ? "단원 프로필" : "특별 프로필"
+                        categoryLabel = LocalizationManager.Get(categoryKey),
+                        categoryKey = categoryKey
                     });
                 }
             }
@@ -251,9 +254,10 @@ namespace Scavenger.UI
 
             if (previewStatusText != null)
             {
+                LocalizedText.ApplyFont(previewStatusText);
                 previewStatusText.text = (_selectedIconId == _currentEquippedIconId)
-                    ? "현재 사용 중"
-                    : selected.categoryLabel;
+                    ? LocalizationManager.Get("UI_PROFILE_ICON_IN_USE")
+                    : (!string.IsNullOrEmpty(selected.categoryKey) ? LocalizationManager.Get(selected.categoryKey) : selected.categoryLabel);
             }
         }
 

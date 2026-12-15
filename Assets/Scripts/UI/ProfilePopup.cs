@@ -139,10 +139,8 @@ namespace Scavenger.UI
                     showcaseEmptyIndicators[i].SetActive(false);
             }
 
-            if (titleText != null)
-            {
-                titleText.text = _isSelfMode ? "내 프로필" : "프로필";
-            }
+            RefreshTitleText();
+            LocalizationManager.OnLanguageChanged += RefreshLocalizedLabels;
 
             int version = ++_requestVersion;
             var dataManager = UserDataManager.Instance;
@@ -177,12 +175,26 @@ namespace Scavenger.UI
 
         private void OnDisable()
         {
+            LocalizationManager.OnLanguageChanged -= RefreshLocalizedLabels;
             FlushPendingShowcaseChanges();
             _requestVersion++;
             if (UserDataManager.Instance != null)
             {
                 UserDataManager.Instance.OnProfileUpdated -= HandleSelfProfileUpdated;
             }
+        }
+
+        private void RefreshTitleText()
+        {
+            if (titleText == null) return;
+            LocalizedText.ApplyFont(titleText);
+            titleText.text = LocalizationManager.Get(_isSelfMode ? "UI_PROFILE_TITLE_SELF" : "UI_PROFILE_TITLE_OTHER");
+        }
+
+        private void RefreshLocalizedLabels()
+        {
+            RefreshTitleText();
+            if (_currentProfile != null) ApplyProfile(_currentProfile);
         }
 
         private void HandleSelfProfileUpdated()
@@ -207,7 +219,12 @@ namespace Scavenger.UI
                 currentLevelText.text = $"Lv. {level}";
 
             if (nextLevelText != null)
-                nextLevelText.text = nextLevelExp > 0 ? $"다음 레벨 {level + 1}" : "MAX";
+            {
+                LocalizedText.ApplyFont(nextLevelText);
+                nextLevelText.text = nextLevelExp > 0
+                    ? LocalizationManager.Get("UI_PROFILE_NEXT_LEVEL_FORMAT", level + 1)
+                    : "MAX";
+            }
 
             if (expFillRect != null)
             {
@@ -222,7 +239,10 @@ namespace Scavenger.UI
                 ownedCharValueText.text = $"{profile.ownedCharCount} / {profile.totalCharCount}";
 
             if (stageClearValueText != null)
-                stageClearValueText.text = $"{profile.stageClearCount:N0}회";
+            {
+                LocalizedText.ApplyFont(stageClearValueText);
+                stageClearValueText.text = LocalizationManager.Get("UI_PROFILE_STAT_CLEAR_COUNT_FORMAT", $"{profile.stageClearCount:N0}");
+            }
 
             if (killMonsterValueText != null)
                 killMonsterValueText.text = $"{profile.killMonsterCount:N0}";
@@ -419,7 +439,7 @@ namespace Scavenger.UI
             if (string.IsNullOrWhiteSpace(uid)) return;
 
             GUIUtility.systemCopyBuffer = uid;
-            OutGameUIManager.Instance?.ShowToast("UID가 복사되었습니다.");
+            OutGameUIManager.Instance?.ShowToast(LocalizationManager.Get("UI_PROFILE_TOAST_UID_COPIED"));
         }
 
         private void OnClickEditNickname()
@@ -432,7 +452,7 @@ namespace Scavenger.UI
 
             DefaultInputPopup inputPopup = null;
             inputPopup = OutGameUIManager.Instance.ShowDefaultInputPopup(
-                title: "닉네임 변경",
+                title: LocalizationManager.Get("UI_PROFILE_NICKNAME_TITLE"),
                 onConfirm: rawInput =>
                 {
                     string trimmed = rawInput != null ? rawInput.Trim() : string.Empty;
@@ -452,7 +472,7 @@ namespace Scavenger.UI
                     {
                         if (inputPopup != null) inputPopup.Close();
                         if (this != null && isActiveAndEnabled) ApplyProfile(updated);
-                        OutGameUIManager.Instance?.ShowToast("닉네임이 변경되었습니다.");
+                        OutGameUIManager.Instance?.ShowToast(LocalizationManager.Get("UI_PROFILE_TOAST_NICKNAME_CHANGED"));
                     }, err =>
                     {
                         if (inputPopup != null && inputPopup.isActiveAndEnabled)
@@ -467,9 +487,9 @@ namespace Scavenger.UI
                     });
                 },
                 initialText: currentName,
-                placeholder: "새 닉네임 입력",
+                placeholder: LocalizationManager.Get("UI_PROFILE_NICKNAME_PLACEHOLDER"),
                 characterLimit: 12,
-                description: "2~12자, 띄어쓰기·특수문자 제외",
+                description: LocalizationManager.Get("UI_PROFILE_NICKNAME_DESC"),
                 validator: raw =>
                 {
                     string trimmed = raw != null ? raw.Trim() : string.Empty;
@@ -511,7 +531,7 @@ namespace Scavenger.UI
                         iconPopup.Close();
                     }
                     if (this != null && isActiveAndEnabled) ApplyProfile(updated);
-                    OutGameUIManager.Instance?.ShowToast("프로필 사진이 변경되었습니다.");
+                    OutGameUIManager.Instance?.ShowToast(LocalizationManager.Get("UI_PROFILE_TOAST_ICON_CHANGED"));
                 }, err =>
                 {
                     if (iconPopup != null && iconPopup.isActiveAndEnabled)

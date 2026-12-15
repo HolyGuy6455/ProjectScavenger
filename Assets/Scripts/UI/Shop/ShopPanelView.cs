@@ -265,7 +265,7 @@ namespace Scavenger.UI
                 TriggerDialogue(
                     ShopDialogueType.Enter,
                     playPopIn: Application.isPlaying,
-                    fallbackMessage: "어서 오세요~ 오늘은 별 일 없었나요?");
+                    fallbackMessage: LocalizationManager.Get("UI_SHOP_DIALOGUE_GREETING_FALLBACK"));
             }
         }
 
@@ -275,6 +275,9 @@ namespace Scavenger.UI
             PruneOverflowSelections();
             RebuildOfferList();
             UpdateCheckoutBar();
+            _lastDisplayedSeconds = -1;
+            UpdateResetTimer();
+            RefreshToggleUiLabel();
         }
 
         public void ApplyTradeSuccess(
@@ -309,7 +312,7 @@ namespace Scavenger.UI
             TriggerDialogue(
                 doneType,
                 playPopIn: Application.isPlaying,
-                fallbackMessage: string.IsNullOrEmpty(message) ? "거래 완료! 다음에도 또 들러주세요." : message);
+                fallbackMessage: string.IsNullOrEmpty(message) ? LocalizationManager.Get("UI_SHOP_DIALOGUE_COMPLETE_FALLBACK") : message);
         }
 
         public void TriggerDialogue(ShopDialogueType type, bool playPopIn = true, string fallbackMessage = null)
@@ -498,19 +501,19 @@ namespace Scavenger.UI
             if (_activeTab == ShopOfferTradeType.Sell)
             {
                 if (specialOffers.Count > 0)
-                    BuildSection("오늘의 특가 매각  (일일 횟수 제한)", specialOffers, SectionSpecialColor, showResetTimer: true);
+                    BuildSection(LocalizationManager.Get("UI_SHOP_SECTION_SPECIAL_SELL"), specialOffers, SectionSpecialColor, showResetTimer: true);
 
                 if (normalOffers.Count > 0)
-                    BuildSection("상시 매각  (무제한)", normalOffers, SectionNormalColor);
+                    BuildSection(LocalizationManager.Get("UI_SHOP_SECTION_NORMAL_SELL"), normalOffers, SectionNormalColor);
             }
             else
             {
                 if (normalOffers.Count > 0)
-                    BuildSection("상시 판매 품목", normalOffers, SectionNormalColor);
+                    BuildSection(LocalizationManager.Get("UI_SHOP_SECTION_NORMAL_BUY"), normalOffers, SectionNormalColor);
             }
 
             if (specialOffers.Count == 0 && normalOffers.Count == 0)
-                CreateEmptyLabel("현재 거래 가능한 상품이 없습니다.");
+                CreateEmptyLabel(LocalizationManager.Get("UI_SHOP_EMPTY_OFFERS"));
 
             RebuildGridLayouts();
             _lastDisplayedSeconds = -1;
@@ -589,6 +592,7 @@ namespace Scavenger.UI
             tmp.alignment = TextAlignmentOptions.MidlineLeft;
             tmp.textWrappingMode = TextWrappingModes.NoWrap;
             tmp.raycastTarget = false;
+            LocalizedText.ApplyFont(tmp);
             tmp.text = title;
 
             if (showResetTimer)
@@ -670,6 +674,7 @@ namespace Scavenger.UI
             tmp.color = MutedText;
             tmp.alignment = TextAlignmentOptions.Center;
             tmp.raycastTarget = false;
+            LocalizedText.ApplyFont(tmp);
             tmp.text = text;
         }
 
@@ -682,13 +687,13 @@ namespace Scavenger.UI
 
             if (offer.IsLimitExhausted)
             {
-                SetDialogue($"\"{offer.DisplayName}\"은(는) 오늘 거래 한도를 모두 채웠어요.", "troubled");
+                SetDialogue(LocalizationManager.Get("UI_SHOP_DIALOGUE_LIMIT_REACHED", offer.DisplayName), "troubled");
                 return;
             }
 
             if (current >= offer.RemainingDailyLimit)
             {
-                SetDialogue($"\"{offer.DisplayName}\"은(는) 오늘 최대 {offer.RemainingDailyLimit}회까지만 가능해요.", "troubled");
+                SetDialogue(LocalizationManager.Get("UI_SHOP_DIALOGUE_LIMIT_MAX", offer.DisplayName, offer.RemainingDailyLimit), "troubled");
                 return;
             }
 
@@ -697,12 +702,12 @@ namespace Scavenger.UI
                 int maxByOwned = offer.ItemCount > 0 ? offer.OwnedItemCount / offer.ItemCount : 0;
                 if (maxByOwned <= 0)
                 {
-                    SetDialogue($"\"{offer.DisplayName}\"을(를) 하나도 가지고 계시지 않네요.", "troubled");
+                    SetDialogue(LocalizationManager.Get("UI_SHOP_DIALOGUE_NO_OWNED", offer.DisplayName), "troubled");
                     return;
                 }
                 if (current >= maxByOwned)
                 {
-                    SetDialogue($"보유하신 \"{offer.DisplayName}\" 수량을 모두 담으셨어요.", "troubled");
+                    SetDialogue(LocalizationManager.Get("UI_SHOP_DIALOGUE_ALL_OWNED_SELECTED", offer.DisplayName), "troubled");
                     return;
                 }
             }
@@ -712,7 +717,7 @@ namespace Scavenger.UI
                 int nextTotalCost = otherCost + (current + 1) * offer.CurrencyAmount;
                 if (nextTotalCost > _currentCoinBalance)
                 {
-                    SetDialogue("코인이 부족해서 더 담을 수 없어요.", "sweats");
+                    SetDialogue(LocalizationManager.Get("UI_SHOP_DIALOGUE_NOT_ENOUGH_COIN"), "sweats");
                     return;
                 }
             }
@@ -800,16 +805,18 @@ namespace Scavenger.UI
 
             if (selectionSummaryText != null)
             {
+                LocalizedText.ApplyFont(selectionSummaryText);
                 selectionSummaryText.text = kindCount > 0
-                    ? $"{kindCount}종 · 총 {totalTrades}개 선택"
-                    : "상품을 클릭해 담아주세요";
+                    ? LocalizationManager.Get("UI_SHOP_SELECT_SUMMARY_FORMAT", kindCount, totalTrades)
+                    : LocalizationManager.Get("UI_SHOP_SELECT_PROMPT");
             }
 
             if (selectionDetailText != null)
             {
+                LocalizedText.ApplyFont(selectionDetailText);
                 selectionDetailText.text = detailEntries.Count > 0
                     ? string.Join(", ", detailEntries)
-                    : "품목을 눌러 영수증에 추가하세요";
+                    : LocalizationManager.Get("UI_SHOP_RECEIPT_HINT");
             }
 
             if (totalAmountText != null)
@@ -835,7 +842,12 @@ namespace Scavenger.UI
                 checkoutButton.interactable = !_isBusy && hasSelection;
 
             if (checkoutButtonLabel != null)
-                checkoutButtonLabel.text = _activeTab == ShopOfferTradeType.Sell ? "매각하기" : "구매하기";
+            {
+                LocalizedText.ApplyFont(checkoutButtonLabel);
+                checkoutButtonLabel.text = _activeTab == ShopOfferTradeType.Sell
+                    ? LocalizationManager.Get("UI_SHOP_BTN_SELL")
+                    : LocalizationManager.Get("UI_SHOP_BTN_BUY");
+            }
         }
 
         private void UpdateResetTimer()
@@ -879,7 +891,10 @@ namespace Scavenger.UI
                 _sectionTimerText.text = hms;
 
             if (resetTimerText != null)
-                resetTimerText.text = $"입고 갱신 {hms}";
+            {
+                LocalizedText.ApplyFont(resetTimerText);
+                resetTimerText.text = LocalizationManager.Get("UI_SHOP_RESET_TIMER_FORMAT", hms);
+            }
         }
 
         private void HandleCheckoutClicked()
@@ -908,8 +923,16 @@ namespace Scavenger.UI
             _uiHidden = !_uiHidden;
             if (shopOverlayRoot != null)
                 shopOverlayRoot.SetActive(!_uiHidden);
-            if (toggleUiLabel != null)
-                toggleUiLabel.text = _uiHidden ? "UI 보기" : "UI 숨기기";
+            RefreshToggleUiLabel();
+        }
+
+        private void RefreshToggleUiLabel()
+        {
+            if (toggleUiLabel == null) return;
+            LocalizedText.ApplyFont(toggleUiLabel);
+            toggleUiLabel.text = _uiHidden
+                ? LocalizationManager.Get("UI_SHOP_BTN_SHOW_UI")
+                : LocalizationManager.Get("UI_SHOP_BTN_HIDE_UI");
         }
     }
 }

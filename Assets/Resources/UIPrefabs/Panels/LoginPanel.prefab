@@ -713,6 +713,7 @@ GameObject:
   - component: {fileID: 985129660537996454}
   - component: {fileID: 4285435923668976383}
   - component: {fileID: 3716408561242811179}
+  - component: {fileID: 4059250160016315387}
   m_Layer: 5
   m_Name: StatusText
   m_TagString: Untagged
@@ -854,6 +855,22 @@ MonoBehaviour:
   m_EffectColor: {r: 0, g: 0, b: 0, a: 0.7}
   m_EffectDistance: {x: 0, y: -2}
   m_UseGraphicAlpha: 1
+--- !u!114 &4059250160016315387
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4781647371963795973}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a57c6cc90dcedeb4686fd28f37ce65b6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Scavenger.UI.LocalizedText
+  targetText: {fileID: 4285435923668976383}
+  originalFont: {fileID: 11400000, guid: 155a8a5e0ffaac0408aa8abe6d64e3a5, type: 2}
+  localizationKey: UI_LOGIN_CHECKING_UPDATE
+  previewText: "\uC5C5\uB370\uC774\uD2B8 \uD655\uC778 \uC911..."
 --- !u!1 &5339385879008163118
 GameObject:
   m_ObjectHideFlags: 0
@@ -917,6 +934,7 @@ GameObject:
   - component: {fileID: 4035985786121918720}
   - component: {fileID: 441853728144075584}
   - component: {fileID: 4685742889833398764}
+  - component: {fileID: 7803389808005816425}
   m_Layer: 5
   m_Name: TouchPromptText
   m_TagString: Untagged
@@ -1058,6 +1076,22 @@ MonoBehaviour:
   m_EffectColor: {r: 0, g: 0, b: 0, a: 0.55}
   m_EffectDistance: {x: 0, y: -2}
   m_UseGraphicAlpha: 1
+--- !u!114 &7803389808005816425
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5854158736548516265}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a57c6cc90dcedeb4686fd28f37ce65b6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Scavenger.UI.LocalizedText
+  targetText: {fileID: 441853728144075584}
+  originalFont: {fileID: 11400000, guid: 5f293bfb7924bb348bf35e00fbc7e1e2, type: 2}
+  localizationKey: UI_LOGIN_TOUCH_TO_START
+  previewText: "\uD654\uBA74\uC744 \uD130\uCE58\uD574 \uC2DC\uC791"
 --- !u!1 &6846327316528620672
 GameObject:
   m_ObjectHideFlags: 0

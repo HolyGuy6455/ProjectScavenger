@@ -57,8 +57,18 @@ namespace Scavenger.UI
             && DataManager.Instance != null && DataManager.Instance.IsDataLoaded
             && UserDataManager.Instance != null && UserDataManager.Instance.IsInitialDataLoaded;
 
+        private static string Loc(string key, string fallback, params object[] args)
+        {
+            if (LocalizationManager.HasKey(key))
+                return LocalizationManager.Get(key, args);
+            return args != null && args.Length > 0 ? string.Format(fallback, args) : fallback;
+        }
+
+        private void RefreshLanguage() => RefreshStartState();
+
         private async void Start()
         {
+            LocalizationManager.OnLanguageChanged += RefreshLanguage;
             if (versionText != null)
                 versionText.text = $"v{Application.version}";
 
@@ -67,11 +77,18 @@ namespace Scavenger.UI
             showingTouchPrompt = false;
             if (loadingGroup != null) loadingGroup.alpha = 1f;
             if (touchPromptGroup != null) touchPromptGroup.alpha = 0f;
-            if (touchPromptText != null) touchPromptText.text = "화면을 터치해 시작";
+            if (touchPromptText != null)
+            {
+                LocalizedText.ApplyFont(touchPromptText);
+                touchPromptText.text = Loc("UI_LOGIN_TOUCH_TO_START", "화면을 터치해 시작");
+            }
             ApplyProgressVisuals(0f, false, false);
 
             if (statusText != null)
-                statusText.text = "업데이트 확인 중...";
+            {
+                LocalizedText.ApplyFont(statusText);
+                statusText.text = Loc("UI_LOGIN_CHECKING_UPDATE", "업데이트 확인 중...");
+            }
             if (startButton != null)
             {
                 startButton.interactable = false;
@@ -83,7 +100,11 @@ namespace Scavenger.UI
             if (authManager == null || DataManager.Instance == null || UserDataManager.Instance == null)
             {
                 startupManagerMissing = true;
-                if (statusText != null) statusText.text = "필수 매니저를 찾을 수 없습니다.";
+                if (statusText != null)
+                {
+                    LocalizedText.ApplyFont(statusText);
+                    statusText.text = Loc("UI_LOGIN_MISSING_MANAGER", "필수 매니저를 찾을 수 없습니다.");
+                }
                 ApplyProgressVisuals(displayedProgress, true, false);
                 Debug.LogError("[LoginScene] AuthManager, DataManager and UserDataManager are required.");
                 return;
@@ -124,8 +145,9 @@ namespace Scavenger.UI
                     if (ContentPatch.WasCancelled) return;
 
                     bool retry = await ShowPatchConfirmationAsync(
-                        "데이터 업데이트에 실패했습니다.\n네트워크 연결을 확인한 뒤 다시 시도해 주세요.",
-                        "데이터 업데이트", "재시도");
+                        Loc("UI_LOGIN_UPDATE_FAIL_DESC", "데이터 업데이트에 실패했습니다.\n네트워크 연결을 확인한 뒤 다시 시도해 주세요."),
+                        Loc("UI_LOGIN_UPDATE_FAIL_TITLE", "데이터 업데이트"),
+                        Loc("UI_COMMON_RETRY", "재시도"));
                     if (this == null || !isActiveAndEnabled || !retry) return;
                     patchFailed = false;
                     RefreshStartState();
@@ -155,6 +177,7 @@ namespace Scavenger.UI
 
         private void OnDestroy()
         {
+            LocalizationManager.OnLanguageChanged -= RefreshLanguage;
             CancelAndDisposeCts(ref _startupPollCts);
             CompleteConfirmation(false);
             if (patchPopup != null) Destroy(patchPopup.gameObject);
@@ -231,7 +254,7 @@ namespace Scavenger.UI
             if (patchPopup != null)
             {
                 patchPopup.Open(message, () => CompleteConfirmation(true), () => CompleteConfirmation(false),
-                    description, confirmLabel, "취소");
+                    description, confirmLabel, Loc("UI_COMMON_CANCEL", "취소"));
                 patchPopup.transform.SetAsLastSibling();
             }
             if (patchPopup == null) CompleteConfirmation(false);
@@ -327,8 +350,9 @@ namespace Scavenger.UI
                 }
                 if (touchPromptText != null)
                 {
+                    LocalizedText.ApplyFont(touchPromptText);
                     int dots = ((int)(transitionDotTimer / 0.35f) + 2) % 3 + 1;
-                    touchPromptText.text = "로비 입장중" + new string('.', dots);
+                    touchPromptText.text = Loc("UI_LOGIN_ENTERING_LOBBY", "로비 입장중") + new string('.', dots);
                 }
                 return;
             }
@@ -344,7 +368,10 @@ namespace Scavenger.UI
                 if (readyVisual)
                 {
                     if (touchPromptText != null)
-                        touchPromptText.text = "화면을 터치해 시작";
+                    {
+                        LocalizedText.ApplyFont(touchPromptText);
+                        touchPromptText.text = Loc("UI_LOGIN_TOUCH_TO_START", "화면을 터치해 시작");
+                    }
 
                     float pulse = Mathf.Sin(Time.unscaledTime * 2.8f);
                     float targetAlpha = 0.79f + 0.21f * pulse;
@@ -380,7 +407,10 @@ namespace Scavenger.UI
 
             if (hasError)
             {
-                progressDetailText.text = patchFailed ? "재시도" : "오류";
+                LocalizedText.ApplyFont(progressDetailText);
+                progressDetailText.text = patchFailed
+                    ? Loc("UI_COMMON_RETRY", "재시도")
+                    : Loc("UI_COMMON_ERROR", "오류");
                 return;
             }
 
@@ -406,31 +436,34 @@ namespace Scavenger.UI
 
             if (statusText != null)
             {
+                LocalizedText.ApplyFont(statusText);
                 if (sceneTransitionStarted)
-                    statusText.text = "로비 입장중...";
+                    statusText.text = Loc("UI_LOGIN_ENTERING_LOBBY", "로비 입장중") + "...";
                 else if (patchFailed)
                     statusText.text = ContentPatch?.WasCancelled == true
-                        ? "다운로드가 취소되었습니다 · 탭하여 재시도"
-                        : "업데이트에 실패했습니다 · 탭하여 재시도";
+                        ? Loc("UI_LOGIN_DOWNLOAD_CANCELED", "다운로드가 취소되었습니다 · 탭하여 재시도")
+                        : Loc("UI_LOGIN_UPDATE_FAILED_RETRY", "업데이트에 실패했습니다 · 탭하여 재시도");
                 else if (!contentReady)
                 {
                     if (ContentPatch != null && ContentPatch.RequiredBytes > 0)
-                        statusText.text = "콘텐츠 다운로드 중...";
+                        statusText.text = Loc("UI_LOGIN_DOWNLOADING_CONTENT", "콘텐츠 다운로드 중...");
                     else if (ContentPatch?.Status?.Contains("catalog") == true)
-                        statusText.text = "콘텐츠 목록 갱신 중...";
+                        statusText.text = Loc("UI_LOGIN_UPDATING_CATALOG", "콘텐츠 목록 갱신 중...");
                     else if (ContentPatch?.Status?.Contains("confirmation") == true)
-                        statusText.text = "다운로드 확인 대기 중...";
+                        statusText.text = Loc("UI_LOGIN_AWAITING_DOWNLOAD", "다운로드 확인 대기 중...");
                     else
-                        statusText.text = "업데이트 확인 중...";
+                        statusText.text = Loc("UI_LOGIN_CHECKING_UPDATE", "업데이트 확인 중...");
                 }
                 else if (!loginFinished)
-                    statusText.text = "계정 로그인 중...";
+                    statusText.text = Loc("UI_LOGIN_LOGGING_IN", "계정 로그인 중...");
                 else if (!loginSucceeded)
-                    statusText.text = "로그인에 실패했습니다";
+                    statusText.text = Loc("UI_LOGIN_LOGIN_FAILED", "로그인에 실패했습니다");
                 else if (UserDataManager.Instance != null && !string.IsNullOrEmpty(UserDataManager.Instance.InitialDataError))
-                    statusText.text = "유저 데이터를 불러오지 못했습니다";
+                    statusText.text = Loc("UI_LOGIN_USERDATA_FAILED", "유저 데이터를 불러오지 못했습니다");
                 else
-                    statusText.text = IsReadyToEnterLobby ? "화면을 터치해 시작" : "게임 데이터 불러오는 중...";
+                    statusText.text = IsReadyToEnterLobby
+                        ? Loc("UI_LOGIN_TOUCH_TO_START", "화면을 터치해 시작")
+                        : Loc("UI_LOGIN_LOADING_GAMEDATA", "게임 데이터 불러오는 중...");
             }
 
             bool hasError = HasStartupError();
@@ -498,8 +531,16 @@ namespace Scavenger.UI
                 touchPromptGroup.alpha = 1f;
                 touchPromptGroup.transform.localScale = Vector3.one;
             }
-            if (touchPromptText != null) touchPromptText.text = "로비 입장중...";
-            if (statusText != null) statusText.text = "로비 입장중...";
+            if (touchPromptText != null)
+            {
+                LocalizedText.ApplyFont(touchPromptText);
+                touchPromptText.text = Loc("UI_LOGIN_ENTERING_LOBBY", "로비 입장중") + "...";
+            }
+            if (statusText != null)
+            {
+                LocalizedText.ApplyFont(statusText);
+                statusText.text = Loc("UI_LOGIN_ENTERING_LOBBY", "로비 입장중") + "...";
+            }
             Canvas.ForceUpdateCanvases();
 
             LoadOutgameSceneNextFrameAsync();

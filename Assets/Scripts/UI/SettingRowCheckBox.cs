@@ -56,6 +56,17 @@ namespace Scavenger.UI
             RefreshVisualState();
         }
 
+        private void OnEnable()
+        {
+            LocalizationManager.OnLanguageChanged += RefreshVisualState;
+            RefreshVisualState();
+        }
+
+        private void OnDisable()
+        {
+            LocalizationManager.OnLanguageChanged -= RefreshVisualState;
+        }
+
         private void OnDestroy()
         {
             if (toggleButton != null)
@@ -167,9 +178,12 @@ namespace Scavenger.UI
 
             if (stateText != null)
             {
-                string label = isChecked ? checkedLabel : uncheckedLabel;
+                string key = isChecked ? "UI_SETTING_CHECK_ON" : "UI_SETTING_CHECK_OFF";
+                string fallback = isChecked ? checkedLabel : uncheckedLabel;
+                string label = LocalizationManager.HasKey(key) ? LocalizationManager.Get(key) : fallback;
                 if (!string.IsNullOrEmpty(label))
                 {
+                    LocalizedText.ApplyFont(stateText);
                     stateText.text = label;
                 }
                 stateText.color = interactable ? ActiveTextColor : DisabledTextColor;

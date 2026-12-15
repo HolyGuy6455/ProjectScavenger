@@ -358,12 +358,12 @@ namespace Scavenger.UI
                             {
                                 OutGameUIManager.Instance.ShowToast(
                                     successCount == 1
-                                        ? $"{targets[0].username}님에게 파티 초대를 보냈습니다."
-                                        : $"{successCount}명에게 파티 초대를 보냈습니다.");
+                                        ? LocalizationManager.Get("UI_PARTY_INVITE_SENT_SINGLE", targets[0].username)
+                                        : LocalizationManager.Get("UI_PARTY_INVITE_SENT_MULTI", successCount));
                             }
                             else if (successCount > 0)
                             {
-                                OutGameUIManager.Instance.ShowToast($"{successCount}건 초대 전송 / 일부 실패: {firstError}");
+                                OutGameUIManager.Instance.ShowToast(LocalizationManager.Get("UI_PARTY_INVITE_PARTIAL_FAIL", successCount, firstError));
                             }
                             else if (!string.IsNullOrEmpty(firstError))
                             {

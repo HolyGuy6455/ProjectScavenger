@@ -13540,13 +13540,48 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 8100000000000000031, guid: a4e91c7382b04d6f95e183c07b2d4f9a, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 7476994107417187415}
   m_SourcePrefab: {fileID: 100100000, guid: a4e91c7382b04d6f95e183c07b2d4f9a, type: 3}
 --- !u!224 &118425753583747275 stripped
 RectTransform:
   m_CorrespondingSourceObject: {fileID: 8100000000000000002, guid: a4e91c7382b04d6f95e183c07b2d4f9a, type: 3}
   m_PrefabInstance: {fileID: 8200000000000000201}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &118425753583747286 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 8100000000000000031, guid: a4e91c7382b04d6f95e183c07b2d4f9a, type: 3}
+  m_PrefabInstance: {fileID: 8200000000000000201}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &7476994107417187415
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 118425753583747286}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a57c6cc90dcedeb4686fd28f37ce65b6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Scavenger.UI.LocalizedText
+  targetText: {fileID: 118425753583747307}
+  originalFont: {fileID: 11400000, guid: f0cdc772a3eb5fd45863a10b1cf8b0b3, type: 2}
+  localizationKey: UI_SETTING_TITLE
+  previewText: "\uC124\uC815"
+--- !u!114 &118425753583747307 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 8100000000000000034, guid: a4e91c7382b04d6f95e183c07b2d4f9a, type: 3}
+  m_PrefabInstance: {fileID: 8200000000000000201}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 118425753583747286}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f4688fdb7df04437aeb418b961361dc5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.TextMeshPro::TMPro.TextMeshProUGUI
 --- !u!1001 &8253318283572699308
 PrefabInstance:
   m_ObjectHideFlags: 0

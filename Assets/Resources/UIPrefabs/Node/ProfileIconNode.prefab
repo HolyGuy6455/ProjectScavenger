@@ -132,6 +132,7 @@ GameObject:
   - component: {fileID: 8803205557307138151}
   - component: {fileID: 1364314669249702975}
   - component: {fileID: 3915448750892856081}
+  - component: {fileID: 2997153633474526225}
   m_Layer: 5
   m_Name: "\uB77C\uBCA8"
   m_TagString: Untagged
@@ -258,6 +259,22 @@ MonoBehaviour:
   m_hasFontAssetChanged: 0
   m_baseMaterial: {fileID: 0}
   m_maskOffset: {x: 0, y: 0, z: 0, w: 0}
+--- !u!114 &2997153633474526225
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2194823278072285742}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a57c6cc90dcedeb4686fd28f37ce65b6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Scavenger.UI.LocalizedText
+  targetText: {fileID: 3915448750892856081}
+  originalFont: {fileID: 11400000, guid: f0cdc772a3eb5fd45863a10b1cf8b0b3, type: 2}
+  localizationKey: UI_PROFILE_ICON_BADGE_IN_USE
+  previewText: "\uC0AC\uC6A9 \uC911"
 --- !u!1 &4181442490795824879
 GameObject:
   m_ObjectHideFlags: 0

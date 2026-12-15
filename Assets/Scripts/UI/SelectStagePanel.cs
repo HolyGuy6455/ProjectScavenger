@@ -103,7 +103,7 @@ namespace Scavenger.UI
             if (stageCountText != null)
             {
                 LocalizedText.ApplyFont(stageCountText);
-                stageCountText.text = $"기록된 지역  {stages.Count:D2}";
+                stageCountText.text = LocalizationManager.Get("UI_SELECTSTAGE_RECORDED_COUNT", $"{stages.Count:D2}");
             }
 
             EnsureCardPool(stages.Count);

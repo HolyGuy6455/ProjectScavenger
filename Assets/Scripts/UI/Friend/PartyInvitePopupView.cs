@@ -113,7 +113,7 @@ namespace Scavenger.UI
             if (titleText != null)
             {
                 LocalizedText.ApplyFont(titleText);
-                titleText.text = "지원 요청 도착";
+                titleText.text = LocalizationManager.Get("UI_PARTY_INVITE_TITLE");
             }
 
             if (queueBadgeRoot != null)
@@ -140,7 +140,7 @@ namespace Scavenger.UI
             {
                 LocalizedText.ApplyFont(inviterNameText);
                 inviterNameText.text = string.IsNullOrEmpty(vm.InviterUsername)
-                    ? $"단원 #{vm.InviterUserId}"
+                    ? LocalizationManager.Get("UI_COMMON_MEMBER_FALLBACK", vm.InviterUserId)
                     : vm.InviterUsername;
             }
 
@@ -153,20 +153,26 @@ namespace Scavenger.UI
             if (inviteMessageText != null)
             {
                 LocalizedText.ApplyFont(inviteMessageText);
-                string who = string.IsNullOrEmpty(vm.InviterUsername) ? "친구" : vm.InviterUsername;
-                inviteMessageText.text = $"{who}님이 합동 탐사 지원을 요청했습니다.";
+                string who = string.IsNullOrEmpty(vm.InviterUsername)
+                    ? LocalizationManager.Get("UI_INVITEFRIEND_COL_FRIEND")
+                    : vm.InviterUsername;
+                inviteMessageText.text = LocalizationManager.Get("UI_PARTY_INVITE_MSG_FORMAT", who);
             }
 
             if (stageTypeText != null)
             {
                 LocalizedText.ApplyFont(stageTypeText);
-                stageTypeText.text = string.IsNullOrEmpty(vm.StageTypeLabel) ? "작전 구역" : vm.StageTypeLabel;
+                stageTypeText.text = string.IsNullOrEmpty(vm.StageTypeLabel)
+                    ? LocalizationManager.Get("UI_PARTY_INVITE_STAGE_TYPE_DEFAULT")
+                    : vm.StageTypeLabel;
             }
 
             if (stageNameText != null)
             {
                 LocalizedText.ApplyFont(stageNameText);
-                stageNameText.text = string.IsNullOrEmpty(vm.StageDisplayName) ? "스테이지 1" : vm.StageDisplayName;
+                stageNameText.text = string.IsNullOrEmpty(vm.StageDisplayName)
+                    ? LocalizationManager.Get("UI_PARTY_INVITE_STAGE_FORMAT", 1)
+                    : vm.StageDisplayName;
             }
 
             if (activate && !gameObject.activeSelf)
@@ -223,7 +229,7 @@ namespace Scavenger.UI
             if (timerRemainingText != null)
             {
                 LocalizedText.ApplyFont(timerRemainingText);
-                timerRemainingText.text = $"{Mathf.CeilToInt(_remainingSeconds)}초";
+                timerRemainingText.text = LocalizationManager.Get("UI_PARTY_INVITE_TIMER_SEC_FORMAT", Mathf.CeilToInt(_remainingSeconds));
             }
         }
 

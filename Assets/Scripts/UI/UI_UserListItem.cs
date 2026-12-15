@@ -43,7 +43,7 @@ namespace Scavenger.UI
                 if (this == null) return;
                 if (result != null && result.success)
                 {
-                    OutGameUIManager.Instance?.ShowToast($"{_targetUser.username}님에게 파티 초대를 보냈습니다.");
+                    OutGameUIManager.Instance?.ShowToast(LocalizationManager.Get("UI_PARTY_INVITE_SENT_SINGLE", _targetUser.username));
                 }
                 else
                 {

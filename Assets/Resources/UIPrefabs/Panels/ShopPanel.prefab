@@ -11,6 +11,7 @@ GameObject:
   - component: {fileID: 8486276759484945145}
   - component: {fileID: 6296414563609615879}
   - component: {fileID: 5866214878432963735}
+  - component: {fileID: 63135359515153852}
   m_Layer: 0
   m_Name: Label
   m_TagString: Untagged
@@ -65,7 +66,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\uB9E4\uAC01\uD558\uAE30"
+  m_text: "\uAD6C\uB9E4\uD558\uAE30"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 157930b88f4039445a6030ceeac9549d, type: 2}
   m_sharedMaterial: {fileID: 2563163035340340034, guid: 157930b88f4039445a6030ceeac9549d, type: 2}
@@ -137,6 +138,22 @@ MonoBehaviour:
   m_hasFontAssetChanged: 0
   m_baseMaterial: {fileID: 0}
   m_maskOffset: {x: 0, y: 0, z: 0, w: 0}
+--- !u!114 &63135359515153852
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 206850399723684671}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a57c6cc90dcedeb4686fd28f37ce65b6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Scavenger.UI.LocalizedText
+  targetText: {fileID: 5866214878432963735}
+  originalFont: {fileID: 11400000, guid: 157930b88f4039445a6030ceeac9549d, type: 2}
+  localizationKey: UI_SHOP_BTN_BUY
+  previewText: "\uAD6C\uB9E4\uD558\uAE30"
 --- !u!1 &230366473419009445
 GameObject:
   m_ObjectHideFlags: 0
@@ -1359,6 +1376,7 @@ GameObject:
   - component: {fileID: 307170679683844401}
   - component: {fileID: 6402111272612247194}
   - component: {fileID: 5088570606348436706}
+  - component: {fileID: 1770384484954810048}
   m_Layer: 0
   m_Name: LedgerTitle
   m_TagString: Untagged
@@ -1485,6 +1503,22 @@ MonoBehaviour:
   m_hasFontAssetChanged: 0
   m_baseMaterial: {fileID: 0}
   m_maskOffset: {x: 0, y: 0, z: 0, w: 0}
+--- !u!114 &1770384484954810048
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2539635635909046385}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a57c6cc90dcedeb4686fd28f37ce65b6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Scavenger.UI.LocalizedText
+  targetText: {fileID: 5088570606348436706}
+  originalFont: {fileID: 11400000, guid: fe53f6268271e18459c8cf7c62d406bd, type: 2}
+  localizationKey: UI_SHOP_LEDGER_TITLE
+  previewText: "24H \uD3B8\uC758\uC810 \uAC70\uB798 \uC2DC\uC138\uD45C"
 --- !u!1 &2617798118848805935
 GameObject:
   m_ObjectHideFlags: 0
@@ -2398,6 +2432,7 @@ GameObject:
   - component: {fileID: 1241197658747398516}
   - component: {fileID: 2925629838013008655}
   - component: {fileID: 1917787189229090727}
+  - component: {fileID: 4824412291437265447}
   m_Layer: 0
   m_Name: Label
   m_TagString: Untagged
@@ -2524,6 +2559,22 @@ MonoBehaviour:
   m_hasFontAssetChanged: 0
   m_baseMaterial: {fileID: 0}
   m_maskOffset: {x: 0, y: 0, z: 0, w: 0}
+--- !u!114 &4824412291437265447
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3209285173807417426}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a57c6cc90dcedeb4686fd28f37ce65b6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Scavenger.UI.LocalizedText
+  targetText: {fileID: 1917787189229090727}
+  originalFont: {fileID: 11400000, guid: fe53f6268271e18459c8cf7c62d406bd, type: 2}
+  localizationKey: UI_SHOP_TAB_SELL
+  previewText: "\uB9E4\n\uAC01"
 --- !u!1 &3649685354116689252
 GameObject:
   m_ObjectHideFlags: 0
@@ -3494,6 +3545,7 @@ GameObject:
   - component: {fileID: 5255674594659055134}
   - component: {fileID: 1711737364067676884}
   - component: {fileID: 692889542507619893}
+  - component: {fileID: 3962712013820604124}
   m_Layer: 0
   m_Name: Label
   m_TagString: Untagged
@@ -3620,6 +3672,22 @@ MonoBehaviour:
   m_hasFontAssetChanged: 0
   m_baseMaterial: {fileID: 0}
   m_maskOffset: {x: 0, y: 0, z: 0, w: 0}
+--- !u!114 &3962712013820604124
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5592883157541801200}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a57c6cc90dcedeb4686fd28f37ce65b6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Scavenger.UI.LocalizedText
+  targetText: {fileID: 692889542507619893}
+  originalFont: {fileID: 11400000, guid: fe53f6268271e18459c8cf7c62d406bd, type: 2}
+  localizationKey: UI_SHOP_BTN_HIDE_UI
+  previewText: "UI \uC228\uAE30\uAE30"
 --- !u!1 &5640758191490859083
 GameObject:
   m_ObjectHideFlags: 0
@@ -3631,6 +3699,7 @@ GameObject:
   - component: {fileID: 6906333124479856496}
   - component: {fileID: 6370763454595243653}
   - component: {fileID: 3295986939367833920}
+  - component: {fileID: 9219139132200998765}
   m_Layer: 0
   m_Name: Label
   m_TagString: Untagged
@@ -3757,6 +3826,22 @@ MonoBehaviour:
   m_hasFontAssetChanged: 0
   m_baseMaterial: {fileID: 0}
   m_maskOffset: {x: 0, y: 0, z: 0, w: 0}
+--- !u!114 &9219139132200998765
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5640758191490859083}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a57c6cc90dcedeb4686fd28f37ce65b6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Scavenger.UI.LocalizedText
+  targetText: {fileID: 3295986939367833920}
+  originalFont: {fileID: 11400000, guid: fe53f6268271e18459c8cf7c62d406bd, type: 2}
+  localizationKey: UI_COMMON_RESET
+  previewText: "\uCD08\uAE30\uD654"
 --- !u!1 &5752153579987431218
 GameObject:
   m_ObjectHideFlags: 0
@@ -5024,6 +5109,7 @@ GameObject:
   - component: {fileID: 8275152009699182274}
   - component: {fileID: 6497318966811593863}
   - component: {fileID: 6547618371339768184}
+  - component: {fileID: 7262017736299369003}
   m_Layer: 0
   m_Name: Label
   m_TagString: Untagged
@@ -5150,6 +5236,22 @@ MonoBehaviour:
   m_hasFontAssetChanged: 0
   m_baseMaterial: {fileID: 0}
   m_maskOffset: {x: 0, y: 0, z: 0, w: 0}
+--- !u!114 &7262017736299369003
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8686397946687116323}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a57c6cc90dcedeb4686fd28f37ce65b6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Scavenger.UI.LocalizedText
+  targetText: {fileID: 6547618371339768184}
+  originalFont: {fileID: 11400000, guid: fe53f6268271e18459c8cf7c62d406bd, type: 2}
+  localizationKey: UI_SHOP_TAB_BUY
+  previewText: "\uB9E4\n\uC785"
 --- !u!1001 &1413424926865572710
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -5249,13 +5351,48 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 8100000000000000031, guid: a4e91c7382b04d6f95e183c07b2d4f9a, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2607517443781439142}
   m_SourcePrefab: {fileID: 100100000, guid: a4e91c7382b04d6f95e183c07b2d4f9a, type: 3}
+--- !u!114 &7202809890336359236 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 8100000000000000034, guid: a4e91c7382b04d6f95e183c07b2d4f9a, type: 3}
+  m_PrefabInstance: {fileID: 1413424926865572710}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7202809890336359289}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f4688fdb7df04437aeb418b961361dc5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.TextMeshPro::TMPro.TextMeshProUGUI
 --- !u!224 &7202809890336359268 stripped
 RectTransform:
   m_CorrespondingSourceObject: {fileID: 8100000000000000002, guid: a4e91c7382b04d6f95e183c07b2d4f9a, type: 3}
   m_PrefabInstance: {fileID: 1413424926865572710}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &7202809890336359289 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 8100000000000000031, guid: a4e91c7382b04d6f95e183c07b2d4f9a, type: 3}
+  m_PrefabInstance: {fileID: 1413424926865572710}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &2607517443781439142
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7202809890336359289}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a57c6cc90dcedeb4686fd28f37ce65b6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Scavenger.UI.LocalizedText
+  targetText: {fileID: 7202809890336359236}
+  originalFont: {fileID: 11400000, guid: f0cdc772a3eb5fd45863a10b1cf8b0b3, type: 2}
+  localizationKey: UI_TITLE_SHOP
+  previewText: "\uD3B8\uC758\uC810 \uC0C1\uC810"
 --- !u!1001 &4573214468362298496
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -5622,7 +5759,10 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 712748997061609649, guid: 81ffb8cbafe8f31499cbb1ed97517305, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1197009092775043782}
   m_SourcePrefab: {fileID: 100100000, guid: 81ffb8cbafe8f31499cbb1ed97517305, type: 3}
 --- !u!224 &3834760662165010904 stripped
 RectTransform:
@@ -5640,3 +5780,35 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 844afaeedf418f74d89f73502985e945, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Scavenger.UI.SpeechBubbleView
+--- !u!114 &8346560031625591416 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 225837689190704313, guid: 81ffb8cbafe8f31499cbb1ed97517305, type: 3}
+  m_PrefabInstance: {fileID: 8139875959816806081}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8724201872166016624}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f4688fdb7df04437aeb418b961361dc5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.TextMeshPro::TMPro.TextMeshProUGUI
+--- !u!1 &8724201872166016624 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 712748997061609649, guid: 81ffb8cbafe8f31499cbb1ed97517305, type: 3}
+  m_PrefabInstance: {fileID: 8139875959816806081}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &1197009092775043782
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8724201872166016624}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a57c6cc90dcedeb4686fd28f37ce65b6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Scavenger.UI.LocalizedText
+  targetText: {fileID: 8346560031625591416}
+  originalFont: {fileID: 11400000, guid: fe53f6268271e18459c8cf7c62d406bd, type: 2}
+  localizationKey: SHOP_CLERK_NAME
+  previewText: "\uD3B8\uC758\uC810 \uC810\uC7A5"

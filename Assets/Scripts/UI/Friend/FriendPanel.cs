@@ -117,6 +117,7 @@ namespace Scavenger.UI
 
             var friendManager = FriendManager.EnsureInstance();
             friendManager.OnOverviewUpdated += HandleOverviewUpdated;
+            LocalizationManager.OnLanguageChanged += HandleOverviewUpdated;
 
             _eventsSubscribed = true;
         }
@@ -146,6 +147,7 @@ namespace Scavenger.UI
             {
                 FriendManager.Instance.OnOverviewUpdated -= HandleOverviewUpdated;
             }
+            LocalizationManager.OnLanguageChanged -= HandleOverviewUpdated;
 
             _eventsSubscribed = false;
         }
@@ -212,7 +214,7 @@ namespace Scavenger.UI
             if (myUid <= 0) return;
 
             GUIUtility.systemCopyBuffer = myUid.ToString();
-            ShowToast($"UID가 복사되었습니다: {myUid}");
+            ShowToast(LocalizationManager.Get("UI_FRIEND_TOAST_UID_COPIED", myUid));
         }
 
         private void HandleRefreshOverviewClicked()
@@ -233,7 +235,7 @@ namespace Scavenger.UI
             if (!int.TryParse(trimmed, out int targetUid) || targetUid <= 0)
             {
                 _lastSearchResponse = null;
-                view.SetSearchNotFound("숫자 형식의 UID를 입력해 주세요.");
+                view.SetSearchNotFound(LocalizationManager.Get("UI_FRIEND_SEARCH_INVALID_UID"));
                 return;
             }
 
@@ -246,7 +248,7 @@ namespace Scavenger.UI
                     if (response == null || !response.found || response.user == null || response.user.userId <= 0)
                     {
                         _lastSearchResponse = null;
-                        view.SetSearchNotFound("해당 UID의 사용자를 찾을 수 없습니다.");
+                        view.SetSearchNotFound(LocalizationManager.Get("UI_FRIEND_SEARCH_NOT_FOUND"));
                         return;
                     }
 
@@ -332,17 +334,17 @@ namespace Scavenger.UI
 
             string displayName = FindDisplayName(userId);
             string description = string.IsNullOrEmpty(displayName)
-                ? "선택한 친구를 친구 목록에서 삭제합니다."
-                : $"{displayName}님을 친구 목록에서 삭제합니다.";
+                ? LocalizationManager.Get("UI_FRIEND_DELETE_CONFIRM_MSG_GENERIC")
+                : LocalizationManager.Get("UI_FRIEND_DELETE_CONFIRM_MSG_NAMED", displayName);
 
             if (OutGameUIManager.Instance != null)
             {
                 OutGameUIManager.Instance.ShowDefaultConfirmPopup(
                     description,
                     () => ExecuteRemoveFriend(userId),
-                    description: "친구 삭제",
-                    confirmLabel: "삭제",
-                    cancelLabel: "취소");
+                    description: LocalizationManager.Get("UI_FRIEND_DELETE_CONFIRM_TITLE"),
+                    confirmLabel: LocalizationManager.Get("UI_COMMON_DELETE"),
+                    cancelLabel: LocalizationManager.Get("UI_COMMON_CANCEL"));
             }
             else
             {
@@ -354,7 +356,7 @@ namespace Scavenger.UI
         {
             FriendManager.EnsureInstance().RemoveFriend(
                 userId,
-                _ => ShowToast("친구를 삭제했습니다."),
+                _ => ShowToast(LocalizationManager.Get("UI_FRIEND_TOAST_DELETED")),
                 ShowToast);
         }
 
@@ -365,7 +367,7 @@ namespace Scavenger.UI
                 _ =>
                 {
                     UpdateCachedSearchMode(userId, FriendRelationStatus.Friend);
-                    ShowToast("친구 요청을 수락했습니다.");
+                    ShowToast(LocalizationManager.Get("UI_FRIEND_TOAST_ACCEPTED"));
                 },
                 ShowToast);
         }
@@ -377,7 +379,7 @@ namespace Scavenger.UI
                 _ =>
                 {
                     UpdateCachedSearchMode(userId, FriendRelationStatus.None);
-                    ShowToast("친구 요청을 거절했습니다.");
+                    ShowToast(LocalizationManager.Get("UI_FRIEND_TOAST_DECLINED"));
                 },
                 ShowToast);
         }
@@ -389,7 +391,7 @@ namespace Scavenger.UI
                 _ =>
                 {
                     UpdateCachedSearchMode(userId, FriendRelationStatus.None);
-                    ShowToast("친구 요청을 취소했습니다.");
+                    ShowToast(LocalizationManager.Get("UI_FRIEND_TOAST_CANCELED"));
                 },
                 ShowToast);
         }
@@ -403,12 +405,12 @@ namespace Scavenger.UI
                     if (res != null && res.autoAccepted)
                     {
                         UpdateCachedSearchMode(userId, FriendRelationStatus.Friend);
-                        ShowToast("상대방의 요청과 맞물려 친구가 되었습니다.");
+                        ShowToast(LocalizationManager.Get("UI_FRIEND_TOAST_MUTUAL_ADDED"));
                     }
                     else
                     {
                         UpdateCachedSearchMode(userId, FriendRelationStatus.OutgoingRequest);
-                        ShowToast("친구 요청을 보냈습니다.");
+                        ShowToast(LocalizationManager.Get("UI_FRIEND_TOAST_REQUEST_SENT"));
                     }
                 },
                 ShowToast);

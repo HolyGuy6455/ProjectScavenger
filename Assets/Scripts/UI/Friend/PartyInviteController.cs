@@ -118,8 +118,8 @@ namespace Scavenger.UI
                     _displayedInviteId = null;
                     _isResponding = false;
                     ShowToast(declined.reason == "expired"
-                        ? "파티 초대가 만료되었습니다."
-                        : "파티 초대가 취소되었습니다.");
+                        ? LocalizationManager.Get("UI_PARTY_INVITE_TOAST_EXPIRED")
+                        : LocalizationManager.Get("UI_PARTY_INVITE_TOAST_CANCELED"));
                     ShowFrontInvite();
                 }
                 else
@@ -132,8 +132,8 @@ namespace Scavenger.UI
             if (declined.targetUserId != myUserId && !string.IsNullOrEmpty(declined.targetUsername))
             {
                 string message = declined.reason == "expired"
-                    ? $"{declined.targetUsername}님에게 보낸 파티 초대가 만료되었습니다."
-                    : $"{declined.targetUsername}님이 파티 초대를 거절했습니다.";
+                    ? LocalizationManager.Get("UI_PARTY_INVITE_TOAST_TARGET_EXPIRED", declined.targetUsername)
+                    : LocalizationManager.Get("UI_PARTY_INVITE_TOAST_TARGET_DECLINED", declined.targetUsername);
                 ShowToast(message);
             }
         }
@@ -144,11 +144,11 @@ namespace Scavenger.UI
 
             if (changed.eventType == "request_received" && !string.IsNullOrEmpty(changed.actorUsername))
             {
-                ShowToast($"{changed.actorUsername}님에게서 친구 요청이 도착했습니다.");
+                ShowToast(LocalizationManager.Get("UI_FRIEND_TOAST_INCOMING_REQUEST", changed.actorUsername));
             }
             else if (changed.eventType == "request_accepted" && !string.IsNullOrEmpty(changed.actorUsername))
             {
-                ShowToast($"{changed.actorUsername}님과 친구가 되었습니다.");
+                ShowToast(LocalizationManager.Get("UI_FRIEND_TOAST_BECAME_FRIEND", changed.actorUsername));
             }
         }
 
@@ -289,7 +289,7 @@ namespace Scavenger.UI
             {
                 _displayedInviteId = null;
                 _isResponding = false;
-                ShowToast("파티 초대가 만료되었습니다.");
+                ShowToast(LocalizationManager.Get("UI_PARTY_INVITE_TOAST_EXPIRED"));
                 ShowFrontInvite();
             }
         }
@@ -351,18 +351,20 @@ namespace Scavenger.UI
 
             string stageName = stageData != null
                 ? stageData.GetLocalizedName()
-                : $"스테이지 {stageId}";
+                : LocalizationManager.Get("UI_PARTY_INVITE_STAGE_FORMAT", stageId);
 
             if (string.IsNullOrEmpty(stageName))
             {
-                stageName = $"스테이지 {stageId}";
+                stageName = LocalizationManager.Get("UI_PARTY_INVITE_STAGE_FORMAT", stageId);
             }
 
             return new PartyInviteViewModel
             {
                 InviteId = invite.inviteId ?? string.Empty,
                 InviterUserId = invite.inviterUserId,
-                InviterUsername = string.IsNullOrEmpty(invite.inviterUsername) ? "파티장" : invite.inviterUsername,
+                InviterUsername = string.IsNullOrEmpty(invite.inviterUsername)
+                    ? LocalizationManager.Get("UI_PARTY_INVITE_LEADER_FALLBACK")
+                    : invite.inviterUsername,
                 InviterLevel = invite.inviterLevel > 0 ? invite.inviterLevel : 1,
                 InviterProfileIconId = invite.inviterProfileIconId > 0
                     ? invite.inviterProfileIconId
@@ -380,12 +382,12 @@ namespace Scavenger.UI
             switch (stageType)
             {
                 case StageType.Currency:
-                    return "재화 던전";
+                    return LocalizationManager.Get("UI_PARTY_INVITE_STAGE_TYPE_CURRENCY");
                 case StageType.Event:
-                    return "이벤트 작전";
+                    return LocalizationManager.Get("UI_PARTY_INVITE_STAGE_TYPE_EVENT");
                 case StageType.Normal:
                 default:
-                    return "자유 전투";
+                    return LocalizationManager.Get("UI_PARTY_INVITE_STAGE_TYPE_FREE");
             }
         }
 

@@ -143,8 +143,20 @@ namespace Scavenger.UI
                 descriptionText.gameObject.SetActive(!string.IsNullOrWhiteSpace(description));
             }
             if (placeholderText != null) placeholderText.text = placeholder ?? string.Empty;
-            if (confirmButtonText != null) confirmButtonText.text = string.IsNullOrEmpty(confirmLabel) ? "확인" : confirmLabel;
-            if (cancelButtonText != null) cancelButtonText.text = string.IsNullOrEmpty(cancelLabel) ? "취소" : cancelLabel;
+            if (confirmButtonText != null)
+            {
+                LocalizedText.ApplyFont(confirmButtonText);
+                confirmButtonText.text = string.IsNullOrEmpty(confirmLabel) || confirmLabel == "확인"
+                    ? LocalizationManager.Get("UI_COMMON_CONFIRM")
+                    : confirmLabel;
+            }
+            if (cancelButtonText != null)
+            {
+                LocalizedText.ApplyFont(cancelButtonText);
+                cancelButtonText.text = string.IsNullOrEmpty(cancelLabel) || cancelLabel == "취소"
+                    ? LocalizationManager.Get("UI_COMMON_CANCEL")
+                    : cancelLabel;
+            }
 
             string initial = initialText ?? string.Empty;
             if (_inputFilter != null)

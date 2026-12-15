@@ -233,7 +233,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &7888727572194958708
 RectTransform:
   m_ObjectHideFlags: 0
@@ -2348,6 +2348,12 @@ PrefabInstance:
       value: BackButton
       objectReference: {fileID: 0}
     - target: {fileID: 7530625986837735953, guid: 1c7c9ace9e665eb41a46a915a1abb27a, type: 3}
+      propertyPath: m_text
+      value: 'Home
+
+'
+      objectReference: {fileID: 0}
+    - target: {fileID: 7530625986837735953, guid: 1c7c9ace9e665eb41a46a915a1abb27a, type: 3}
       propertyPath: m_fontAsset
       value: 
       objectReference: {fileID: 11400000, guid: 157930b88f4039445a6030ceeac9549d, type: 2}
@@ -2861,10 +2867,45 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 8100000000000000031, guid: a4e91c7382b04d6f95e183c07b2d4f9a, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 4063416874048409339}
   m_SourcePrefab: {fileID: 100100000, guid: a4e91c7382b04d6f95e183c07b2d4f9a, type: 3}
+--- !u!1 &118425753583747470 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 8100000000000000031, guid: a4e91c7382b04d6f95e183c07b2d4f9a, type: 3}
+  m_PrefabInstance: {fileID: 8200000000000000401}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &4063416874048409339
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 118425753583747470}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a57c6cc90dcedeb4686fd28f37ce65b6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Scavenger.UI.LocalizedText
+  targetText: {fileID: 118425753583747507}
+  originalFont: {fileID: 11400000, guid: f0cdc772a3eb5fd45863a10b1cf8b0b3, type: 2}
+  localizationKey: UI_TITLE_CHARACTER_DECK
+  previewText: "\uC218\uD5D8\uC0DD \uD3B8\uC131"
 --- !u!224 &118425753583747475 stripped
 RectTransform:
   m_CorrespondingSourceObject: {fileID: 8100000000000000002, guid: a4e91c7382b04d6f95e183c07b2d4f9a, type: 3}
   m_PrefabInstance: {fileID: 8200000000000000401}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &118425753583747507 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 8100000000000000034, guid: a4e91c7382b04d6f95e183c07b2d4f9a, type: 3}
+  m_PrefabInstance: {fileID: 8200000000000000401}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 118425753583747470}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f4688fdb7df04437aeb418b961361dc5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.TextMeshPro::TMPro.TextMeshProUGUI

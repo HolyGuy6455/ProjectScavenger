@@ -114,7 +114,10 @@ namespace Scavenger.UI
             }
 
             if (ownedText != null)
-                ownedText.text = $"보유 {offer.OwnedItemCount:N0}";
+            {
+                LocalizedText.ApplyFont(ownedText);
+                ownedText.text = LocalizationManager.Get("UI_SHOP_CARD_OWNED_FORMAT", $"{offer.OwnedItemCount:N0}");
+            }
 
             if (priceText != null)
                 priceText.text = offer.CurrencyAmount.ToString("N0");
@@ -169,10 +172,11 @@ namespace Scavenger.UI
 
                 if (quantityText != null)
                 {
+                    LocalizedText.ApplyFont(quantityText);
                     quantityText.color = QtySelectedText;
                     quantityText.text = offer.DailyLimit > 0
-                        ? $"선택 {selectedCount:N0} / {offer.RemainingDailyLimit:N0}"
-                        : $"선택 {selectedCount:N0}개";
+                        ? LocalizationManager.Get("UI_SHOP_CARD_SELECTED_LIMIT_FORMAT", $"{selectedCount:N0}", $"{offer.RemainingDailyLimit:N0}")
+                        : LocalizationManager.Get("UI_SHOP_CARD_SELECTED_FORMAT", $"{selectedCount:N0}");
                 }
             }
             else if (offer.IsLimitExhausted)
@@ -182,8 +186,9 @@ namespace Scavenger.UI
 
                 if (quantityText != null)
                 {
+                    LocalizedText.ApplyFont(quantityText);
                     quantityText.color = BadgeExhaustedText;
-                    quantityText.text = "오늘 마감";
+                    quantityText.text = LocalizationManager.Get("UI_SHOP_CARD_SOLD_OUT");
                 }
             }
             else if (sellNoStock)
@@ -193,8 +198,9 @@ namespace Scavenger.UI
 
                 if (quantityText != null)
                 {
+                    LocalizedText.ApplyFont(quantityText);
                     quantityText.color = QtyIdleText;
-                    quantityText.text = "보유 없음";
+                    quantityText.text = LocalizationManager.Get("UI_SHOP_CARD_NO_STOCK");
                 }
             }
             else
@@ -204,8 +210,9 @@ namespace Scavenger.UI
 
                 if (quantityText != null)
                 {
+                    LocalizedText.ApplyFont(quantityText);
                     quantityText.color = BadgeSpecialText;
-                    quantityText.text = $"한정판매 - {offer.RemainingDailyLimit:N0}";
+                    quantityText.text = LocalizationManager.Get("UI_SHOP_CARD_LIMITED_FORMAT", $"{offer.RemainingDailyLimit:N0}");
                 }
             }
         }
