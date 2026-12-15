@@ -31,22 +31,54 @@ public class BoarChargeSkill : EnemySkill
     [Min(0f)] public float knockbackDuration = 0.16f;
     public LayerMask targetLayer = ~0;
 
+    [Header("Telegraph Indicator")]
+    [SerializeField] private bool showGroundTelegraph = true;
+    [SerializeField, ColorUsage(true, true)] private Color telegraphBorderColor = new Color(1.85f, 0.22f, 0.14f, 0.96f);
+    [SerializeField] private Color telegraphFillColor = new Color(1.0f, 0.18f, 0.12f, 0.24f);
+    [SerializeField, Min(0f)] private float telegraphLaunchFadeDuration = 0.18f;
+
     private EntityMovement _movement;
     private Rigidbody _body;
     private Health _health;
     private EnemyAnimator _enemyAnimator;
+    private RectIndicator _telegraphIndicator;
     private Vector3 _chargeDirection;
+    private Vector3 _telegraphOrigin;
+    private Vector3 _telegraphDir;
     private float _phaseEndTime;
+    private float _telegraphElapsed;
+    private float _telegraphFadeElapsed;
     private bool _movementWasEnabled;
     private bool _syncMovementAndFacingWasEnabled;
+    private bool _telegraphPreparing;
+    private bool _telegraphFading;
     private readonly HashSet<Health> _hitTargets = new HashSet<Health>();
 
     private void Awake()
     {
-        _movement = GetComponent<EntityMovement>();
-        _body = GetComponent<Rigidbody>();
-        _health = GetComponent<Health>();
-        _enemyAnimator = GetComponent<EnemyAnimator>();
+        CacheComponents();
+    }
+
+    private void CacheComponents()
+    {
+        if (_movement == null) _movement = GetComponent<EntityMovement>();
+        if (_body == null) _body = GetComponent<Rigidbody>();
+        if (_health == null) _health = GetComponent<Health>();
+        if (_enemyAnimator == null) _enemyAnimator = GetComponent<EnemyAnimator>();
+    }
+
+    private void OnEnable()
+    {
+        CacheComponents();
+        if (_enemyAnimator != null)
+        {
+            _enemyAnimator.OnSkillAnimationStarted += HandleSkillAnimationStarted;
+            _enemyAnimator.OnSkillAnimationEnded += HandleSkillAnimationEnded;
+        }
+        if (_health != null)
+        {
+            _health.OnDeath += HandleDeath;
+        }
     }
 
     public override void ExecuteSkill(GameObject targetObj, Vector3 targetPos)
@@ -174,9 +206,147 @@ public class BoarChargeSkill : EnemySkill
             _movement.Stop();
     }
 
+    private void LateUpdate()
+    {
+        UpdateTelegraph(Time.deltaTime);
+    }
+
+    private void HandleSkillAnimationStarted(string stateName)
+    {
+        if (!showGroundTelegraph || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
+            return;
+        if (_health != null && _health.IsDead)
+            return;
+
+        if (!string.IsNullOrEmpty(prepareStateName) && stateName == prepareStateName)
+        {
+            if (_telegraphIndicator == null)
+            {
+                GameObject indicatorGo = new GameObject("BoarChargeTelegraph");
+                _telegraphIndicator = indicatorGo.AddComponent<RectIndicator>();
+            }
+            _telegraphIndicator.SetColors(telegraphBorderColor, telegraphFillColor);
+
+            _telegraphPreparing = true;
+            _telegraphFading = false;
+            _telegraphElapsed = 0f;
+            _telegraphFadeElapsed = 0f;
+            _telegraphOrigin = ProjectToGround(transform.position);
+            _telegraphDir = ResolveTelegraphDirection();
+
+            ComputeTelegraphDimensions(out float width, out float length);
+            _telegraphIndicator.DrawLane(_telegraphOrigin, _telegraphDir, width, length, 0f, 0f, 1f);
+        }
+        else if (!string.IsNullOrEmpty(chargeStateName) && stateName == chargeStateName)
+        {
+            if (_telegraphPreparing)
+            {
+                _telegraphPreparing = false;
+                _telegraphFading = true;
+                _telegraphFadeElapsed = 0f;
+            }
+        }
+        else
+        {
+            HideTelegraph();
+        }
+    }
+
+    private void HandleSkillAnimationEnded()
+    {
+        HideTelegraph();
+    }
+
+    private void HandleDeath(DamageInfo _)
+    {
+        HideTelegraph();
+    }
+
+    private void UpdateTelegraph(float deltaTime)
+    {
+        if (_telegraphIndicator == null || (!_telegraphPreparing && !_telegraphFading))
+            return;
+
+        if (_health != null && _health.IsDead)
+        {
+            HideTelegraph();
+            return;
+        }
+
+        ComputeTelegraphDimensions(out float width, out float length);
+
+        if (_telegraphPreparing)
+        {
+            _telegraphElapsed += deltaTime;
+            _telegraphOrigin = ProjectToGround(transform.position);
+            _telegraphDir = ResolveTelegraphDirection();
+
+            float progress = preparationTime > 0.001f
+                ? Mathf.Clamp01(_telegraphElapsed / preparationTime)
+                : 1f;
+            _telegraphIndicator.DrawLane(_telegraphOrigin, _telegraphDir, width, length, progress, 0f, 1f);
+            return;
+        }
+
+        _telegraphFadeElapsed += deltaTime;
+        if (telegraphLaunchFadeDuration <= 0.001f || _telegraphFadeElapsed >= telegraphLaunchFadeDuration)
+        {
+            HideTelegraph();
+            return;
+        }
+
+        float t = Mathf.Clamp01(_telegraphFadeElapsed / telegraphLaunchFadeDuration);
+        float fade = 1f - t;
+        _telegraphIndicator.DrawLane(_telegraphOrigin, _telegraphDir, width, length, 1f, fade, fade);
+    }
+
+    private Vector3 ResolveTelegraphDirection()
+    {
+        Vector3 dir = IsExecuting ? _chargeDirection : transform.forward;
+        dir.y = 0f;
+        return dir.sqrMagnitude > 0.0001f ? dir.normalized : Vector3.forward;
+    }
+
+    private void ComputeTelegraphDimensions(out float width, out float length)
+    {
+        width = Mathf.Max(0.4f, attackRadius * 2f);
+        length = Mathf.Max(1f, chargeSpeed * maxChargeTime + attackOffset.z);
+    }
+
+    private void HideTelegraph()
+    {
+        _telegraphPreparing = false;
+        _telegraphFading = false;
+        _telegraphElapsed = 0f;
+        _telegraphFadeElapsed = 0f;
+        if (_telegraphIndicator != null)
+        {
+            _telegraphIndicator.Hide();
+        }
+    }
+
     private void OnDisable()
     {
+        if (_enemyAnimator != null)
+        {
+            _enemyAnimator.OnSkillAnimationStarted -= HandleSkillAnimationStarted;
+            _enemyAnimator.OnSkillAnimationEnded -= HandleSkillAnimationEnded;
+        }
+        if (_health != null)
+        {
+            _health.OnDeath -= HandleDeath;
+        }
         CancelSkill();
+        HideTelegraph();
+    }
+
+    private void OnDestroy()
+    {
+        if (_telegraphIndicator != null)
+        {
+            Destroy(_telegraphIndicator.gameObject);
+            _telegraphIndicator = null;
+        }
     }
 
     /// <summary>

@@ -26,10 +26,17 @@ public class ProctorSlashSkill : EnemySkill
     [SerializeField, Min(0f)] private float knockbackDuration = 0.12f;
     [SerializeField] private string slashStateName = "Base Layer.Slash";
 
+    [Header("Telegraph Indicator")]
+    [SerializeField] private bool showGroundTelegraph = true;
+    [SerializeField, ColorUsage(true, true)] private Color telegraphBorderColor = new Color(1.85f, 0.22f, 0.14f, 0.96f);
+    [SerializeField] private Color telegraphFillColor = new Color(1.0f, 0.18f, 0.12f, 0.24f);
+    [SerializeField, Min(0f)] private float telegraphImpactFlashDuration = 0.12f;
+
     private EntityMovement _movement;
     private Rigidbody _body;
     private Health _health;
     private EnemyAnimator _enemyAnimator;
+    private SectorIndicator _telegraphIndicator;
 
     private Vector3 _slashDir;
     private float _lungeEndTime;
@@ -39,13 +46,35 @@ public class ProctorSlashSkill : EnemySkill
     private bool _hasDealtDamage;
     private bool _movementWasEnabled;
     private bool _syncMovementAndFacingWasEnabled;
+    private bool _telegraphActive;
+    private bool _telegraphImpactFlashed;
+    private float _telegraphElapsed;
 
     private void Awake()
     {
-        _movement = GetComponent<EntityMovement>();
-        _body = GetComponent<Rigidbody>();
-        _health = GetComponent<Health>();
-        _enemyAnimator = GetComponent<EnemyAnimator>();
+        CacheComponents();
+    }
+
+    private void CacheComponents()
+    {
+        if (_movement == null) _movement = GetComponent<EntityMovement>();
+        if (_body == null) _body = GetComponent<Rigidbody>();
+        if (_health == null) _health = GetComponent<Health>();
+        if (_enemyAnimator == null) _enemyAnimator = GetComponent<EnemyAnimator>();
+    }
+
+    private void OnEnable()
+    {
+        CacheComponents();
+        if (_enemyAnimator != null)
+        {
+            _enemyAnimator.OnSkillAnimationStarted += HandleSkillAnimationStarted;
+            _enemyAnimator.OnSkillAnimationEnded += HandleSkillAnimationEnded;
+        }
+        if (_health != null)
+        {
+            _health.OnDeath += HandleDeath;
+        }
     }
 
     public override void ExecuteSkill(GameObject targetObj, Vector3 targetPos)
@@ -159,9 +188,113 @@ public class ProctorSlashSkill : EnemySkill
             _movement.Stop();
     }
 
+    private void LateUpdate()
+    {
+        UpdateTelegraph(Time.deltaTime);
+    }
+
+    private void HandleSkillAnimationStarted(string stateName)
+    {
+        if (!showGroundTelegraph || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
+            return;
+        if (string.IsNullOrEmpty(slashStateName) || stateName != slashStateName)
+            return;
+        if (_health != null && _health.IsDead)
+            return;
+
+        if (_telegraphIndicator == null)
+        {
+            GameObject indicatorGo = new GameObject("ProctorSlashTelegraph");
+            _telegraphIndicator = indicatorGo.AddComponent<SectorIndicator>();
+        }
+        _telegraphIndicator.SetCircleColors(telegraphBorderColor, telegraphFillColor);
+
+        _telegraphActive = true;
+        _telegraphImpactFlashed = false;
+        _telegraphElapsed = 0f;
+        _telegraphIndicator.DrawCircle(attackRadius, ComputeTelegraphGroundCenter(), 0f, 0f);
+    }
+
+    private void HandleSkillAnimationEnded()
+    {
+        HideTelegraph();
+    }
+
+    private void HandleDeath(DamageInfo _)
+    {
+        HideTelegraph();
+    }
+
+    private void UpdateTelegraph(float deltaTime)
+    {
+        if (!_telegraphActive || _telegraphIndicator == null) return;
+        if (_health != null && _health.IsDead)
+        {
+            HideTelegraph();
+            return;
+        }
+
+        _telegraphElapsed += deltaTime;
+        Vector3 center = ComputeTelegraphGroundCenter();
+
+        if (_telegraphElapsed < windupTime)
+        {
+            float progress = Mathf.Clamp01(_telegraphElapsed / Mathf.Max(0.01f, windupTime));
+            _telegraphIndicator.DrawCircle(attackRadius, center, progress, 0f);
+        }
+        else if (!_telegraphImpactFlashed)
+        {
+            _telegraphImpactFlashed = true;
+            _telegraphIndicator.DrawCircle(attackRadius, center, 1f, 0f);
+            _telegraphIndicator.DrawCircle(attackRadius, center, -1f, 0f);
+        }
+        else if (_telegraphElapsed >= windupTime + telegraphImpactFlashDuration)
+        {
+            HideTelegraph();
+        }
+    }
+
+    private Vector3 ComputeTelegraphGroundCenter()
+    {
+        Vector3 origin = transform.position;
+        Quaternion rot = transform.rotation;
+        Vector3 horizOffset = rot * new Vector3(attackOffset.x, 0f, attackOffset.z);
+        return ProjectToGround(origin + horizOffset);
+    }
+
+    private void HideTelegraph()
+    {
+        _telegraphActive = false;
+        _telegraphImpactFlashed = false;
+        _telegraphElapsed = 0f;
+        if (_telegraphIndicator != null)
+        {
+            _telegraphIndicator.Hide();
+        }
+    }
+
     private void OnDisable()
     {
+        if (_enemyAnimator != null)
+        {
+            _enemyAnimator.OnSkillAnimationStarted -= HandleSkillAnimationStarted;
+            _enemyAnimator.OnSkillAnimationEnded -= HandleSkillAnimationEnded;
+        }
+        if (_health != null)
+        {
+            _health.OnDeath -= HandleDeath;
+        }
         CancelSkill();
+        HideTelegraph();
+    }
+
+    private void OnDestroy()
+    {
+        if (_telegraphIndicator != null)
+        {
+            Destroy(_telegraphIndicator.gameObject);
+            _telegraphIndicator = null;
+        }
     }
 
     private void OnDrawGizmosSelected()
