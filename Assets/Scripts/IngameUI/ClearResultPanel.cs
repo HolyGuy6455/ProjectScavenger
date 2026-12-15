@@ -19,9 +19,15 @@ public class ClearResultPanel : MonoBehaviour
     [SerializeField] private CharacterLevelUpCelebrationPopup levelUpPopup;
 
     private Queue<CharExpResult> _leveledUpCharsQueue = new Queue<CharExpResult>();
+    private bool _initialized;
 
-    private void Start()
+    private void Awake() => EnsureInitialized();
+
+    private void EnsureInitialized()
     {
+        if (_initialized) return;
+        _initialized = true;
+
         if (invisibleScreenButton != null)
         {
             invisibleScreenButton.onClick.AddListener(OnScreenClicked);
@@ -39,6 +45,7 @@ public class ClearResultPanel : MonoBehaviour
 
     public void SetupResultFlow(List<LootInfo> loots, List<CharExpResult> expResults, PlayerExpResult playerExpResult, StageClearSummary summary = default)
     {
+        EnsureInitialized();
         _leveledUpCharsQueue.Clear();
         if (expResults != null)
         {
@@ -68,6 +75,7 @@ public class ClearResultPanel : MonoBehaviour
 
     public void ShowFailResult(StageClearSummary summary)
     {
+        EnsureInitialized();
         _leveledUpCharsQueue.Clear();
 
         if (invisibleScreenButton != null)
@@ -96,6 +104,7 @@ public class ClearResultPanel : MonoBehaviour
 
     public void OnCinematicFinished()
     {
+        EnsureInitialized();
         if (invisibleScreenButton != null && invisibleScreenButton.gameObject.activeSelf)
         {
             if (continueTextObj != null) continueTextObj.SetActive(true);
@@ -151,7 +160,7 @@ public class ClearResultPanel : MonoBehaviour
             
             if (levelUpPopup != null)
             {
-                levelUpPopup.Open(nextCharExp.newLevel, nextCharExp.charData, ProcessNextLevelUpPopup);
+                levelUpPopup.Open(nextCharExp.newLevel, nextCharExp.charData, ProcessNextLevelUpPopup, nextCharExp.oldLevel);
             }
             else
             {
